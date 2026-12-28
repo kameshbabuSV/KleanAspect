@@ -115,7 +115,8 @@ app.UseRateLimiter(); // after sign-in is read, so limits are per user
 app.UseMiddleware<CurrentAccountMiddleware>();
 app.UseAuthorization();
 
-app.MapGet("/api/health", async (AppDbContext db) =>
+// GET and HEAD: uptime monitors such as UptimeRobot check with HEAD and count anything else as down.
+app.MapMethods("/api/health", ["GET", "HEAD"], async (AppDbContext db) =>
 {
     var database = !string.IsNullOrEmpty(connectionString) && await db.Database.CanConnectAsync();
     return Results.Ok(new { status = "ok", database, receipts = app.Services.GetRequiredService<SupabaseOptions>().SecretKey is { Length: > 0 } });

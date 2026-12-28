@@ -97,7 +97,7 @@ site and never sleeps, so it needs no monitor.
 
 1. **dashboard.uptimerobot.com → New monitor:** type **HTTP(s)**, name **KleanAspect API**, URL
    `https://kleanaspect-api.onrender.com/api/health`, interval **5 minutes**.
-2. Within a few minutes it shows **Up**.
+2. Within a few minutes it shows **Up**. (UptimeRobot checks with HEAD requests; the health check answers both GET and HEAD.)
 
 Render's free plan has about 750 hours a month across all free services; one API awake all month uses about 744.
 Keep only one API awake, and suspend old services when moving. **When the API address changes** (a new service or
