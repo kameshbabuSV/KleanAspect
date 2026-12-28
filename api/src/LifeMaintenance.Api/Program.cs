@@ -59,6 +59,7 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("Reminders").Get<
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPushSender, WebPushSender>();
 builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>();
+builder.Services.AddScoped<PinResetAlert>();
 builder.Services.AddSingleton<ReminderJob>();
 builder.Services.AddHostedService<ReminderScheduler>();
 builder.Services.ConfigureHttpJsonOptions(o =>

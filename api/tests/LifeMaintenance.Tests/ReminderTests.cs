@@ -355,4 +355,28 @@ public class ReminderTests : IClassFixture<ReminderFactory>
         wrong.DefaultRequestHeaders.Add("X-Job-Key", "guess");
         Assert.Equal(HttpStatusCode.Unauthorized, (await wrong.PostAsync("/api/jobs/reminders", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task Forgot_pin_tells_the_profile_owner_on_their_own_phones()
+    {
+        var user = Guid.NewGuid();
+        var kamesh = await _api.Owner(user);
+        var lekhaa = await _api.NewProfile(user, "u_l", "Lekhaa", "1111");
+        var kameshPhone = await Device(kamesh);
+        var lekhaaPhone = await Device(lekhaa);
+
+        // Someone who knows the account password resets Kamesh's PIN.
+        var res = await _api.As(user, justEnteredPassword: true).PostAsJsonAsync("/api/profiles/u_k/pin", new { pin = "5555" });
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+
+        var alert = Assert.Single(To(kameshPhone));
+        Assert.Equal("Your PIN was reset", alert.Title);
+        Assert.Contains("Kamesh", alert.Body);
+        Assert.Empty(To(lekhaaPhone));
+
+        // Changing your own PIN with the current one isn't a reset: no alert.
+        res = await lekhaa.PostAsJsonAsync("/api/profiles/u_l/pin", new { pin = "2222", currentPin = "1111" });
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        Assert.Empty(To(lekhaaPhone));
+    }
 }
