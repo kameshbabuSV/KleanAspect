@@ -488,7 +488,9 @@ function VehicleWidget({ inScope }: { inScope: (r: Ownership) => boolean }) {
           <li key={v.id} className="flex items-center justify-between gap-2 px-5 py-2.5 text-sm">
             <span className="min-w-0">
               <span className="block font-medium text-slate-800">Next service · {v.name}</span>
-              <span className="text-xs text-slate-500">{formatDate(rec!.nextDueDate!)} or {rec!.nextDueOdometer?.toLocaleString('en-IN')} km</span>
+              <span className="text-xs text-slate-500">{formatDate(rec!.nextDueDate!)}
+                {rec!.nextDueOdometer ? ` or ${rec!.nextDueOdometer.toLocaleString('en-IN')} km` : ''}
+              </span>
             </span>
             <Badge tone="slate">{relativeDay(rec!.nextDueDate!, today)}</Badge>
           </li>

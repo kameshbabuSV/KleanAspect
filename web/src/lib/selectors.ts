@@ -238,7 +238,7 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
       id: `svc:${latest.id}`,
       module: 'vehicles',
       title: 'Service due',
-      subtitle: `${v.name} · or at ${latest.nextDueOdometer?.toLocaleString('en-IN')} km`,
+      subtitle: latest.nextDueOdometer ? `${v.name} · or at ${latest.nextDueOdometer.toLocaleString('en-IN')} km` : v.name,
       dueDate: latest.nextDueDate,
       done: false,
       href: `/vehicles?v=${v.id}`,
@@ -402,11 +402,13 @@ export function goalProgress(goal: SavingsGoal, txs: SavingsTransaction[], today
 }
 
 /** Mileage from consecutive full-tank fills (partial fills are added to the next full fill). */
-export function averageMileage(logs: FuelLog[]): number | undefined {
+/** km per litre (or kWh) between full fills. Only fills with litres and an odometer reading count; undefined until there are enough. */
+export function averageMileage(all: FuelLog[]): number | undefined {
+  const logs = all.filter((f): f is FuelLog & { odometer: number; litres: number } => f.odometer != null && f.odometer > 0 && f.litres != null && f.litres > 0)
   const sorted = [...logs].sort((a, b) => a.odometer - b.odometer)
   let distance = 0
   let litres = 0
-  let lastFull: FuelLog | undefined
+  let lastFull: (typeof logs)[number] | undefined
   let pending = 0
   for (const log of sorted) {
     if (!lastFull) {

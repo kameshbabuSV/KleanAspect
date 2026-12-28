@@ -174,18 +174,21 @@ public class Vehicle : OwnedItem
     public VehicleType Type { get; set; }
     public string Registration { get; set; } = "";
     public string MakeModel { get; set; } = "";
-    public DateOnly PurchaseDate { get; set; }
+    /// <summary>Optional; no longer asked for (kept for vehicles added before).</summary>
+    public DateOnly? PurchaseDate { get; set; }
     public FuelType FuelType { get; set; }
-    public decimal Odometer { get; set; }
+    /// <summary>Last known reading, if anyone gave one. Optional: few people check it.</summary>
+    public decimal? Odometer { get; set; }
 }
 
 public class FuelLog : Record
 {
     public string VehicleId { get; set; } = "";
     public DateOnly Date { get; set; }
-    public decimal Litres { get; set; }
+    /// <summary>Optional (most people remember the amount, not the litres). Needed, with the odometer, for mileage.</summary>
+    public decimal? Litres { get; set; }
     public decimal TotalCost { get; set; }
-    public decimal Odometer { get; set; }
+    public decimal? Odometer { get; set; }
     public string? Station { get; set; }
     public bool FullTank { get; set; }
     public string? PaidByUserId { get; set; }
@@ -197,7 +200,7 @@ public class MaintenanceRecord : Record
     public MaintenanceType Type { get; set; }
     public string Title { get; set; } = "";
     public DateOnly Date { get; set; }
-    public decimal Odometer { get; set; }
+    public decimal? Odometer { get; set; }
     public decimal Cost { get; set; }
     public string? ServiceCentre { get; set; }
     public string? Notes { get; set; }

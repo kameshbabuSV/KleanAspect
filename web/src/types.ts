@@ -281,19 +281,23 @@ export interface Vehicle extends Ownership {
   type: 'car' | 'bike'
   registration: string
   makeModel: string
-  purchaseDate: ISODate
+  /** No longer asked for; kept for vehicles added before. */
+  purchaseDate?: ISODate | null
   fuelType: FuelType
-  odometer: number
+  /** Last known reading, if anyone gave one. Fuel and service entries with a higher reading move it on. */
+  odometer?: number | null
 }
 
 export interface FuelLog {
   id: Id
   vehicleId: Id
   date: ISODate
-  litres: number
+  /** Optional: most people remember the amount, not the litres. Needed (with the odometer) for mileage. */
+  litres?: number | null
   totalCost: number
-  odometer: number
+  odometer?: number | null
   station?: string
+  /** Only matters for mileage (fills with litres and an odometer reading). */
   fullTank: boolean
   /** Who paid for the fill. Older entries without it count for the vehicle's responsible person. */
   paidByUserId?: Id
@@ -307,7 +311,7 @@ export interface MaintenanceRecord {
   type: MaintenanceType
   title: string
   date: ISODate
-  odometer: number
+  odometer?: number | null
   cost: number
   serviceCentre?: string
   notes?: string

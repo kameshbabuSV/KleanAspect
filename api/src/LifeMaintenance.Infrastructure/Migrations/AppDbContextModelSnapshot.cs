@@ -448,12 +448,12 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("full_tank");
 
-                    b.Property<decimal>("Litres")
+                    b.Property<decimal?>("Litres")
                         .HasPrecision(12, 3)
                         .HasColumnType("numeric(12,3)")
                         .HasColumnName("litres");
 
-                    b.Property<decimal>("Odometer")
+                    b.Property<decimal?>("Odometer")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("odometer");
@@ -711,7 +711,7 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
 
-                    b.Property<decimal>("Odometer")
+                    b.Property<decimal?>("Odometer")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("odometer");
@@ -1698,7 +1698,7 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("name");
 
-                    b.Property<decimal>("Odometer")
+                    b.Property<decimal?>("Odometer")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("odometer");
@@ -1709,7 +1709,7 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("owner_user_id");
 
-                    b.Property<DateOnly>("PurchaseDate")
+                    b.Property<DateOnly?>("PurchaseDate")
                         .HasColumnType("date")
                         .HasColumnName("purchase_date");
 

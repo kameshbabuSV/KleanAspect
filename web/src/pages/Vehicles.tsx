@@ -7,7 +7,7 @@ import { RowMenu } from '../components/RowMenu'
 import { Badge, Button, Card, CardHeader, DeleteButton, EmptyState, PageHeader, Person, StatCard, cx, useConfirm, PrivateMark } from '../components/ui'
 import { DocumentModal, FuelLogModal, MaintenanceModal, VehicleFormModal } from '../components/vehicleForms'
 import { addDays, formatDate, formatDateLong, relativeDay, sameMonth } from '../lib/dates'
-import { documentTypeLabel, fuelTypeLabel, fuelUnit, maintenanceTypeLabel, money, number } from '../lib/format'
+import { documentTypeLabel, fuelUnit, maintenanceTypeLabel, money, number } from '../lib/format'
 import { averageMileage } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import type { Vehicle, VehicleDocument } from '../types'
@@ -67,7 +67,11 @@ export function Vehicles() {
   const fuelThisMonth = fuel.filter((f) => sameMonth(f.date, today)).reduce((s, f) => s + f.totalCost, 0)
   const maintYear = maint.filter((m) => m.date.slice(0, 4) === today.slice(0, 4)).reduce((s, m) => s + m.cost, 0)
   const nextService = maint.find((m) => m.nextDueDate || m.nextDueOdometer)
-  const latestPrice = fuel[0] ? fuel[0].totalCost / fuel[0].litres : undefined
+  const fuelYear = fuel.filter((f) => f.date.slice(0, 4) === today.slice(0, 4)).reduce((s, f) => s + f.totalCost, 0)
+  const priced = fuel.find((f) => f.litres)
+  const latestPrice = priced?.litres ? priced.totalCost / priced.litres : undefined
+  const nextRenewal = docs.find((d) => d.expiresOn >= today)
+  const perUnit = unit === 'L' ? 'l' : 'kWh'
   const isOwner = vehicle.ownerUserId === data.currentUserId
 
   const confirmDeleteVehicle = () =>
@@ -146,23 +150,29 @@ export function Vehicles() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <StatCard label="Odometer" value={`${number(vehicle.odometer)} km`} hint={`${fuelTypeLabel[vehicle.fuelType]} · since ${formatDateLong(vehicle.purchaseDate)}`} icon={Gauge} />
-        <StatCard
-          label="Average mileage"
-          value={mileage ? `${mileage.toFixed(1)} km/${unit === 'L' ? 'l' : 'kWh'}` : '—'}
-          hint={mileage ? 'From consecutive full fills' : 'Needs two full fills to work out'}
-          icon={Fuel}
-          tone="brand"
-        />
-        <StatCard label="Fuel this month" value={money(fuelThisMonth)} hint={latestPrice ? `Last paid ₹${latestPrice.toFixed(2)}/${unit === 'L' ? 'l' : 'kWh'}` : undefined} />
+        <StatCard label={`Spent in ${today.slice(0, 4)}`} value={money(fuelYear + maintYear)} hint={`Fuel ${money(fuelYear)} · service ${money(maintYear)}`} icon={Gauge} />
+        {mileage ? (
+          <StatCard label="Average mileage" value={`${mileage.toFixed(1)} km/${perUnit}`} hint="From full fills with litres and a reading" icon={Fuel} tone="brand" />
+        ) : (
+          <StatCard
+            label="Next renewal"
+            value={nextRenewal ? formatDate(nextRenewal.expiresOn) : '—'}
+            hint={nextRenewal ? `${documentTypeLabel[nextRenewal.type]} · ${relativeDay(nextRenewal.expiresOn, today)}` : 'Add insurance or PUC below'}
+            icon={FileCheck2}
+            tone="brand"
+          />
+        )}
+        <StatCard label="Fuel this month" value={money(fuelThisMonth)} hint={latestPrice ? `Last paid ₹${latestPrice.toFixed(2)}/${perUnit}` : undefined} />
         <StatCard
           label="Next service"
           value={nextService?.nextDueDate ? formatDate(nextService.nextDueDate) : nextService?.nextDueOdometer ? `${number(nextService.nextDueOdometer)} km` : '—'}
           hint={
             nextService?.nextDueDate
               ? `${relativeDay(nextService.nextDueDate, today)}${nextService.nextDueOdometer ? ` or at ${number(nextService.nextDueOdometer)} km` : ''}`
-              : nextService?.nextDueOdometer
+              : nextService?.nextDueOdometer && vehicle.odometer
                 ? `${number(Math.max(nextService.nextDueOdometer - vehicle.odometer, 0))} km to go`
+                : nextService?.nextDueOdometer
+                  ? 'By the odometer'
                 : 'Add a service with a next-due date'
           }
           icon={Wrench}
@@ -192,7 +202,9 @@ export function Vehicles() {
                         <Badge>{maintenanceTypeLabel[m.type]}</Badge>
                       </div>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {formatDateLong(m.date)} · {number(m.odometer)} km{m.serviceCentre && ` · ${m.serviceCentre}`}
+                        {formatDateLong(m.date)}
+                        {m.odometer ? ` · ${number(m.odometer)} km` : ''}
+                        {m.serviceCentre && ` · ${m.serviceCentre}`}
                       </p>
                       {m.notes && <p className="mt-1 text-xs text-slate-600">{m.notes}</p>}
                     </div>
@@ -249,12 +261,12 @@ export function Vehicles() {
                     {fuel.map((f) => (
                       <tr key={f.id}>
                         <td className="whitespace-nowrap px-5 py-2.5 text-slate-800">
-                          {formatDate(f.date)} {!f.fullTank && <Badge className="ml-1">partial</Badge>}
+                          {formatDate(f.date)} {!f.fullTank && f.litres && f.odometer ? <Badge className="ml-1">partial</Badge> : null}
                         </td>
-                        <td className="px-5 py-2.5 text-right">{f.litres.toFixed(1)}</td>
-                        <td className="px-5 py-2.5 text-right">{(f.totalCost / f.litres).toFixed(2)}</td>
+                        <td className="px-5 py-2.5 text-right">{f.litres ? f.litres.toFixed(1) : '—'}</td>
+                        <td className="px-5 py-2.5 text-right">{f.litres ? (f.totalCost / f.litres).toFixed(2) : '—'}</td>
                         <td className="px-5 py-2.5 text-right font-medium text-slate-900">{money(f.totalCost)}</td>
-                        <td className="px-5 py-2.5 text-right">{number(f.odometer)}</td>
+                        <td className="px-5 py-2.5 text-right">{f.odometer ? number(f.odometer) : '—'}</td>
                         <td className="hidden px-5 py-2.5 text-slate-500 md:table-cell">{f.station}</td>
                         <td className="px-3 py-1.5 text-right">
                           <DeleteButton
@@ -265,7 +277,7 @@ export function Vehicles() {
                                 title: 'Delete this fuel entry?',
                                 confirmLabel: 'Delete entry',
                                 onConfirm: () => deleteFuelLog(f.id),
-                                message: `${f.litres.toFixed(1)} ${unit} for ${money(f.totalCost)} on ${formatDateLong(f.date)} will be removed. Average mileage will be recalculated. This can't be undone.`,
+                                message: `${f.litres ? `${f.litres.toFixed(1)} ${unit} for ` : ''}${money(f.totalCost)} on ${formatDateLong(f.date)} will be removed. Average mileage will be recalculated. This can't be undone.`,
                               })
                             }
                           />

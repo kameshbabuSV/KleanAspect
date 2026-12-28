@@ -649,8 +649,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return vehicleId
   }, [setRaw])
 
-  const bumpOdometer = (vehicles: Vehicle[], vehicleId: Id, reading: number) =>
-    vehicles.map((v) => (v.id === vehicleId && reading > v.odometer ? { ...v, odometer: reading } : v))
+  // A fuel or service entry with a reading (optional) moves the vehicle's last known reading on.
+  const bumpOdometer = (vehicles: Vehicle[], vehicleId: Id, reading?: number | null) =>
+    reading ? vehicles.map((v) => (v.id === vehicleId && reading > (v.odometer ?? 0) ? { ...v, odometer: reading } : v)) : vehicles
 
   const addFuelLog = useCallback((log: Omit<FuelLog, 'id'>) => {
     setRaw((s) => ({ ...s, fuelLogs: [...s.fuelLogs, { ...log, id: newId('f') }], vehicles: bumpOdometer(s.vehicles, log.vehicleId, log.odometer) }))
