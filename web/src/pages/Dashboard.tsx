@@ -6,7 +6,8 @@ import { DueRow } from '../components/DueRow'
 import { QuickStart, StarterCard, useStarter } from '../components/QuickStart'
 import { ItemMenu } from '../components/ItemMenu'
 import { ReminderPrompt } from '../components/ReminderPrompt'
-import { BudgetAlerts, MoneyFlowCard } from '../components/Budgets'
+import { MoneyFlowCard } from '../components/Budgets'
+import { MonthBudgetCard, MonthSetupCard } from '../components/MonthCards'
 import { moneyFlow } from '../lib/budgets'
 import { SettleAlert } from '../components/SettleAlert'
 import { UpiMatches } from '../components/UpiMatches'
@@ -130,6 +131,17 @@ export function Dashboard() {
   const groups = new Map<string, DueItem[]>()
   for (const i of timeline) groups.set(i.dueDate, [...(groups.get(i.dueDate) ?? []), i])
   const grouped = [...groups.entries()]
+  // The first week (at least eight items); the rest on request, so the dashboard doesn't run on forever.
+  const [showAll, setShowAll] = useState(false)
+  const weekEnd = addDays(today, 7)
+  let shownCount = 0
+  const limited = grouped.filter(([date, list]) => {
+    const keep = date <= weekEnd || shownCount < 8
+    if (keep) shownCount += list.length
+    return keep
+  })
+  const shown = showAll ? grouped : limited
+  const hiddenCount = grouped.slice(limited.length).reduce((n, [, list]) => n + list.length, 0)
 
   const timelineChips = (
     <Chips
@@ -165,7 +177,7 @@ export function Dashboard() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm text-slate-500">{formatFullDate(today)}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
             {greeting()}, {user.name.split(' ')[0]}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -187,6 +199,7 @@ export function Dashboard() {
       </div>
 
       <ReminderPrompt wait={touring} />
+      {!touring && <MonthSetupCard />}
       {starter.show ? (
         <StarterCard onFinish={starter.finish} onAdded={starter.keepOpen} />
       ) : (
@@ -300,7 +313,7 @@ export function Dashboard() {
             <div className="border-b border-slate-100 px-5 py-2.5 sm:hidden">{timelineChips}</div>
             {grouped.length ? (
               <div>
-                {grouped.map(([date, list]) => (
+                {shown.map(([date, list]) => (
                   <div key={date}>
                     <div className="sticky top-0 flex items-center justify-between border-y border-slate-100 bg-slate-50 px-5 py-1.5 text-xs font-medium text-slate-500 first:border-t-0">
                       <span>
@@ -315,6 +328,11 @@ export function Dashboard() {
                     </div>
                   </div>
                 ))}
+                {hiddenCount > 0 && (
+                  <button type="button" onClick={() => setShowAll((v) => !v)} className="flex w-full items-center justify-center gap-1 border-t border-slate-100 px-5 py-3 text-sm font-medium text-brand-600 hover:bg-slate-50">
+                    {showAll ? 'Show less' : `Show ${hiddenCount} more`}
+                  </button>
+                )}
               </div>
             ) : (
               <EmptyState icon={CalendarRange} title="Nothing due in this window" />
@@ -324,7 +342,7 @@ export function Dashboard() {
         </div>
 
         <div className="space-y-6">
-          <BudgetAlerts />
+          <MonthBudgetCard onlyUserId={scope === 'mine' ? me : undefined} />
           <SettleAlert />
           <MoneyFlowCard onlyUserId={scope === 'mine' ? me : undefined} />
           <HouseholdWidget items={allItems} />

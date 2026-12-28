@@ -902,6 +902,43 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.ToTable("merchant_mappings", (string)null);
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.MonthPlan", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Amounts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("amounts");
+
+                    b.Property<string>("Salaries")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("salaries");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("AccountId", "Id")
+                        .HasName("pk_month_plans");
+
+                    b.ToTable("month_plans", (string)null);
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Payment", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -1517,6 +1554,45 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.ToTable("settle_entries", (string)null);
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.Subcategory", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.HasKey("AccountId", "Id")
+                        .HasName("pk_subcategories");
+
+                    b.ToTable("subcategories", (string)null);
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Subscription", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -1759,6 +1835,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("source_type");
+
+                    b.Property<string>("SubcategoryId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("subcategory_id");
 
                     b.Property<string>("Time")
                         .HasMaxLength(8)
@@ -2066,6 +2147,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasConstraintName("fk_merchant_mappings_accounts_account_id");
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.MonthPlan", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_month_plans_accounts_account_id");
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Payment", b =>
                 {
                     b.HasOne("LifeMaintenance.Core.Entities.Account", null)
@@ -2154,6 +2245,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_settle_entries_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.Subcategory", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subcategories_accounts_account_id");
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Subscription", b =>

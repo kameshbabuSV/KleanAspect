@@ -24,6 +24,8 @@ const noun: Record<string, string> = {
   incomes: 'income',
   upiImports: 'UPI statement',
   budgets: 'budget for',
+  monthPlans: 'monthly',
+  subcategories: 'subcategory',
   documents: 'document',
 }
 

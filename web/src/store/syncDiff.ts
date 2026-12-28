@@ -21,6 +21,8 @@ export const collections = [
   'merchantMappings',
   'upiImports',
   'budgets',
+  'monthPlans',
+  'subcategories',
   'documents',
   'settleEntries',
 ] as const satisfies readonly (keyof AppData)[]

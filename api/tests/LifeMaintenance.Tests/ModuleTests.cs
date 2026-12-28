@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+﻿using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -162,5 +162,35 @@ public class ModuleTests : IClassFixture<ApiFactory>
         Assert.Equal("light", look["theme"]!.GetValue<string>());
         Assert.Equal("normal", look["textSize"]!.GetValue<string>());
         Assert.Equal("ocean", look["palette"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Month_plans_subcategories_and_spend_subcategories_round_trip_and_are_cleaned()
+    {
+        var c = await _api.Owner();
+        await Sync(c, """
+        { "monthPlans": { "upsert": [
+            { "id": "2026-12", "amounts": [ { "category": "groceries", "amount": 9000 }, { "category": "food", "amount": -5 }, { "category": "groceries", "amount": 9500 } ],
+              "salaries": [ { "userId": "u_k", "amount": 120000 }, { "userId": "u_l", "amount": 0 } ], "updatedByUserId": "someone-else", "updatedAt": "2026-12-20T10:00:00Z" },
+            { "id": "not-a-month", "amounts": [], "salaries": [], "updatedByUserId": "u_k", "updatedAt": "2026-12-20T10:00:00Z" } ] },
+          "subcategories": { "upsert": [ { "id": "sc_pets", "category": "household", "name": "Pet care", "hidden": false, "createdByUserId": "u_k" },
+                                         { "id": "groceries.fruits", "category": "groceries", "name": "Fruits", "hidden": true, "createdByUserId": "u_k" } ] },
+          "upiTransactions": { "upsert": [ { "id": "ut_veg", "date": "2026-12-06", "merchantRaw": "Market", "merchantNormalised": "MARKET", "amount": 600, "direction": "debit", "category": "groceries",
+                                             "categorySource": "manual", "reviewStatus": "confirmed", "sourceType": "manual", "paidByUserId": "u_k", "createdAt": "2026-12-06T10:00:00Z",
+                                             "subcategoryId": "groceries.vegetables" } ] } }
+        """);
+        var d = await Data(c);
+        var plan = Assert.Single(d["monthPlans"]!.AsArray())!;
+        Assert.Equal("2026-12", plan["id"]!.GetValue<string>());
+        // One line per category (the last one sent), no negative amounts.
+        var amount = Assert.Single(plan["amounts"]!.AsArray())!;
+        Assert.Equal("groceries", amount["category"]!.GetValue<string>());
+        Assert.Equal(9500m, amount["amount"]!.GetValue<decimal>());
+        Assert.Equal(2, plan["salaries"]!.AsArray().Count);
+        // Who changed it is the profile that sent it, whatever the device claims.
+        Assert.Equal("u_k", plan["updatedByUserId"]!.GetValue<string>());
+        Assert.Equal(2, d["subcategories"]!.AsArray().Count);
+        Assert.True(d["subcategories"]!.AsArray().Single(x => x!["id"]!.GetValue<string>() == "groceries.fruits")!["hidden"]!.GetValue<bool>());
+        Assert.Equal("groceries.vegetables", d["upiTransactions"]!.AsArray().Single(x => x!["id"]!.GetValue<string>() == "ut_veg")!["subcategoryId"]!.GetValue<string>());
     }
 }

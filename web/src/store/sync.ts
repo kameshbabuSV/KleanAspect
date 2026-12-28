@@ -46,6 +46,8 @@ export async function fetchData(): Promise<AppData> {
     merchantMappings: s.merchantMappings,
     upiImports: s.upiImports,
     budgets: s.budgets ?? [],
+    monthPlans: s.monthPlans ?? [],
+    subcategories: s.subcategories ?? [],
     documents: s.documents ?? [],
     settleEntries: s.settleEntries ?? [],
   }

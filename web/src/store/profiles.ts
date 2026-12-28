@@ -39,6 +39,8 @@ function withNewCollections(parsed: AppData): AppData {
     merchantMappings: parsed.merchantMappings ?? [],
     upiImports: parsed.upiImports ?? [],
     budgets: parsed.budgets ?? [],
+    monthPlans: parsed.monthPlans ?? [],
+    subcategories: parsed.subcategories ?? [],
     documents: parsed.documents ?? [],
     settleEntries: parsed.settleEntries ?? [],
     incomes: parsed.incomes ?? [],

@@ -1,6 +1,8 @@
 import { ArrowRight, BadgeCheck, CheckCircle2, CircleHelp, HandCoins, Paperclip, Pencil, Plus, Trash2, Undo2, UserPen, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { ExportMenu } from '../components/ExportMenu'
+import { exportSettleUp } from '../lib/export'
 import { RowMenu } from '../components/RowMenu'
 import { ChangeOwerModal, PaidOnBehalfModal, QueryModal, SettleModal, useHouseholdMembers } from '../components/settleForms'
 import { Avatar, Badge, Button, Card, CardHeader, Chips, EmptyState, PageHeader, Select, StatCard, cx, useConfirm } from '../components/ui'
@@ -57,9 +59,12 @@ export function SettleUp() {
         title="Settle up"
         description="When someone pays for a cost another member is responsible for, the responsible member owes them. Balances between two people are netted."
         actions={
-          <Button icon={Plus} onClick={() => setAdding('new')}>
-            Paid on behalf
-          </Button>
+          <>
+            <ExportMenu options={[{ label: 'Settle up', run: () => exportSettleUp(raw, today) }]} />
+            <Button icon={Plus} onClick={() => setAdding('new')}>
+              Paid on behalf
+            </Button>
+          </>
         }
       />
 

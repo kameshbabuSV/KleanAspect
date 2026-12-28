@@ -9,7 +9,7 @@ export interface ExportOption {
   run: () => void
 }
 
-/** "Export" button: downloads directly with one option, or opens a small menu of CSV exports. */
+/** "Export" button: downloads directly with one option, or opens a small menu of Excel exports. */
 export function ExportMenu({ options, label = 'Export' }: { options: ExportOption[]; label?: string }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -41,7 +41,7 @@ export function ExportMenu({ options, label = 'Export' }: { options: ExportOptio
       </Button>
       {open && (
         <div role="menu" className="absolute left-0 z-30 mt-1.5 w-60 sm:left-auto sm:right-0 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200">
-          <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">Download as CSV</p>
+          <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">Download as Excel</p>
           {options.map((o) => (
             <button
               key={o.label}

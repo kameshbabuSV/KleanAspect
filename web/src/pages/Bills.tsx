@@ -8,7 +8,7 @@ import { BillFormModal, OccurrenceEditModal, PaymentModal } from '../components/
 import { RowMenu } from '../components/RowMenu'
 import { ItemMenu } from '../components/ItemMenu'
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Person, PersonName, Select, StatusBadge, Tabs, cx, useConfirm, type ConfirmOptions, PrivateMark } from '../components/ui'
-import { addDays, formatDate, formatDateLong, relativeDay, sameMonth } from '../lib/dates'
+import { addDays, diffDays, formatDate, formatDateLong, relativeDay, sameMonth } from '../lib/dates'
 import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel } from '../lib/format'
 import { allOccurrenceViews, nextDueFor, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
@@ -108,8 +108,8 @@ export function Bills() {
             ]}
           />
         </div>
-        <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 sm:flex-row">
-          <div className="relative flex-1">
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:flex sm:flex-row sm:px-5">
+          <div className="relative col-span-2 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search bills" className="pl-9" />
           </div>
@@ -165,6 +165,9 @@ export function Bills() {
   )
 }
 
+/** Unpaid and due within three days. */
+const dueSoon = (v: OccurrenceView, today: string) => v.status === 'upcoming' && diffDays(today, v.occurrence.dueDate) <= 3
+
 export function OccurrenceTable({
   rows,
   empty,
@@ -185,28 +188,35 @@ export function OccurrenceTable({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-            {!hideName && <th className="px-5 py-2.5">Bill</th>}
-            <th className="px-5 py-2.5">Due</th>
-            <th className="px-5 py-2.5 text-right">Amount</th>
-            <th className="px-5 py-2.5">Status</th>
-            <th className="hidden px-5 py-2.5 md:table-cell">Responsible</th>
-            <th className="px-5 py-2.5" />
+            {!hideName && <th className="px-3 sm:px-5 py-2.5">Bill</th>}
+            <th className={cx('px-3 sm:px-5 py-2.5', !hideName && 'max-sm:hidden')}>Due</th>
+            <th className="px-3 sm:px-5 py-2.5 text-right">Amount</th>
+            <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Status</th>
+            <th className="hidden px-3 sm:px-5 py-2.5 md:table-cell">Responsible</th>
+            <th className="px-3 sm:px-5 py-2.5" />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((v) => (
             <tr key={v.occurrence.id} className="hover:bg-slate-50/60">
               {!hideName && (
-                <td className="px-5 py-3">
+                <td className="px-3 sm:px-5 py-3">
                   <Link to={`/bills/${v.bill.id}`} className="font-medium text-slate-900 hover:text-brand-700">
                     {v.bill.name}
                   </Link>
                   <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                     {billCategoryLabel[v.bill.category]}
                   </div>
+                  {/* Phones: the date and status sit under the name instead of in their own columns. */}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs sm:hidden">
+                    <span className={cx(v.status === 'overdue' ? 'text-rose-600' : 'text-slate-600')}>
+                      {formatDate(v.occurrence.dueDate)} · {v.status === 'paid' ? 'paid' : relativeDay(v.occurrence.dueDate, today)}
+                    </span>
+                    <StatusBadge status={v.status} partial={v.isPartial} soon={dueSoon(v, today)} />
+                  </div>
                 </td>
               )}
-              <td className="whitespace-nowrap px-5 py-3">
+              <td className={cx('whitespace-nowrap px-3 sm:px-5 py-3', !hideName && 'max-sm:hidden')}>
                 <div className="text-slate-800">{formatDate(v.occurrence.dueDate)}</div>
                 <div className={cx('text-xs', v.status === 'overdue' ? 'text-rose-600' : 'text-slate-500')}>
                   {/* A ₹0 period counts as paid without any payment, so it has no paid date. */}
@@ -214,22 +224,22 @@ export function OccurrenceTable({
                   {v.occurrence.isException && ' · changed'}
                 </div>
               </td>
-              <td className="tabular whitespace-nowrap px-5 py-3 text-right">
+              <td className="tabular whitespace-nowrap px-3 sm:px-5 py-3 text-right">
                 <div className="font-semibold text-slate-900">{money(v.occurrence.amountDue)}</div>
                 {v.occurrence.estimated && <div className="text-xs text-slate-500">estimated</div>}
                 {v.isPartial && <div className="text-xs text-amber-700">{money(v.remaining)} left</div>}
               </td>
-              <td className="px-5 py-3">
-                <StatusBadge status={v.status} partial={v.isPartial} />
+              <td className="px-3 sm:px-5 py-3 max-sm:hidden">
+                <StatusBadge status={v.status} partial={v.isPartial} soon={dueSoon(v, today)} />
               </td>
-              <td className="hidden px-5 py-3 md:table-cell">
+              <td className="hidden px-3 sm:px-5 py-3 md:table-cell">
                 <Person userId={v.bill.responsibleUserId} />
               </td>
-              <td className="px-5 py-3">
+              <td className="px-3 sm:px-5 py-3">
                 <div className="flex justify-end gap-1">
                   {v.status !== 'paid' && (
                     <>
-                      <Button size="sm" variant="ghost" icon={CalendarCog} onClick={() => onEdit(v)} title="Change this period only" aria-label="Change this period only" />
+                      <Button size="sm" variant="ghost" icon={CalendarCog} onClick={() => onEdit(v)} title="Change this period only" aria-label="Change this period only" className="max-sm:hidden" />
                       <Button size="sm" variant="secondary" onClick={() => onPay(v)}>
                         {v.isPartial ? 'Pay rest' : 'Pay'}
                       </Button>
@@ -267,12 +277,12 @@ function BillTable({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-            <th className="px-5 py-2.5">Bill</th>
-            <th className="px-5 py-2.5">Frequency</th>
-            <th className="px-5 py-2.5 text-right">Amount</th>
-            <th className="px-5 py-2.5">Next due</th>
-            <th className="hidden px-5 py-2.5 md:table-cell">Responsible</th>
-            <th className="px-5 py-2.5" />
+            <th className="px-3 sm:px-5 py-2.5">Bill</th>
+            <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Frequency</th>
+            <th className="px-3 sm:px-5 py-2.5 text-right">Amount</th>
+            <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Next due</th>
+            <th className="hidden px-3 sm:px-5 py-2.5 md:table-cell">Responsible</th>
+            <th className="px-3 sm:px-5 py-2.5" />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -280,7 +290,7 @@ function BillTable({
             const next = nextDueFor(b.id, views)
             return (
               <tr key={b.id} className="hover:bg-slate-50/60">
-                <td className="px-5 py-3">
+                <td className="px-3 sm:px-5 py-3">
                   <Link to={`/bills/${b.id}`} className="font-medium text-slate-900 hover:text-brand-700">
                     {b.name}
                   </Link>
@@ -290,15 +300,20 @@ function BillTable({
                     {b.status === 'paused' && <Badge tone="amber">Paused</Badge>}
                     {b.priority === 'high' && <Badge tone="rose">High priority</Badge>}
                   </div>
+                  {next && (
+                    <p className={cx('mt-1 text-xs sm:hidden', next.status === 'overdue' ? 'text-rose-600' : 'text-slate-500')}>
+                      Next {formatDate(next.occurrence.dueDate)} · {relativeDay(next.occurrence.dueDate, today)}
+                    </p>
+                  )}
                 </td>
-                <td className="px-5 py-3 text-slate-700">
+                <td className="px-3 sm:px-5 py-3 text-slate-700 max-sm:hidden">
                   {b.recurrence.frequency === 'custom' ? `Every ${b.recurrence.intervalDays} days` : frequencyLabel[b.recurrence.frequency]}
                 </td>
-                <td className="tabular whitespace-nowrap px-5 py-3 text-right">
+                <td className="tabular whitespace-nowrap px-3 sm:px-5 py-3 text-right">
                   <div className="font-semibold text-slate-900">{money(b.amount)}</div>
                   {b.amountType === 'variable' && <div className="text-xs text-slate-500">variable · est.</div>}
                 </td>
-                <td className="whitespace-nowrap px-5 py-3 text-slate-700">
+                <td className="whitespace-nowrap px-3 sm:px-5 py-3 text-slate-700 max-sm:hidden">
                   {next ? (
                     <>
                       <div>{formatDate(next.occurrence.dueDate)}</div>
@@ -308,10 +323,10 @@ function BillTable({
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="hidden px-5 py-3 md:table-cell">
+                <td className="hidden px-3 sm:px-5 py-3 md:table-cell">
                   <Person userId={b.responsibleUserId} />
                 </td>
-                <td className="px-5 py-3">
+                <td className="px-3 sm:px-5 py-3">
                   <div className="flex items-center justify-end gap-1">
                     {b.status === 'archived' && (
                       <Button size="sm" variant="secondary" onClick={() => onStatus(b.id, 'active')}>

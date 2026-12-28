@@ -322,6 +322,8 @@ public class UpiTransaction : Record, IPrivatable
     public string? LinkedPaymentId { get; set; }
     /// <summary>The user said it isn't a bill or subscription payment (stop suggesting matches).</summary>
     public bool MatchDismissed { get; set; }
+    /// <summary>The finer grouping within its plan category (a <see cref="Subcategory"/> id or a built-in one, e.g. "groceries.vegetables").</summary>
+    public string? SubcategoryId { get; set; }
 }
 
 /// <summary>A monthly spending limit for one UPI category, or for all spending when Category is null.</summary>
@@ -331,6 +333,44 @@ public class Budget : Record
     public decimal MonthlyLimit { get; set; }
     public string CreatedByUserId { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// The household's plan for one month (Id "2026-12"): what it means to spend in each plan category, and every
+/// salary as it stood that month. A month without its own plan uses the latest one before it, so a past month
+/// keeps the numbers it ended with when salaries or the plan change later.
+/// </summary>
+public class MonthPlan : Record
+{
+    public List<PlanAmount> Amounts { get; set; } = [];
+    public List<SalaryAmount> Salaries { get; set; } = [];
+    public string UpdatedByUserId { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public class PlanAmount
+{
+    /// <summary>A plan category key from the web app ("groceries", "housing"…).</summary>
+    public string Category { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
+public class SalaryAmount
+{
+    public string UserId { get; set; } = "";
+    /// <summary>0: no income of their own (they still track what they spend).</summary>
+    public decimal Amount { get; set; }
+}
+
+/// <summary>
+/// A subcategory the household added, or a change to a built-in one (same id: renamed, or hidden).
+/// </summary>
+public class Subcategory : Record
+{
+    public string Category { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Hidden { get; set; }
+    public string CreatedByUserId { get; set; } = "";
 }
 
 /// <summary>A household document with an optional expiry: passport, insurance policy, warranty, lease…</summary>

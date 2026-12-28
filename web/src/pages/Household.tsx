@@ -327,11 +327,11 @@ export function Household() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-2.5">Item</th>
-                  <th className="px-5 py-2.5 text-right">Amount</th>
-                  <th className="px-5 py-2.5">Next</th>
-                  <th className="px-5 py-2.5">Responsible</th>
-                  <th className="px-5 py-2.5">Status</th>
+                  <th className="px-3 sm:px-5 py-2.5">Item</th>
+                  <th className="px-3 sm:px-5 py-2.5 text-right">Amount</th>
+                  <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Next</th>
+                  <th className="px-3 sm:px-5 py-2.5 max-md:hidden">Responsible</th>
+                  <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Status</th>
                   <th className="w-10 px-3 py-2.5">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -340,24 +340,31 @@ export function Household() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/60">
-                    <td className="px-5 py-3">
+                    <td className="px-3 sm:px-5 py-3">
                       <Link to={r.href} className="font-medium text-slate-900 hover:text-brand-700">
                         {r.title}
                       </Link>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <ModuleBadge module={r.module} />
+                        <span className="md:hidden">
+                          <Person userId={r.responsibleUserId} />
+                        </span>
                         {r.isPrivate && (
                           <Badge tone="violet" icon={Lock}>
                             Private
                           </Badge>
                         )}
                       </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 sm:hidden">
+                        {r.next && <span>{`${formatDate(r.next)} · ${relativeDay(r.next, today)}`}</span>}
+                        {r.status}
+                      </div>
                     </td>
-                    <td className="tabular whitespace-nowrap px-5 py-3 text-right font-semibold text-slate-900">
+                    <td className="tabular whitespace-nowrap px-3 sm:px-5 py-3 text-right font-semibold text-slate-900">
                       {r.amount !== undefined ? money(r.amount) : '—'}
                       {r.amountLabel && <span className="text-xs font-normal text-slate-500"> {r.amountLabel}</span>}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3">
+                    <td className="whitespace-nowrap px-3 sm:px-5 py-3 max-sm:hidden">
                       {r.next ? (
                         <>
                           <div className="text-slate-800">{formatDate(r.next)}</div>
@@ -367,10 +374,10 @@ export function Household() {
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 sm:px-5 py-3 max-md:hidden">
                       <Person userId={r.responsibleUserId} />
                     </td>
-                    <td className="px-5 py-3">{r.status}</td>
+                    <td className="px-3 sm:px-5 py-3 max-sm:hidden">{r.status}</td>
                     <td className="px-3 py-3 text-right">
                       <RowMenu
                         items={[

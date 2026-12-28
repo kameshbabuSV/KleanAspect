@@ -1,0 +1,142 @@
+import { ArrowRight, PieChart, Wallet } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { MessageBanner } from './BudgetTone'
+import { toneStyle } from '../lib/toneStyle'
+import { money } from '../lib/format'
+import { headline, monthOf, monthReport, planCategory, planFor, type Tone } from '../lib/plan'
+import { useCurrentUser, useStore } from '../store/AppStore'
+import { Button, Card, CardHeader, MoneyInput, cx } from './ui'
+
+/**
+ * Setting up the month: first each person's own take-home (or "no income"), then the household's plan.
+ * Shown on the dashboard until both are done; a new person who joins sees the salary step for themselves.
+ */
+export function MonthSetupCard() {
+  const { data, today, setSalary } = useStore()
+  const me = useCurrentUser()
+  const [value, setValue] = useState<number | ''>('')
+  const [hidden, setHidden] = useState(() => sessionStorage.getItem(`life-maintenance:month-setup-later:${me.id}`) === '1')
+  if (hidden) return null
+  const later = () => {
+    sessionStorage.setItem(`life-maintenance:month-setup-later:${me.id}`, '1')
+    setHidden(true)
+  }
+
+  if (me.salary === undefined) {
+    return (
+      <Card className="mb-6 overflow-hidden">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
+          <div className="flex flex-1 gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <Wallet className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-slate-900">What’s your monthly take-home salary?</p>
+              <p className="mt-0.5 text-sm text-slate-500">Every spend is taken off it, so at the end of the month you see what you saved. Everyone in the household adds their own.</p>
+              <div className="mt-3 max-w-xs">
+                <MoneyInput value={value} onChange={setValue} placeholder="e.g. 60000" aria-label="Your monthly take-home salary" />
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <Button disabled={value === '' || value <= 0} onClick={() => value !== '' && setSalary(me.id, value)}>
+              Save salary
+            </Button>
+            <Button variant="secondary" onClick={() => setSalary(me.id, 0)}>
+              I don’t have an income
+            </Button>
+            <Button variant="ghost" onClick={later}>
+              Later
+            </Button>
+          </div>
+        </div>
+      </Card>
+    )
+  }
+
+  if (!planFor(data, monthOf(today))?.amounts.length && !data.monthPlans.some((p) => p.amounts.length)) {
+    return (
+      <Card className="mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+          <PieChart className="size-5" />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold text-slate-900">Plan your month</p>
+          <p className="text-sm text-slate-500">Type what you mean to spend on groceries, food, fuel and the rest. Each month you’ll see what was saved or overspent in each.</p>
+        </div>
+        <div className="flex gap-2">
+          <Link to="/budget?tab=plan" className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">
+            Plan your month
+          </Link>
+          <Button variant="ghost" onClick={later}>
+            Later
+          </Button>
+        </div>
+      </Card>
+    )
+  }
+  return null
+}
+
+/** The month so far, on the dashboard: one line, the total and the categories to watch. */
+export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
+  const { data, today } = useStore()
+  const r = monthReport(data, monthOf(today), today, onlyUserId)
+  if (!r.income && !r.spent) return null
+  const watch = r.categories
+    .filter((c) => c.planned)
+    .map((c) => ({ c, ratio: c.spent / c.planned! }))
+    .sort((a, b) => b.ratio - a.ratio)
+    .slice(0, 4)
+  const used = r.income ? Math.min(100, (r.spent / r.income) * 100) : 0
+  return (
+    <Card>
+      <CardHeader title="Monthly budget" subtitle={onlyUserId ? 'Yours, this month' : 'Household, this month'} icon={PieChart} action={<Link to="/budget" className="text-sm font-medium text-brand-600 hover:text-brand-700">Report</Link>} />
+      <div className="space-y-4 px-5 py-4">
+        {r.income > 0 && (
+          <div>
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-slate-600">Spent {money(Math.round(r.spent))}</span>
+              <span className={cx('tabular font-semibold', r.saved >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                {r.saved >= 0 ? `${money(Math.round(r.saved))} left` : `${money(Math.round(-r.saved))} short`}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-emerald-100">
+              <div className={cx('h-full rounded-full', r.saved >= 0 ? 'bg-brand-500' : 'bg-rose-500')} style={{ width: `${used}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-slate-500">of {money(Math.round(r.income))} income</p>
+          </div>
+        )}
+        {watch.length > 0 && (
+          <ul className="space-y-2.5">
+            {watch.map(({ c, ratio }) => {
+              const tone: Tone = ratio > 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'on-track'
+              const info = planCategory[c.category]
+              return (
+                <li key={c.category}>
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="flex min-w-0 items-center gap-2 text-slate-700">
+                      <span aria-hidden>{info.emoji}</span>
+                      <span className="truncate">{info.label}</span>
+                    </span>
+                    <span className="tabular shrink-0 text-xs text-slate-500">
+                      <span className={cx('font-medium', tone === 'over' ? 'text-rose-600' : 'text-slate-900')}>{money(Math.round(c.spent))}</span> / {money(c.planned!)}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className={cx('h-full rounded-full', toneStyle[tone].bar)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <MessageBanner message={headline(r, money, r.income > 0)} className="text-xs" />
+        <Link to="/budget" className="flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+          See every category <ArrowRight className="size-3.5" />
+        </Link>
+      </div>
+    </Card>
+  )
+}

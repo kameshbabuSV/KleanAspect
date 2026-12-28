@@ -398,7 +398,8 @@ export function createMockData(today: ISODate): AppData {
     customReminders,
     incomes,
     reminderResolutions: {},
-    ...demoUpi(today),
+    ...withDemoSpends(demoUpi(today), today),
+    ...demoPlans(today),
     budgets: [
       { id: 'bg_food', category: 'food', monthlyLimit: 6000, createdByUserId: ME, updatedAt: stamp(today) },
       { id: 'bg_groceries', category: 'groceries', monthlyLimit: 9000, createdByUserId: ME, updatedAt: stamp(today) },
@@ -453,6 +454,8 @@ export function createEmptyData(email: string): AppData {
     merchantMappings: [],
     upiImports: [],
     budgets: [],
+    monthPlans: [],
+    subcategories: [],
     documents: [],
     settleEntries: [],
     settings: {
@@ -465,6 +468,69 @@ export function createEmptyData(email: string): AppData {
       timezone: 'Asia/Kolkata',
       currency: 'INR',
     },
+  }
+}
+
+/** Spends added by hand over the last five months (cash, small UPI payments), so the monthly report has history. */
+function withDemoSpends(upi: ReturnType<typeof demoUpi>, today: ISODate): ReturnType<typeof demoUpi> {
+  const rows: [UpiTransaction['category'], string, string, number][] = [
+    ['groceries', 'groceries.vegetables', 'Vegetable market', 2600],
+    ['groceries', 'groceries.dairy', 'Milk (monthly)', 1900],
+    ['groceries', 'groceries.kirana', 'Kirana store', 4100],
+    ['food', 'food.delivery', 'Swiggy & Zomato', 3200],
+    ['food', 'food.dining', 'Dinner out', 2400],
+    ['shopping', 'shopping.clothes', 'Clothes', 2800],
+    ['healthcare', 'health.medicines', 'Medicines', 1100],
+    ['household', 'household.help', 'Cleaning supplies', 900],
+    ['entertainment', 'entertainment.movies', 'Movie night', 1200],
+    ['personal', 'personal.salon', 'Salon', 800],
+    ['fuel', 'transport.cab', 'Cabs & autos', 1500],
+  ]
+  // Each month a little different: some months under plan, some over.
+  const swing = [1.18, 0.86, 1.04, 0.78, 0.95]
+  const extra: UpiTransaction[] = []
+  for (let back = 1; back <= 5; back++) {
+    const first = startOfMonth(addMonths(startOfMonth(today), -back))
+    rows.forEach(([category, subcategoryId, title, amount], i) => {
+      const f = swing[(back + i) % swing.length]
+      extra.push({
+        id: `ut_hist_${back}_${i}`,
+        date: addDays(first, (i * 3 + back) % 27),
+        merchantRaw: title,
+        merchantNormalised: title,
+        amount: Math.round((amount * f) / 10) * 10,
+        direction: 'debit',
+        category,
+        categorySource: 'manual',
+        reviewStatus: 'confirmed',
+        sourceType: 'manual',
+        paidByUserId: i % 2 ? PARTNER : ME,
+        subcategoryId,
+        createdAt: `${first}T09:00:00.000Z`,
+      })
+    })
+  }
+  return { ...upi, upiTransactions: [...upi.upiTransactions, ...extra] }
+}
+
+/** The demo household's plan, set six months ago, with the salaries each month had. */
+function demoPlans(today: ISODate): Pick<AppData, 'monthPlans' | 'subcategories'> {
+  const amounts = [
+    ['housing', 16000], ['utilities', 6000], ['groceries', 9500], ['food', 5500], ['transport', 8000], ['shopping', 4000], ['health', 2500],
+    ['loans', 50000], ['education', 8000], ['subscriptions', 2500], ['entertainment', 1500], ['household', 7000], ['personal', 1500],
+  ].map(([category, amount]) => ({ category: category as string, amount: amount as number }))
+  const month = (back: number) => addMonths(startOfMonth(today), -back).slice(0, 7)
+  const stamp = `${today}T09:00:00.000Z`
+  return {
+    monthPlans: [5, 4, 3, 2, 1].map((back) => ({
+      id: month(back),
+      amounts,
+      // Lekhaa's raise came three months ago.
+      salaries: [{ userId: ME, amount: 120000 }, { userId: PARTNER, amount: back > 3 ? 85000 : 95000 }],
+      updatedByUserId: ME,
+      updatedAt: stamp,
+    })),
+    subcategories: [{ id: 'sc_demo_pets', category: 'household', name: 'Pet care', hidden: false, createdByUserId: PARTNER }],
   }
 }
 

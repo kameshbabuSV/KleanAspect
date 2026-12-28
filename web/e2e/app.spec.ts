@@ -37,13 +37,11 @@ test('paying a bill with a payee UPI ID offers the UPI app link', async ({ page 
   await expect(link).toHaveAttribute('href', /^upi:\/\/pay\?pa=sharma\.landlord%40okhdfc&pn=House\+rent&am=15000\.00&cu=INR/)
 })
 
-test('budgets can be set and show progress', async ({ page }) => {
+test('the UPI page sends budgets to the monthly budget page', async ({ page }) => {
   await openPage(page, 'UPI Payments')
-  await page.getByRole('button', { name: 'Edit' }).first().click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Monthly budgets')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Save budgets' }).click()
-  await expect(page.getByText('Budgets', { exact: true })).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Monthly budget' }).click()
+  await expect(page.getByRole('heading', { name: 'Monthly budget' })).toBeVisible()
+  await expect(page.getByText('Spent against the plan')).toBeVisible()
 })
 
 test('documents: add one with an expiry and see it in reminders', async ({ page }) => {

@@ -107,6 +107,6 @@ export function moneyFlow(data: AppData, today: ISODate, onlyUserId?: Id): Money
     spending,
     left: income - paid - due - spending,
     monthEnd,
-    missingSalary: people.filter((u) => !u.salary).map((u) => u.id),
+    missingSalary: people.filter((u) => u.salary === undefined || u.salary === null).map((u) => u.id),
   }
 }

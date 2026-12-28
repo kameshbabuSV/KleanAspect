@@ -1,0 +1,668 @@
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
+import { MessageBanner } from '../components/BudgetTone'
+import { toneStyle } from '../lib/toneStyle'
+import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Tabs, cx } from '../components/ui'
+import { formatDate, formatMonth } from '../lib/dates'
+import { money } from '../lib/format'
+import {
+  addMonths,
+  categoryMessage,
+  headline,
+  monthOf,
+  monthReport,
+  planAmounts,
+  planCategories,
+  planCategory,
+  planFor,
+  savedTrend,
+  spendsIn,
+  subcategoriesOf,
+  upiToPlan,
+  type CategoryResult,
+  type MonthReport,
+  type PlanCategory,
+  type Tone,
+} from '../lib/plan'
+import { exportMonthlyReport } from '../lib/reportExport'
+import { useStore } from '../store/AppStore'
+import type { Id } from '../types'
+
+type Tab = 'report' | 'plan' | 'subcategories'
+
+export function Budget() {
+  const [params, setParams] = useSearchParams()
+  const tab = (['report', 'plan', 'subcategories'].includes(params.get('tab') ?? '') ? params.get('tab') : 'report') as Tab
+  const [adding, setAdding] = useState(false)
+  return (
+    <div>
+      <PageHeader
+        title="Monthly budget"
+        description="Your salaries, your plan for each category, and what was saved or overspent each month."
+        actions={
+          <Button icon={Plus} onClick={() => setAdding(true)} className="max-lg:hidden">
+            Add spend
+          </Button>
+        }
+      />
+      <div className="mb-6">
+        <Tabs
+          tabs={[
+            { value: 'report', label: 'Monthly report' },
+            { value: 'plan', label: 'Plan & income' },
+            { value: 'subcategories', label: 'Subcategories' },
+          ]}
+          value={tab}
+          onChange={(v) => setParams(v === 'report' ? {} : { tab: v }, { replace: true })}
+        />
+      </div>
+      {tab === 'report' && <Report />}
+      {tab === 'plan' && <PlanEditor onSaved={() => setParams({}, { replace: true })} />}
+      {tab === 'subcategories' && <Subcategories />}
+      {adding && <AddSpendModal onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Report
+
+function Report() {
+  const { data, today } = useStore()
+  const thisMonth = monthOf(today)
+  const [month, setMonth] = useState(thisMonth)
+  const [scope, setScope] = useState<'household' | Id>('household')
+  const [addFor, setAddFor] = useState<PlanCategory | null>(null)
+  const people = data.users.filter((u) => !data.household || data.household.members.some((m) => m.userId === u.id && m.status === 'active'))
+  const userId = scope === 'household' ? undefined : scope
+  const report = useMemo(() => monthReport(data, month, today, userId), [data, month, today, userId])
+  const trend = useMemo(() => savedTrend(data, month, today, 6, userId), [data, month, today, userId])
+  const firstMonth = useMemo(() => earliestMonth(data, thisMonth), [data, thisMonth])
+  const hasIncome = report.income > 0
+  const noPlan = !userId && !planFor(data, month)
+  const top = headline(report, money, hasIncome)
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setMonth(addMonths(month, -1))} disabled={month <= firstMonth} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Previous month">
+            <ChevronLeft className="size-5" />
+          </button>
+          <h2 className="min-w-40 text-center text-lg font-semibold text-slate-900" aria-live="polite">
+            {formatMonth(`${month}-01`)}
+          </h2>
+          <button type="button" onClick={() => setMonth(addMonths(month, 1))} disabled={month >= thisMonth} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Next month">
+            <ChevronRight className="size-5" />
+          </button>
+          {month !== thisMonth && (
+            <button type="button" onClick={() => setMonth(thisMonth)} className="ml-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+              This month
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        {people.length > 1 && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Whose money">
+            <ScopeChip active={scope === 'household'} onClick={() => setScope('household')}>
+              Household
+            </ScopeChip>
+            {people.map((u) => (
+              <ScopeChip key={u.id} active={scope === u.id} onClick={() => setScope(u.id)}>
+                <Avatar userId={u.id} size="xs" />
+                {u.id === data.currentUserId ? 'Just me' : u.name.split(' ')[0]}
+              </ScopeChip>
+            ))}
+          </div>
+        )}
+          <Button variant="secondary" icon={Download} onClick={() => exportMonthlyReport(data, month, today, userId)} title="Download this month's report as an Excel file">
+            Export to Excel
+          </Button>
+        </div>
+      </div>
+
+      <MessageBanner message={top} />
+
+      <div className={cx('grid grid-cols-2 gap-3 sm:gap-4', hasIncome && 'sm:grid-cols-3')}>
+        {hasIncome && <IncomeTile report={report} className="col-span-2 sm:col-span-1" />}
+        <Tile label={report.current ? 'Spent so far' : 'Spent'} value={money(Math.round(report.spent))} icon={TrendingDown} tone="text-slate-900" iconTone="bg-orange-50 text-orange-600">
+          {hasIncome ? `${report.income ? Math.round((report.spent / report.income) * 100) : 0}% of income` : lastMonthLine(report, trend)}
+        </Tile>
+        {hasIncome ? (
+          <Tile
+            label={report.current ? 'Not spent yet' : report.saved >= 0 ? 'Saved' : 'Short'}
+            value={money(Math.abs(Math.round(report.saved)))}
+            icon={TrendingUp}
+            tone={report.saved >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+            iconTone={report.saved >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}
+          >
+            {report.putAside > 0 ? `${money(Math.round(report.putAside))} of it into savings & SIPs` : report.current ? `Month ${Math.round(report.progress * 100)}% done` : 'Income minus spending'}
+          </Tile>
+        ) : (
+          <Tile label="Income" value="None" icon={Wallet} tone="text-slate-500" iconTone="bg-slate-100 text-slate-500">
+            {userId ? 'No salary of their own: just tracking spending.' : <Link to="?tab=plan" className="font-medium text-brand-600">Add salaries</Link>}
+          </Tile>
+        )}
+      </div>
+
+      {hasIncome && report.spent > 0 && <SpendBar report={report} />}
+
+      {noPlan && (
+        <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+            <Target className="size-5" />
+          </span>
+          <div className="flex-1">
+            <p className="font-medium text-slate-900">No plan for this month yet</p>
+            <p className="text-sm text-slate-500">Type what you mean to spend on groceries, food, fuel… and see each month what was saved or overspent.</p>
+          </div>
+          <Link to="?tab=plan" className="inline-flex shrink-0 items-center justify-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">
+            Plan your month
+          </Link>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader title="By category" subtitle={userId ? 'Compared with the month before' : 'Spent against the plan'} icon={PieChart} />
+        {report.categories.length ? (
+          <ul className="divide-y divide-slate-100">
+            {report.categories
+              .slice()
+              .sort((a, b) => rank(a) - rank(b) || b.spent - a.spent)
+              .map((c) => (
+                <CategoryRow key={c.category} result={c} report={report} onAdd={() => setAddFor(c.category)} />
+              ))}
+          </ul>
+        ) : (
+          <EmptyState icon={PieChart} title="Nothing spent this month">
+            Bills, subscriptions, fuel and UPI payments show up here as they’re recorded. Use “Add spend” for cash.
+          </EmptyState>
+        )}
+      </Card>
+
+      <TrendCard trend={trend} current={month} hasIncome={hasIncome} onPick={setMonth} />
+      {addFor && <AddSpendModal initialCategory={addFor} onClose={() => setAddFor(null)} />}
+    </div>
+  )
+}
+
+/** Over plan first, then close to it, then the rest by amount. */
+function rank(c: CategoryResult) {
+  if (c.diff !== undefined && c.diff < 0) return 0
+  if (c.planned && c.spent / c.planned >= 0.8) return 1
+  if (c.planned) return 2
+  return 3
+}
+
+function earliestMonth(data: ReturnType<typeof useStore>['data'], fallback: string) {
+  const dates = [...data.payments.map((p) => p.paidOn), ...data.upiTransactions.map((t) => t.date), ...data.fuelLogs.map((f) => f.date), ...data.monthPlans.map((p) => `${p.id}-01`)]
+  const first = dates.reduce((m, d) => (d < m ? d : m), `${fallback}-01`)
+  // At most two years back.
+  const limit = addMonths(fallback, -24)
+  return monthOf(first) < limit ? limit : monthOf(first)
+}
+
+function lastMonthLine(r: MonthReport, trend: { month: string; spent: number }[]) {
+  const before = trend[trend.length - 2]
+  if (!before?.spent) return 'No spending recorded the month before'
+  const change = r.spent - before.spent
+  if (r.current) return `${money(Math.round(before.spent))} last month`
+  return change <= 0 ? `${money(Math.round(-change))} less than last month 👍` : `${money(Math.round(change))} more than last month`
+}
+
+function ScopeChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-3 text-sm font-medium ring-1 ring-inset transition-colors first:pl-3',
+        active ? 'bg-navy-900 text-white ring-navy-900' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Tile({ label, value, icon: Icon, tone, iconTone, children, className }: { label: string; value: string; icon: typeof Wallet; tone: string; iconTone: string; children?: ReactNode; className?: string }) {
+  return (
+    <Card className={cx('p-4', className)}>
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <span className={cx('rounded-lg p-1.5', iconTone)}>
+          <Icon className="size-4" />
+        </span>
+      </div>
+      <p className={cx('tabular mt-2 text-xl font-semibold tracking-tight sm:text-2xl', tone)}>{value}</p>
+      {children && <p className="mt-1 text-xs text-slate-500">{children}</p>}
+    </Card>
+  )
+}
+
+function IncomeTile({ report, className }: { report: MonthReport; className?: string }) {
+  return (
+    <Tile className={className} label="Income" value={money(Math.round(report.income))} icon={Wallet} tone="text-slate-900" iconTone="bg-brand-50 text-brand-600">
+      {report.earners
+        .filter((e) => e.amount !== undefined)
+        .map((e, i) => (
+          <span key={e.userId}>
+            {i > 0 && ' + '}
+            <PersonName userId={e.userId} /> {e.amount ? money(e.amount) : '(no income)'}
+          </span>
+        ))}
+      {report.otherIncome > 0 && <span> + {money(Math.round(report.otherIncome))} other</span>}
+    </Tile>
+  )
+}
+
+/** Where the income went: one coloured segment per category, then what's left in green. */
+function SpendBar({ report }: { report: MonthReport }) {
+  const total = Math.max(report.income, report.spent)
+  const pct = (n: number) => `${(n / total) * 100}%`
+  const parts = report.categories.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent)
+  return (
+    <Card className="p-5">
+      <div className="flex items-baseline justify-between text-sm">
+        <p className="font-medium text-slate-700">Where the money went</p>
+        <p className="text-slate-500">
+          {money(Math.round(report.spent))} of {money(Math.round(report.income))}
+        </p>
+      </div>
+      <div className="mt-3 flex h-3.5 overflow-hidden rounded-full bg-slate-100">
+        {parts.map((c) => (
+          <div key={c.category} className={cx(planCategory[c.category].color, 'border-r border-white/60 last:border-0')} style={{ width: pct(c.spent) }} title={`${planCategory[c.category].label}: ${money(Math.round(c.spent))}`} />
+        ))}
+        {report.saved > 0 && <div className="bg-emerald-300" style={{ width: pct(report.saved) }} title={`Not spent: ${money(Math.round(report.saved))}`} />}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
+        {parts.slice(0, 7).map((c) => (
+          <li key={c.category} className="flex items-center gap-1.5">
+            <span className={cx('size-2 rounded-full', planCategory[c.category].color)} />
+            {planCategory[c.category].label}
+          </li>
+        ))}
+        {report.saved > 0 && (
+          <li className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-emerald-300" />
+            {report.current ? 'Not spent yet' : 'Saved'}
+          </li>
+        )}
+      </ul>
+    </Card>
+  )
+}
+
+function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; report: MonthReport; onAdd: () => void }) {
+  const [open, setOpen] = useState(false)
+  const info = planCategory[c.category]
+  const msg = categoryMessage(c, report.month, report.progress, money)
+  const ratio = c.planned ? c.spent / c.planned : 0
+  const barTone: Tone = c.planned === undefined ? 'even' : c.spent > c.planned ? 'over' : !report.current ? 'saved' : ratio >= 0.8 ? 'warn' : 'on-track'
+  return (
+    <li>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-slate-50/70 sm:px-5">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-lg" aria-hidden>
+          {info.emoji}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2 font-medium text-slate-900">
+              <span className={cx('size-2 shrink-0 rounded-full', info.color)} />
+              <span className="truncate">{info.label}</span>
+            </span>
+            <span className="tabular shrink-0 text-sm">
+              <span className={cx('font-semibold', barTone === 'over' ? 'text-rose-600' : 'text-slate-900')}>{money(Math.round(c.spent))}</span>
+              {c.planned !== undefined ? <span className="text-slate-500"> / {money(c.planned)} plan</span> : <span className="text-slate-500"> spent</span>}
+            </span>
+          </span>
+          {c.planned !== undefined ? (
+            <span className="mt-2 block h-2 overflow-hidden rounded-full bg-slate-100">
+              <span className={cx('block h-full rounded-full', toneStyle[barTone].bar)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+            </span>
+          ) : (
+            <span className="mt-1 block text-xs text-slate-400">{report.scope === 'household' ? 'Not in the plan yet: just tracked' : c.lastMonth ? `${money(Math.round(c.lastMonth))} last month` : 'Nothing the month before'}</span>
+          )}
+          {msg && <span className={cx('mt-1.5 block text-xs font-medium', toneStyle[msg.tone].text)}>{msg.text}</span>}
+        </span>
+        <ChevronDown className={cx('mt-2.5 size-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="space-y-4 bg-slate-50/60 px-4 pb-4 pt-1 sm:pl-[4.75rem] sm:pr-5">
+          {c.subs.length > 0 && (
+            <ul className="space-y-2">
+              {c.subs.map((s) => (
+                <li key={s.id} className="text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className={cx(s.label === 'Not sorted' ? 'text-slate-400 italic' : 'text-slate-700')}>{s.label}</span>
+                    <span className="tabular text-slate-900">{money(Math.round(s.spent))}</span>
+                  </div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-200/70">
+                    <div className={cx('h-full rounded-full', info.color)} style={{ width: `${(s.spent / Math.max(c.spent, 1)) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {c.spends.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">Latest</p>
+              <ul className="divide-y divide-slate-200/70 text-sm">
+                {c.spends.slice(0, 5).map((s) => (
+                  <li key={s.key} className="flex justify-between gap-3 py-1.5">
+                    <span className="min-w-0 truncate text-slate-600">
+                      {s.title} <span className="text-slate-400">· {formatDate(s.date)}</span>
+                    </span>
+                    <span className="tabular shrink-0 text-slate-900">{money(s.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+              {c.spends.length > 5 && <p className="mt-1 text-xs text-slate-400">and {c.spends.length - 5} more</p>}
+            </div>
+          )}
+          {c.planned === undefined && report.scope === 'household' && (
+            <Link to="?tab=plan" className="inline-flex text-sm font-medium text-brand-600 hover:text-brand-700">
+              Set a plan for {info.noun} →
+            </Link>
+          )}
+          {report.current && c.category !== 'subscriptions' && (
+            <Button size="sm" variant="secondary" icon={Plus} onClick={onAdd}>
+              Add a {info.noun} spend
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function TrendCard({ trend, current, hasIncome, onPick }: { trend: { month: string; income: number; spent: number; saved: number; hasData: boolean }[]; current: string; hasIncome: boolean; onPick: (m: string) => void }) {
+  const value = (t: (typeof trend)[number]) => (hasIncome ? t.saved : t.spent)
+  const max = Math.max(1, ...trend.map((t) => Math.abs(value(t))))
+  const saved = trend.filter((t) => t.hasData && t.month !== trend[trend.length - 1].month).reduce((s, t) => s + t.saved, 0)
+  return (
+    <Card>
+      <CardHeader title={hasIncome ? 'Saved each month' : 'Spent each month'} subtitle={hasIncome && saved > 0 ? `${money(Math.round(saved))} saved in the five months before` : 'The last six months'} icon={TrendingUp} />
+      <div className="flex h-44 items-end gap-2 px-5 pb-4 pt-6 sm:gap-4">
+        {trend.map((t) => {
+          const v = value(t)
+          const h = t.hasData ? Math.max(4, (Math.abs(v) / max) * 100) : 0
+          const good = hasIncome ? v >= 0 : true
+          return (
+            <button key={t.month} type="button" onClick={() => onPick(t.month)} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" aria-label={`${formatMonth(`${t.month}-01`)}: ${t.hasData ? `${hasIncome ? (v >= 0 ? 'saved' : 'short') : 'spent'} ${money(Math.round(Math.abs(v)))}` : 'no data'}`}>
+              <span className={cx('tabular text-[11px] font-medium', !t.hasData ? 'text-slate-300' : good ? (hasIncome ? 'text-emerald-700' : 'text-slate-600') : 'text-rose-600')}>
+                {t.hasData ? short(v) : '–'}
+              </span>
+              <span
+                className={cx(
+                  'w-full max-w-12 rounded-t-md transition-opacity group-hover:opacity-80',
+                  !hasIncome ? 'bg-orange-400' : good ? 'bg-emerald-500' : 'bg-rose-500',
+                  t.month === current ? 'ring-2 ring-navy-900 ring-offset-2 ring-offset-white' : 'opacity-80',
+                )}
+                style={{ height: `${h}%` }}
+              />
+              <span className={cx('text-xs', t.month === current ? 'font-semibold text-slate-900' : 'text-slate-500')}>{formatMonth(`${t.month}-01`).slice(0, 3)}</span>
+            </button>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+/** ₹26.6k, −₹1.2k */
+function short(n: number) {
+  const a = Math.abs(n)
+  const s = a >= 100000 ? `${(a / 100000).toFixed(a >= 1000000 ? 0 : 1)}L` : a >= 1000 ? `${(a / 1000).toFixed(a >= 10000 ? 0 : 1)}k` : String(Math.round(a))
+  return `${n < 0 ? '−' : ''}₹${s}`
+}
+
+// ---------------------------------------------------------------- Plan & income
+
+function PlanEditor({ onSaved }: { onSaved: () => void }) {
+  const { data, today, savePlan } = useStore()
+  const month = monthOf(today)
+  const byCategory = (m: string) => {
+    const spends = spendsIn(data, m)
+    return Object.fromEntries(planCategories.map((c) => [c.value, spends.filter((s) => s.category === c.value).reduce((t, s) => t + s.amount, 0)])) as Record<PlanCategory, number>
+  }
+  const last = useMemo(() => byCategory(addMonths(month, -1)), [data, month]) // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useMemo(() => byCategory(month), [data, month]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [values, setValues] = useState<Record<PlanCategory, number | ''>>(() => {
+    const plan = planAmounts(data, month)
+    // No plan yet: start from the old UPI budgets, if any were set.
+    if (!data.monthPlans.length)
+      for (const b of data.budgets) {
+        const c = b.category ? upiToPlan[b.category] : null
+        if (c) plan[c] = (plan[c] ?? 0) + b.monthlyLimit
+      }
+    return Object.fromEntries(planCategories.map((c) => [c.value, plan[c.value] ?? ''])) as Record<PlanCategory, number | ''>
+  })
+  const [saved, setSaved] = useState(false)
+  const report = monthReport(data, month, today)
+  const planned = Object.values(values).reduce<number>((s, v) => s + (v === '' ? 0 : v), 0)
+  const unplanned = report.income - planned
+  const plan = planFor(data, month)
+
+  const save = () => {
+    savePlan(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === '' ? 0 : v])))
+    setSaved(true)
+    setTimeout(onSaved, 600)
+  }
+  const useLastMonth = () => setValues(Object.fromEntries(planCategories.map((c) => [c.value, last[c.value] ? Math.ceil(last[c.value] / 500) * 500 : ''])) as Record<PlanCategory, number | ''>)
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <Card>
+        <CardHeader
+          title={`Plan from ${formatMonth(today)}`}
+          subtitle="Type what you mean to spend on each. Leave a box empty to just track it."
+          icon={Target}
+          action={
+            Object.values(last).some(Boolean) ? (
+              <Button size="sm" variant="secondary" onClick={useLastMonth}>
+                Use last month
+              </Button>
+            ) : undefined
+          }
+        />
+        <ul className="divide-y divide-slate-100">
+          {planCategories.map((c) => (
+            <li key={c.value} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-base" aria-hidden>
+                {c.emoji}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                  <span className={cx('size-2 rounded-full', c.color)} />
+                  {c.label}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {now[c.value] ? <span className="text-slate-600">{money(Math.round(now[c.value]))} spent this month</span> : 'Nothing spent this month'}
+                  {last[c.value] ? ` · ${money(Math.round(last[c.value]))} last month` : ''}
+                </span>
+              </span>
+              <div className="w-32 sm:w-40">
+                <MoneyInput value={values[c.value]} onChange={(v) => (setSaved(false), setValues((s) => ({ ...s, [c.value]: v })))} placeholder="Not planned" aria-label={`${c.label} plan`} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-500">Applies from this month on. Past months keep the plan they had{plan ? `; last changed ${formatDate(plan.updatedAt.slice(0, 10))}` : ''}.</p>
+          <Button onClick={save}>{saved ? 'Saved ✓' : 'Save plan'}</Button>
+        </div>
+      </Card>
+
+      <div className="space-y-6">
+        <Salaries />
+        <Card className="p-5">
+          <p className="text-sm font-medium text-slate-500">This month</p>
+          <dl className="mt-3 space-y-2 text-sm">
+            <Row label="Household income" value={money(Math.round(report.income))} strong />
+            <Row label="Planned spending" value={`− ${money(planned)}`} />
+            <div className="border-t border-slate-100 pt-2">
+              <Row label={unplanned >= 0 ? 'Left to save' : 'Planned past income'} value={money(Math.abs(Math.round(unplanned)))} strong tone={unplanned >= 0 ? 'text-emerald-600' : 'text-rose-600'} />
+            </div>
+          </dl>
+          {report.income > 0 && (
+            <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className={unplanned >= 0 ? 'bg-brand-500' : 'bg-rose-500'} style={{ width: `${Math.min(100, (planned / report.income) * 100)}%` }} />
+              {unplanned > 0 && <div className="bg-emerald-400" style={{ width: `${(unplanned / report.income) * 100}%` }} />}
+            </div>
+          )}
+          {report.income > 0 && unplanned >= 0 && <p className="mt-2 text-xs text-slate-500">{Math.round((unplanned / report.income) * 100)}% of income kept aside if the plan holds.</p>}
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function Row({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-slate-600">{label}</dt>
+      <dd className={cx('tabular', strong && 'font-semibold', tone ?? 'text-slate-900')}>{value}</dd>
+    </div>
+  )
+}
+
+/** Everyone's take-home. People edit their own; the admin can edit anyone's. */
+function Salaries() {
+  const { data, isAdmin } = useStore()
+  const people = data.users.filter((u) => !data.household || data.household.members.some((m) => m.userId === u.id && m.status === 'active'))
+  const total = people.reduce((s, u) => s + (u.salary ?? 0), 0)
+  return (
+    <Card>
+      <CardHeader title="Salaries" subtitle={`${money(total)} a month together`} icon={Wallet} />
+      <ul className="divide-y divide-slate-100">
+        {people.map((u) => (
+          <SalaryRow key={u.id} userId={u.id} canEdit={u.id === data.currentUserId || isAdmin} />
+        ))}
+      </ul>
+      <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+        Rent, bonuses and interest go on the <Link to="/income" className="font-medium text-brand-600">Income</Link> page. Someone with no income of their own can still track what they spend.
+      </p>
+    </Card>
+  )
+}
+
+function SalaryRow({ userId, canEdit }: { userId: Id; canEdit: boolean }) {
+  const { data, setSalary } = useStore()
+  const user = data.users.find((u) => u.id === userId)!
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState<number | ''>(user.salary ?? '')
+  const label = user.salary === undefined ? 'Not set' : user.salary === 0 ? 'No income' : money(user.salary)
+  return (
+    <li className="px-5 py-3">
+      <div className="flex items-center gap-3">
+        <Avatar userId={userId} size="sm" />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">
+          {user.name}
+          {userId === data.currentUserId && <span className="font-normal text-slate-400"> (you)</span>}
+        </span>
+        {!editing && <span className={cx('tabular text-sm', user.salary === undefined ? 'text-amber-700' : user.salary === 0 ? 'text-slate-400' : 'font-semibold text-slate-900')}>{label}</span>}
+        {canEdit && !editing && (
+          <button type="button" onClick={() => (setValue(user.salary ?? ''), setEditing(true))} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={`Edit ${user.name}'s salary`}>
+            <Pencil className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {editing && (
+        <div className="mt-2 space-y-2 pl-11">
+          <MoneyInput autoFocus value={value} onChange={setValue} placeholder="Monthly take-home" aria-label={`${user.name}'s monthly salary`} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => (setSalary(userId, value === '' ? undefined : value), setEditing(false))}>
+              Save
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => (setSalary(userId, 0), setEditing(false))}>
+              No income
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+// ---------------------------------------------------------------- Subcategories
+
+function Subcategories() {
+  const [open, setOpen] = useState<PlanCategory | null>('groceries')
+  return (
+    <Card>
+      <CardHeader title="Subcategories" subtitle="Ready-made ones for each category. Add your own, rename them, or hide the ones you don’t use." icon={PieChart} />
+      <ul className="divide-y divide-slate-100">
+        {planCategories.map((c) => (
+          <li key={c.value}>
+            <button type="button" onClick={() => setOpen(open === c.value ? null : c.value)} aria-expanded={open === c.value} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50/70">
+              <span className="text-lg" aria-hidden>
+                {c.emoji}
+              </span>
+              <span className="flex-1 text-sm font-medium text-slate-800">{c.label}</span>
+              <SubCount category={c.value} />
+              <ChevronDown className={cx('size-4 text-slate-400 transition-transform', open === c.value && 'rotate-180')} />
+            </button>
+            {open === c.value && <SubList category={c.value} />}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function SubCount({ category }: { category: PlanCategory }) {
+  const { data } = useStore()
+  return <span className="text-xs text-slate-400">{subcategoriesOf(data, category).length}</span>
+}
+
+function SubList({ category }: { category: PlanCategory }) {
+  const { data, saveSubcategory } = useStore()
+  const all = subcategoriesOf(data, category, true)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  if (category === 'subscriptions')
+    return <p className="px-5 pb-4 pl-14 text-sm text-slate-500">These follow each subscription’s type on the Subscriptions page.</p>
+  return (
+    <div className="space-y-1 px-5 pb-4 pl-14">
+      {all.map((s) => (
+        <div key={s.id} className="flex items-center gap-2 text-sm">
+          {renaming === s.id ? (
+            <form
+              className="flex flex-1 items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (name.trim()) saveSubcategory({ id: s.id, category, name, hidden: s.hidden })
+                setRenaming(null)
+              }}
+            >
+              <Input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Subcategory name" className="py-1" />
+              <Button size="sm" type="submit">
+                Save
+              </Button>
+            </form>
+          ) : (
+            <>
+              <span className={cx('flex-1', s.hidden ? 'text-slate-400 line-through' : 'text-slate-700')}>{s.name}</span>
+              {!s.builtIn && <span className="rounded bg-brand-50 px-1.5 text-[11px] font-medium text-brand-700">Yours</span>}
+              <button type="button" onClick={() => (setRenaming(s.id), setName(s.name))} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={`Rename ${s.name}`}>
+                <Pencil className="size-3.5" />
+              </button>
+              <button type="button" onClick={() => saveSubcategory({ id: s.id, category, name: s.name, hidden: !s.hidden })} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={s.hidden ? `Show ${s.name}` : `Hide ${s.name}`} title={s.hidden ? 'Show' : 'Hide'}>
+                {s.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+              </button>
+            </>
+          )}
+        </div>
+      ))}
+      <div className="pt-2">
+        <SubcategoryChips category={category} value="" onChange={() => undefined} addOnly />
+      </div>
+    </div>
+  )
+}

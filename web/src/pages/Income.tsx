@@ -1,5 +1,7 @@
 import { Banknote, CalendarClock, CircleStop, Pencil, Plus, Repeat, Trash2, Wallet } from 'lucide-react'
 import { useState } from 'react'
+import { ExportMenu } from '../components/ExportMenu'
+import { exportIncomes } from '../lib/export'
 import { ErrorText, PrivateField, useMembers } from '../components/forms'
 import { RowMenu } from '../components/RowMenu'
 import {
@@ -58,9 +60,12 @@ export function Income() {
         title="Income"
         description="Money coming in besides salaries: rent received, bonuses, interest, freelance work. It counts in Money this month."
         actions={
-          <Button icon={Plus} onClick={() => setEditing('new')}>
-            Add income
-          </Button>
+          <>
+            {data.incomes.length > 0 && <ExportMenu options={[{ label: 'Income', run: () => exportIncomes(data, today) }]} />}
+            <Button icon={Plus} onClick={() => setEditing('new')}>
+              Add income
+            </Button>
+          </>
         }
       />
 
