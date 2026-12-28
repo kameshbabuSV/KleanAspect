@@ -516,6 +516,7 @@ function CreateProfile({
   const [name, setName] = useState(owner ? (session?.username ?? '') : '')
   const [look, setLook] = useState({ avatar: undefined as string | undefined, color: avatarColors[existing % avatarColors.length] })
   const [salary, setSalary] = useState<number | ''>('')
+  const [noIncome, setNoIncome] = useState(false)
   const [relationship, setRelationship] = useState('Spouse')
   const [currency, setCurrency] = useState<CurrencyCode>(guessCurrency)
   const [timezone, setTimezone] = useState(() => timezoneForCurrency(currency))
@@ -538,7 +539,7 @@ function CreateProfile({
           name: name.trim(),
           avatar: look.avatar,
           color: look.color,
-          salary: salary === '' ? undefined : salary,
+          salary: noIncome ? 0 : salary === '' ? undefined : salary,
           relationship: owner ? undefined : relationship,
           pin,
           ...(owner ? { currency, timezone } : {}),
@@ -577,9 +578,13 @@ function CreateProfile({
                   </Select>
                 </Field>
               )}
-              <Field label="Monthly salary" hint="Optional. Take-home, used for budgeting later.">
-                <MoneyInput symbol={info.symbol} value={salary} onChange={setSalary} placeholder="0" />
+              <Field label="Monthly take-home salary" hint="Each spend is taken off it, so you see what’s saved each month. Partners add their own.">
+                <MoneyInput symbol={info.symbol} value={noIncome ? '' : salary} onChange={setSalary} placeholder={noIncome ? 'No income' : 'e.g. 60000'} disabled={noIncome} />
               </Field>
+              <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2">
+                <input type="checkbox" checked={noIncome} onChange={(e) => setNoIncome(e.target.checked)} className="size-4 rounded border-slate-300" />
+                I don’t have an income of my own (just track what I spend)
+              </label>
             </div>
           </section>
 

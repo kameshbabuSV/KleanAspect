@@ -484,6 +484,8 @@ export interface UpiTransaction extends Privacy {
   linkedPaymentId?: Id
   /** The user said it isn't a bill or subscription payment (stop suggesting matches). */
   matchDismissed?: boolean
+  /** Finer grouping within its plan category: a built-in id ("groceries.vegetables") or a Subcategory id. */
+  subcategoryId?: string
 }
 
 /** A monthly spending limit for one UPI category, or for all spending when category is absent. */
@@ -493,6 +495,27 @@ export interface Budget {
   monthlyLimit: number
   createdByUserId: Id
   updatedAt: string
+}
+
+/**
+ * The household's plan for one month (id "2026-12"): an amount per plan category (see lib/plan.ts) and each
+ * person's salary as it stood that month. A month without its own plan uses the latest one before it.
+ */
+export interface MonthPlan {
+  id: string
+  amounts: { category: string; amount: number }[]
+  salaries: { userId: Id; amount: number }[]
+  updatedByUserId: Id
+  updatedAt: string
+}
+
+/** A subcategory the household added, or a rename / hide of a built-in one (same id as the built-in). */
+export interface Subcategory {
+  id: Id
+  category: string
+  name: string
+  hidden: boolean
+  createdByUserId: Id
 }
 
 export type DocumentKind = 'passport' | 'id-card' | 'health-insurance' | 'life-insurance' | 'home-insurance' | 'warranty' | 'lease' | 'certificate' | 'other'
@@ -572,6 +595,8 @@ export interface AppData {
   merchantMappings: MerchantMapping[]
   upiImports: UpiImportBatch[]
   budgets: Budget[]
+  monthPlans: MonthPlan[]
+  subcategories: Subcategory[]
   documents: HouseholdDocument[]
   settleEntries: SettleEntry[]
 }

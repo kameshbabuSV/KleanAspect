@@ -82,7 +82,7 @@ const upiRow = async (page: Page, merchant: string, rowText: string = merchant) 
     await expect(main.getByText('Nothing waiting for review')).toHaveCount(0, { timeout: 1000 })
   }).toPass()
   // The payment list rows (each has a category picker), not the match suggestions above them.
-  return main.getByRole('listitem').filter({ hasText: rowText }).filter({ has: page.getByRole('combobox', { name: 'Category' }) }).first()
+  return main.getByRole('listitem').filter({ hasText: rowText }).filter({ has: page.getByRole('combobox', { name: 'Category', exact: true }) }).first()
 }
 
 test('setting "For" on a UPI payment adds it to Settle up, and setting it back removes it', async ({ page }) => {
@@ -130,7 +130,7 @@ test('uncategorized payments ask what they were for, and SIPs get their own cate
   const note = amazon.getByRole('textbox', { name: 'What was this for?' })
   await note.fill('Birthday gift')
   await note.press('Enter')
-  await amazon.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Shopping' })
+  await amazon.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Shopping' })
   await expect(amazon).toContainText('Birthday gift')
 
   await page.getByRole('button', { name: 'Add payment' }).first().click()

@@ -1,6 +1,6 @@
 import { BiometricCard } from '../components/BiometricCard'
 import { ExportMenu } from '../components/ExportMenu'
-import { downloadFile, exportBills, exportFuelLogs, exportMaintenance, exportPayments, exportSavingsGoals, exportSavingsTransactions, exportSubscriptions, exportUpiTransactions, exportVehicles } from '../lib/export'
+import { downloadFile, exportBills, exportDocuments, exportEverything, exportIncomes, exportMonthPlans, exportReminders, exportSettleUp, exportSubcategories, exportFuelLogs, exportMaintenance, exportPayments, exportSavingsGoals, exportSavingsTransactions, exportSubscriptions, exportUpiTransactions, exportVehicles } from '../lib/export'
 import { Bell, BellRing, Brush, Check, CheckCircle2, Compass, Database, Download, KeyRound, LayoutDashboard, LogOut, Palette, RotateCcw, ShieldCheck, Trash2, User } from 'lucide-react'
 import { palettes, type TextSize, type Theme } from '../lib/appearance'
 import { useAppearance } from '../store/appearance'
@@ -853,14 +853,15 @@ export function Settings() {
         <Card className="lg:col-span-2">
           <CardHeader title="Your data" icon={Database} />
           <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-slate-600">Download a full backup (JSON) or any list as a spreadsheet (CSV). Each page also has its own Export button.</p>
+            <p className="text-sm text-slate-600">Download a full backup (JSON), or your lists as Excel files: everything in one workbook with a tab per list, or one list at a time. Each page also has its own Export button.</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" icon={Download} onClick={exportData}>
                 Full backup (JSON)
               </Button>
               <ExportMenu
-                label="CSV"
+                label="Excel"
                 options={[
+                  { label: 'Everything (one Excel file)', run: () => exportEverything(data, today) },
                   { label: 'Bills', run: () => exportBills(data, today) },
                   { label: 'All payments', run: () => exportPayments(data, today) },
                   { label: 'Subscriptions', run: () => exportSubscriptions(data, today) },
@@ -870,6 +871,12 @@ export function Settings() {
                   { label: 'Service history', run: () => exportMaintenance(data, today) },
                   { label: 'Savings goals & SIPs', run: () => exportSavingsGoals(data, today) },
                   { label: 'Savings contributions', run: () => exportSavingsTransactions(data, today) },
+                  { label: 'Income', run: () => exportIncomes(data, today) },
+                  { label: 'Monthly plans', run: () => exportMonthPlans(data, today) },
+                  { label: 'Subcategories', run: () => exportSubcategories(data, today) },
+                  { label: 'Settle up', run: () => exportSettleUp(data, today) },
+                  { label: 'Documents', run: () => exportDocuments(data, today) },
+                  { label: 'Reminders', run: () => exportReminders(data, today) },
                 ]}
               />
               {authMode === 'supabase' ? null : confirmReset ? (

@@ -1,0 +1,437 @@
+import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
+import { everydaySpending } from './budgets'
+import { otherIncomeIn } from './income'
+import { countsAsSpending } from './upi'
+
+// The monthly plan: every rupee spent lands in one plan category (and a subcategory within it), from
+// wherever it was recorded: a bill or subscription payment, fuel or servicing, an imported UPI payment
+// or a spend added by hand. The month's income is every person's salary plus other income, and what's
+// left at the end of the month is saved.
+
+export type PlanCategory =
+  | 'housing'
+  | 'utilities'
+  | 'groceries'
+  | 'food'
+  | 'transport'
+  | 'shopping'
+  | 'health'
+  | 'loans'
+  | 'insurance'
+  | 'education'
+  | 'subscriptions'
+  | 'entertainment'
+  | 'household'
+  | 'personal'
+  | 'other'
+
+export interface PlanCategoryInfo {
+  value: PlanCategory
+  label: string
+  /** Short name for messages: "₹1,100 saved on groceries". */
+  noun: string
+  emoji: string
+  /** Dot / bar colour (one hue per category, used everywhere the category appears). */
+  color: string
+  /** Soft background and text for chips and icons. */
+  soft: string
+  /** Ready-made subcategories: [key, name]. Their ids are "category.key". */
+  subs: [string, string][]
+  /** A nudge for a month over plan. */
+  tip: string
+}
+
+export const planCategories: PlanCategoryInfo[] = [
+  { value: 'housing', label: 'Housing', noun: 'housing', emoji: '🏠', color: 'bg-sky-600', soft: 'bg-sky-50 text-sky-700', subs: [['rent', 'Rent'], ['maintenance', 'Society maintenance'], ['tax', 'Property tax']], tip: 'Housing costs are hard to cut, so plan a little higher next month.' },
+  { value: 'utilities', label: 'Bills & utilities', noun: 'bills', emoji: '💡', color: 'bg-cyan-500', soft: 'bg-cyan-50 text-cyan-700', subs: [['electricity', 'Electricity'], ['water', 'Water'], ['gas', 'Gas'], ['mobile', 'Mobile'], ['internet', 'Internet & DTH']], tip: 'Check for a plan change or an unusually high meter reading.' },
+  { value: 'groceries', label: 'Groceries', noun: 'groceries', emoji: '🛒', color: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-700', subs: [['vegetables', 'Vegetables'], ['fruits', 'Fruits'], ['dairy', 'Milk & dairy'], ['kirana', 'Kirana & staples'], ['meat', 'Meat & fish']], tip: 'A weekly list helps cut the small extra trips.' },
+  { value: 'food', label: 'Food & dining', noun: 'food', emoji: '🍽️', color: 'bg-orange-500', soft: 'bg-orange-50 text-orange-700', subs: [['delivery', 'Swiggy / Zomato'], ['dining', 'Dining out'], ['snacks', 'Snacks & tea']], tip: 'Fewer delivery nights next month?' },
+  { value: 'transport', label: 'Fuel & travel', noun: 'fuel and travel', emoji: '⛽', color: 'bg-amber-500', soft: 'bg-amber-50 text-amber-800', subs: [['fuel', 'Fuel'], ['servicing', 'Servicing & repairs'], ['cab', 'Cab & auto'], ['metro', 'Bus, metro & train'], ['parking', 'Parking & tolls']], tip: 'Combining trips and car-pooling add up.' },
+  { value: 'shopping', label: 'Shopping', noun: 'shopping', emoji: '🛍️', color: 'bg-violet-500', soft: 'bg-violet-50 text-violet-700', subs: [['clothes', 'Clothes & shoes'], ['online', 'Online orders'], ['electronics', 'Electronics'], ['gifts', 'Gifts']], tip: 'Try a 48-hour wait before buying anything that isn’t needed.' },
+  { value: 'health', label: 'Health', noun: 'health', emoji: '💊', color: 'bg-rose-500', soft: 'bg-rose-50 text-rose-700', subs: [['medicines', 'Medicines'], ['doctor', 'Doctor visits'], ['tests', 'Tests & scans'], ['fitness', 'Gym & fitness']], tip: 'Health comes first. Plan a buffer for it next month.' },
+  { value: 'loans', label: 'Loans & cards', noun: 'loans and cards', emoji: '🏦', color: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-700', subs: [['emi', 'Loan EMIs'], ['card', 'Credit card bills']], tip: 'Check whether the card bill had spends that belong in other categories.' },
+  { value: 'insurance', label: 'Insurance', noun: 'insurance', emoji: '🛡️', color: 'bg-blue-500', soft: 'bg-blue-50 text-blue-700', subs: [['health', 'Health'], ['life', 'Life'], ['vehicle', 'Vehicle']], tip: 'Yearly premiums land in one month; plan for them ahead.' },
+  { value: 'education', label: 'Education', noun: 'education', emoji: '🎓', color: 'bg-teal-600', soft: 'bg-teal-50 text-teal-700', subs: [['fees', 'School & college fees'], ['tuition', 'Tuition & classes'], ['books', 'Books & supplies']], tip: 'Term fees come in bursts; spread them across months in the plan.' },
+  { value: 'subscriptions', label: 'Subscriptions', noun: 'subscriptions', emoji: '📺', color: 'bg-fuchsia-500', soft: 'bg-fuchsia-50 text-fuchsia-700', subs: [], tip: 'Any subscription nobody used this month?' },
+  { value: 'entertainment', label: 'Entertainment', noun: 'entertainment', emoji: '🎬', color: 'bg-pink-500', soft: 'bg-pink-50 text-pink-700', subs: [['movies', 'Movies & events'], ['outings', 'Outings & trips'], ['hobbies', 'Hobbies']], tip: 'Pick one big outing a month and enjoy it guilt-free.' },
+  { value: 'household', label: 'Household', noun: 'household', emoji: '🧹', color: 'bg-lime-600', soft: 'bg-lime-50 text-lime-800', subs: [['help', 'Domestic help'], ['repairs', 'Repairs'], ['furniture', 'Furniture & appliances'], ['cleaning', 'Cleaning supplies']], tip: 'One-off repairs happen. Keep a small buffer for them.' },
+  { value: 'personal', label: 'Personal care', noun: 'personal care', emoji: '💇', color: 'bg-purple-500', soft: 'bg-purple-50 text-purple-700', subs: [['salon', 'Salon & grooming'], ['pocket', 'Pocket money'], ['donations', 'Donations']], tip: 'Small personal spends add up; give them a fixed amount.' },
+  { value: 'other', label: 'Other', noun: 'other things', emoji: '📦', color: 'bg-slate-400', soft: 'bg-slate-100 text-slate-700', subs: [['misc', 'Miscellaneous']], tip: 'Sorting these into categories shows where the money really went.' },
+]
+
+export const planCategory = Object.fromEntries(planCategories.map((c) => [c.value, c])) as Record<PlanCategory, PlanCategoryInfo>
+
+/** Where each UPI category's spending goes in the plan (SIPs are saved, transfers aren't spending). */
+export const upiToPlan: Record<UpiCategory, PlanCategory | null> = {
+  food: 'food',
+  groceries: 'groceries',
+  pharmacy: 'health',
+  fuel: 'transport',
+  shopping: 'shopping',
+  bills: 'utilities',
+  healthcare: 'health',
+  entertainment: 'entertainment',
+  household: 'household',
+  personal: 'personal',
+  sip: null,
+  transfers: null,
+  uncategorized: 'other',
+}
+
+/** The UPI category a spend added by hand is stored with (so the UPI page and budgets keep working). */
+export const planToUpi: Record<PlanCategory, UpiCategory> = {
+  housing: 'bills',
+  utilities: 'bills',
+  groceries: 'groceries',
+  food: 'food',
+  transport: 'fuel',
+  shopping: 'shopping',
+  health: 'healthcare',
+  loans: 'bills',
+  insurance: 'bills',
+  education: 'personal',
+  subscriptions: 'entertainment',
+  entertainment: 'entertainment',
+  household: 'household',
+  personal: 'personal',
+  other: 'uncategorized',
+}
+
+const billToPlan: Record<BillCategory, [PlanCategory, string?]> = {
+  housing: ['housing', 'housing.rent'],
+  utilities: ['utilities'],
+  mobile: ['utilities', 'utilities.mobile'],
+  internet: ['utilities', 'utilities.internet'],
+  loan: ['loans', 'loans.emi'],
+  'credit-card': ['loans', 'loans.card'],
+  insurance: ['insurance'],
+  education: ['education', 'education.fees'],
+  other: ['other'],
+}
+
+const subscriptionLabel: Record<SubscriptionCategory, string> = {
+  entertainment: 'Video & streaming',
+  music: 'Music',
+  shopping: 'Shopping memberships',
+  cloud: 'Cloud storage',
+  software: 'Apps & software',
+  fitness: 'Fitness',
+  news: 'News & reading',
+  other: 'Other',
+}
+
+// ---------------------------------------------------------------- Subcategories
+
+export interface SubcategoryView {
+  id: string
+  category: PlanCategory
+  name: string
+  builtIn: boolean
+  hidden: boolean
+}
+
+/** Built-in subcategories, with the household's renames and hides applied, then the ones it added. */
+export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: PlanCategory, includeHidden = false): SubcategoryView[] {
+  const saved = new Map(data.subcategories.map((s) => [s.id, s]))
+  const builtIn = (category === 'subscriptions'
+    ? (Object.entries(subscriptionLabel) as [string, string][])
+    : planCategory[category].subs
+  ).map(([key, name]): SubcategoryView => {
+    const id = `${category}.${key}`
+    const s = saved.get(id)
+    return { id, category, name: s?.name || name, builtIn: true, hidden: !!s?.hidden }
+  })
+  const added = data.subcategories
+    .filter((s) => s.category === category && !s.id.startsWith(`${category}.`))
+    .map((s): SubcategoryView => ({ id: s.id, category, name: s.name, builtIn: false, hidden: s.hidden }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return [...builtIn, ...added].filter((s) => includeHidden || !s.hidden)
+}
+
+/** A subcategory's name, hidden or not ("" when it no longer exists). */
+export function subcategoryName(data: Pick<AppData, 'subcategories'>, id: string | undefined): string {
+  if (!id) return ''
+  const category = (id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category) as PlanCategory | undefined
+  if (!category || !planCategory[category]) return ''
+  return subcategoriesOf(data, category, true).find((s) => s.id === id)?.name ?? ''
+}
+
+/** The plan category of a subcategory id, if it's known. */
+export function categoryOfSub(data: Pick<AppData, 'subcategories'>, id: string | undefined): PlanCategory | undefined {
+  if (!id) return undefined
+  // A spend added by hand without a subcategory carries just its category.
+  if (id in planCategory) return id as PlanCategory
+  const c = id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category
+  return c && c in planCategory ? (c as PlanCategory) : undefined
+}
+
+// ---------------------------------------------------------------- Spends
+
+export type SpendSource = 'bill' | 'subscription' | 'fuel' | 'service' | 'upi' | 'manual'
+
+/** One rupee amount that went out, wherever it was recorded. */
+export interface Spend {
+  key: string
+  date: ISODate
+  amount: number
+  category: PlanCategory
+  /** A subcategory id, or a label of its own (a bill's name) when it has no id. */
+  subId?: string
+  subLabel: string
+  userId: Id
+  title: string
+  source: SpendSource
+}
+
+/** Where a UPI payment (imported or added by hand) lands in the plan. Null: not spending (SIP, transfer). */
+export function planCategoryOfUpi(data: Pick<AppData, 'subcategories'>, t: UpiTransaction): PlanCategory | null {
+  return categoryOfSub(data, t.subcategoryId) ?? upiToPlan[t.category]
+}
+
+/** Every spend in a month ("2026-12"). */
+export function spendsIn(data: AppData, month: string): Spend[] {
+  const out: Spend[] = []
+  const inMonth = (d: ISODate) => d.startsWith(month)
+  const bills = new Map(data.bills.map((b) => [b.id, b]))
+  const subs = new Map(data.subscriptions.map((s) => [s.id, s]))
+  for (const p of data.payments) {
+    if (!inMonth(p.paidOn)) continue
+    if (p.itemKind === 'bill') {
+      const b = bills.get(p.itemId)
+      const [category, subId] = b ? billToPlan[b.category] : (['other'] as [PlanCategory])
+      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill' })
+    } else {
+      const s = subs.get(p.itemId)
+      const subId = s ? `subscriptions.${s.category}` : undefined
+      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category: 'subscriptions', subId, subLabel: subId ? subcategoryName(data, subId) : 'Subscription', userId: p.paidByUserId, title: s?.name ?? 'Subscription', source: 'subscription' })
+    }
+  }
+  const vehicles = new Map(data.vehicles.map((v) => [v.id, v]))
+  const fuel = data.fuelLogs.filter((f) => inMonth(f.date))
+  for (const f of fuel) {
+    const v = vehicles.get(f.vehicleId)
+    out.push({ key: `f:${f.id}`, date: f.date, amount: f.totalCost, category: 'transport', subId: 'transport.fuel', subLabel: subcategoryName(data, 'transport.fuel'), userId: f.paidByUserId ?? v?.responsibleUserId ?? '', title: `Fuel · ${v?.name ?? 'vehicle'}`, source: 'fuel' })
+  }
+  for (const m of data.maintenance.filter((x) => inMonth(x.date))) {
+    const v = vehicles.get(m.vehicleId)
+    out.push({ key: `m:${m.id}`, date: m.date, amount: m.cost, category: 'transport', subId: 'transport.servicing', subLabel: subcategoryName(data, 'transport.servicing'), userId: m.paidByUserId ?? v?.responsibleUserId ?? '', title: `${m.title} · ${v?.name ?? 'vehicle'}`, source: 'service' })
+  }
+  for (const t of data.upiTransactions) {
+    if (!inMonth(t.date) || !everydaySpending(t)) continue
+    // Fuel fills logged on the Vehicles page already count: UPI fuel payments would count them twice.
+    if (fuel.length && t.category === 'fuel' && !t.subcategoryId) continue
+    const category = planCategoryOfUpi(data, t)
+    if (!category) continue
+    const name = subcategoryName(data, t.subcategoryId)
+    out.push({ key: `u:${t.id}`, date: t.date, amount: t.amount, category, subId: name ? t.subcategoryId : undefined, subLabel: name || 'Not sorted', userId: t.paidByUserId, title: t.merchantNormalised || t.merchantRaw, source: t.sourceType === 'manual' ? 'manual' : 'upi' })
+  }
+  return out
+}
+
+/** Money put into savings goals and SIPs in a month, less what was taken out. */
+export function savedInto(data: AppData, month: string, onlyUserId?: Id): number {
+  const sipUpi = data.upiTransactions.filter((t) => t.date.startsWith(month) && countsAsSpending(t) && !t.linkedPaymentId && t.category === 'sip' && (!onlyUserId || t.paidByUserId === onlyUserId))
+  const tx = data.savingsTransactions.filter((t) => t.date.startsWith(month) && (!onlyUserId || t.byUserId === onlyUserId))
+  const goals = tx.reduce((s, t) => s + (t.type === 'contribution' ? t.amount : -t.amount), 0)
+  // SIP payments seen on a UPI statement count only when no instalment was recorded that month.
+  return goals + (tx.length ? 0 : sipUpi.reduce((s, t) => s + t.amount, 0))
+}
+
+// ---------------------------------------------------------------- Month plans
+
+export const monthOf = (d: ISODate) => d.slice(0, 7)
+
+/** "2026-12" plus or minus months. */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const t = y * 12 + (m - 1) + n
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
+/** The plan in force in a month: its own, or the latest one before it. */
+export function planFor(data: Pick<AppData, 'monthPlans'>, month: string): MonthPlan | undefined {
+  return data.monthPlans.filter((p) => p.id <= month).sort((a, b) => b.id.localeCompare(a.id))[0]
+}
+
+/** The planned amount for each category in a month (missing: no plan for it). */
+export function planAmounts(data: Pick<AppData, 'monthPlans'>, month: string): Partial<Record<PlanCategory, number>> {
+  const plan = planFor(data, month)
+  return Object.fromEntries((plan?.amounts ?? []).filter((a) => a.category in planCategory && a.amount > 0).map((a) => [a.category, a.amount]))
+}
+
+/**
+ * Each person's salary in a month. The running month uses everyone's salary as it is now; a past month
+ * uses what its plan remembered (the app writes it down as the month goes), else today's salaries.
+ */
+export function salariesIn(data: AppData, month: string, current: boolean): { userId: Id; amount: number | undefined }[] {
+  if (!current) {
+    const remembered = data.monthPlans.find((p) => p.id === month) ?? planFor(data, month)
+    if (remembered?.salaries.length) return remembered.salaries.map((s) => ({ userId: s.userId, amount: s.amount }))
+  }
+  const active = data.household?.members.filter((m) => m.status === 'active').map((m) => m.userId)
+  return data.users.filter((u) => !active || active.includes(u.id)).map((u) => ({ userId: u.id, amount: u.salary }))
+}
+
+// ---------------------------------------------------------------- The month's report
+
+export interface CategoryResult {
+  category: PlanCategory
+  spent: number
+  planned?: number
+  /** planned − spent (only with a plan): positive is saved, negative is over. */
+  diff?: number
+  /** The same person's (or household's) spend on it the month before. */
+  lastMonth: number
+  subs: { id: string; label: string; spent: number }[]
+  spends: Spend[]
+}
+
+export interface MonthReport {
+  month: string
+  scope: 'household' | Id
+  salaries: number
+  otherIncome: number
+  income: number
+  /** People counted in the income (no salary set: undefined; no income: 0). */
+  earners: { userId: Id; amount: number | undefined }[]
+  spent: number
+  /** Into savings goals and SIPs (part of what's saved). */
+  putAside: number
+  /** income − spent. */
+  saved: number
+  planned: number
+  categories: CategoryResult[]
+  /** This month is still running. */
+  current: boolean
+  /** How far into the month it is (1 for a past month). */
+  progress: number
+}
+
+export function monthReport(data: AppData, month: string, today: ISODate, userId?: Id): MonthReport {
+  const current = month === monthOf(today)
+  const mine = (s: Spend) => !userId || s.userId === userId
+  const spends = spendsIn(data, month).filter(mine)
+  const previous = spendsIn(data, addMonths(month, -1)).filter(mine)
+  const plans = userId ? {} : planAmounts(data, month)
+
+  const earners = salariesIn(data, month, current).filter((s) => !userId || s.userId === userId)
+  const salaries = earners.reduce((s, e) => s + (e.amount ?? 0), 0)
+  const day = current ? today : `${month}-15`
+  const otherIncome = userId ? otherIncomeIn(data, day, userId) : earners.reduce((s, e) => s + otherIncomeIn(data, day, e.userId), 0)
+
+  const categories = planCategories
+    .map(({ value }): CategoryResult => {
+      const list = spends.filter((s) => s.category === value).sort((a, b) => b.date.localeCompare(a.date))
+      const spent = list.reduce((s, x) => s + x.amount, 0)
+      const planned = plans[value]
+      const bySub = new Map<string, { id: string; label: string; spent: number }>()
+      for (const s of list) {
+        const k = s.subId ?? `label:${s.subLabel}`
+        const row = bySub.get(k) ?? { id: k, label: s.subLabel, spent: 0 }
+        row.spent += s.amount
+        bySub.set(k, row)
+      }
+      return {
+        category: value,
+        spent,
+        planned,
+        diff: planned !== undefined ? planned - spent : undefined,
+        lastMonth: previous.filter((s) => s.category === value).reduce((t, x) => t + x.amount, 0),
+        subs: [...bySub.values()].sort((a, b) => b.spent - a.spent),
+        spends: list,
+      }
+    })
+    .filter((c) => c.spent > 0 || c.planned !== undefined)
+
+  const spent = spends.reduce((s, x) => s + x.amount, 0)
+  const income = salaries + otherIncome
+  const [y, m] = month.split('-').map(Number)
+  const days = new Date(y, m, 0).getDate()
+  return {
+    month,
+    scope: userId ?? 'household',
+    salaries,
+    otherIncome,
+    income,
+    earners,
+    spent,
+    putAside: savedInto(data, month, userId),
+    saved: income - spent,
+    planned: Object.values(plans).reduce((s, n) => s + (n ?? 0), 0),
+    categories,
+    current,
+    progress: current ? Number(today.slice(8, 10)) / days : 1,
+  }
+}
+
+/** Saved (income − spent) for the months up to and including `month`, oldest first. */
+export function savedTrend(data: AppData, month: string, today: ISODate, count: number, userId?: Id) {
+  return Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1)).map((m) => {
+    const r = monthReport(data, m, today, userId)
+    return { month: m, income: r.income, spent: r.spent, saved: r.saved, hasData: r.spent > 0 || r.income > 0 }
+  })
+}
+
+// ---------------------------------------------------------------- Messages
+
+export type Tone = 'saved' | 'over' | 'even' | 'on-track' | 'warn' | 'less' | 'more'
+
+/** Picks the same line for the same month and category, so messages don't jump on every render. */
+function pick(lines: string[], seed: string) {
+  let h = 0
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0
+  return lines[Math.abs(h) % lines.length]
+}
+
+export interface CategoryMessage {
+  tone: Tone
+  text: string
+}
+
+/**
+ * A short, friendly line for one category. With a plan: saved or over (or, mid-month, on track or
+ * running ahead). Without one (a person's own view, or an unplanned category): against last month.
+ */
+export function categoryMessage(r: CategoryResult, month: string, progress: number, fmt: (n: number) => string): CategoryMessage | null {
+  const info = planCategory[r.category]
+  const seed = `${month}:${r.category}`
+  if (r.planned !== undefined && r.diff !== undefined) {
+    if (progress < 1) {
+      if (r.diff < 0) return { tone: 'over', text: `${fmt(-r.diff)} over the ${info.noun} plan already. ${info.tip}` }
+      const pace = r.spent / r.planned
+      if (pace > progress + 0.15 && pace >= 0.6) return { tone: 'warn', text: `${Math.round(pace * 100)}% of the ${info.noun} plan used, ${Math.round(progress * 100)}% of the month gone. Go easy for a bit.` }
+      return { tone: 'on-track', text: pick([`On track: ${fmt(r.diff)} left for ${info.noun}.`, `Nice pace on ${info.noun}: ${fmt(r.diff)} still to go.`, `${fmt(r.diff)} left for ${info.noun}. Keep it up!`], seed) }
+    }
+    if (r.diff > 0)
+      return { tone: 'saved', text: pick([`🎉 Yay! ${fmt(r.diff)} saved on ${info.noun}.`, `🎉 ${fmt(r.diff)} under plan on ${info.noun}. Well done!`, `🙌 You kept ${fmt(r.diff)} of the ${info.noun} money. Nice!`], seed) }
+    if (r.diff < 0)
+      return { tone: 'over', text: pick([`😬 ${fmt(-r.diff)} over on ${info.noun}. ${info.tip}`, `${fmt(-r.diff)} more than planned on ${info.noun}. ${info.tip}`], seed) }
+    return { tone: 'even', text: `🎯 Spot on: exactly the ${info.noun} plan.` }
+  }
+  if (!r.lastMonth || !r.spent) return null
+  const change = r.spent - r.lastMonth
+  if (Math.abs(change) < Math.max(100, r.lastMonth * 0.05)) return { tone: 'even', text: `About the same on ${info.noun} as last month.` }
+  if (progress < 1) return change > 0 ? { tone: 'more', text: `Already ${fmt(change)} more on ${info.noun} than all of last month.` } : null
+  return change < 0
+    ? { tone: 'less', text: pick([`🎉 ${fmt(-change)} less on ${info.noun} than last month.`, `👍 Down ${fmt(-change)} on ${info.noun} from last month.`], seed) }
+    : { tone: 'more', text: `${fmt(change)} more on ${info.noun} than last month.` }
+}
+
+/** One line for the top of the report. */
+export function headline(r: MonthReport, fmt: (n: number) => string, hasIncome: boolean): CategoryMessage {
+  const seed = `${r.month}:${r.scope}`
+  if (!hasIncome) {
+    if (!r.spent) return { tone: 'even', text: 'Nothing spent yet this month.' }
+    return { tone: 'even', text: `${fmt(r.spent)} spent ${r.current ? 'so far this month' : 'this month'}.` }
+  }
+  if (r.current) {
+    if (r.saved < 0) return { tone: 'over', text: `Spending is ${fmt(-r.saved)} past this month’s income. Time to slow down.` }
+    return { tone: 'on-track', text: pick([`${fmt(r.saved)} still unspent this month. Keep going!`, `So far so good: ${fmt(r.saved)} not spent yet.`], seed) }
+  }
+  if (r.saved > 0) {
+    const pct = r.income ? Math.round((r.saved / r.income) * 100) : 0
+    return { tone: 'saved', text: pick([`🎉 Yay! You saved ${fmt(r.saved)} this month (${pct}% of income).`, `🎉 ${fmt(r.saved)} saved this month, ${pct}% of what came in. Brilliant!`], seed) }
+  }
+  if (r.saved < 0) return { tone: 'over', text: `😬 ${fmt(-r.saved)} more went out than came in this month.` }
+  return { tone: 'even', text: 'Every rupee was spent this month: nothing saved, nothing short.' }
+}

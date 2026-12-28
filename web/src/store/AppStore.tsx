@@ -7,15 +7,18 @@ import { timezoneForCurrency } from '../lib/locale'
 import { nextRenewal } from '../lib/recurrence'
 import { syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
+import { monthOf, planFor, type PlanCategory } from '../lib/plan'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
 import { deleteReceipt } from '../lib/receipts'
 import { fetchData, pushChanges } from './sync'
 import { diff, mergeDeviceData } from './syncDiff'
 import { useProfileSession } from './ProfileGate'
-import { baseKey, cacheKey, changePinRemote, hashPin, PinError, readBase, readCache, visibleTo } from './profiles'
+import { baseKey, cacheKey, changePinRemote, hashPin, PinError, readBase, readCache, roleOf, visibleTo } from './profiles'
 import type {
   ProfileAppearance,
+  MonthPlan,
+  Subcategory,
   HouseholdDocument,
   AppData,
   CurrencyCode,
@@ -113,6 +116,21 @@ function applyUpiFor(s: AppData, ids: Id[], forUserId: Id, now: string) {
   return { entries, removed, changed }
 }
 
+/** Every active person's salary as it is now (people without one set are left out). */
+function salarySnapshot(s: AppData): MonthPlan['salaries'] {
+  const active = s.household?.members.filter((m) => m.status === 'active').map((m) => m.userId)
+  return s.users.filter((u) => u.salary !== undefined && u.salary !== null && (!active || active.includes(u.id))).map((u) => ({ userId: u.id, amount: u.salary! }))
+}
+
+/** The month's plan doesn't hold today's salaries yet. */
+function needsSalarySnapshot(s: AppData, month: string): boolean {
+  const now = salarySnapshot(s)
+  const own = s.monthPlans.find((p) => p.id === month)
+  if (!own && !now.length && !s.monthPlans.length) return false
+  const key = (list: MonthPlan['salaries']) => list.map((x) => `${x.userId}:${x.amount}`).sort().join('|')
+  return !own || key(own.salaries) !== key(now)
+}
+
 /** The Settle up entry for a UPI payment made for someone else. */
 function upiSettleEntry(t: UpiTransaction, forUserId: Id, createdBy: Id, now: string): SettleEntry {
   return {
@@ -186,7 +204,7 @@ interface Store {
   importUpiTransactions(fileName: string, rows: UpiImportRow[]): number
   addUpiTransaction(input: UpiTransactionInput): void
   /** Changing the category marks it as chosen by the user. Only the payer can make a row private. */
-  updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean }): void
+  updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }): void
   deleteUpiTransactions(ids: Id[]): void
   /** Records a UPI payment as the payment of a bill period or a subscription renewal. */
   linkUpiPayment(txId: Id, target: { kind: 'bill'; occurrenceId: Id } | { kind: 'subscription'; subscriptionId: Id }): void
@@ -194,6 +212,12 @@ interface Store {
   dismissUpiMatches(ids: Id[]): void
   /** Sets monthly budgets; a limit of 0 removes that budget. No category = all spending. */
   saveBudgets(entries: { category?: UpiCategory; monthlyLimit: number }[]): void
+  /** The household's plan from this month on: an amount per plan category (0 or missing: no plan for it). */
+  savePlan(amounts: Partial<Record<PlanCategory, number>>): void
+  /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
+  saveSubcategory(input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }): string
+  /** A person's monthly take-home (0: no income of their own; undefined: not set). Your own, or anyone's for the admin. */
+  setSalary(userId: Id, amount: number | undefined): void
   saveDocument(input: DocumentInput, id?: Id): Id
   deleteDocument(id: Id): void
   saveIncome(input: IncomeInput, id?: Id): Id
@@ -889,13 +913,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setRaw((s) => ({ ...s, upiTransactions: [...s.upiTransactions, { ...input, id: newId('ut'), createdAt: stamp() }] }))
   }, [setRaw])
 
-  const updateUpiTransactions = useCallback((ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean }) => {
+  const updateUpiTransactions = useCallback((ids: Id[], { subcategoryId, ...patch }: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }) => {
     const set = new Set(ids)
     setRaw((s) => ({
       ...s,
       upiTransactions: s.upiTransactions.map((t) => {
         if (!set.has(t.id)) return t
         const next = { ...t, ...patch }
+        if (subcategoryId !== undefined) next.subcategoryId = subcategoryId ?? undefined
+        // A new category drops a subcategory from another one.
+        else if (patch.category && patch.category !== t.category && t.subcategoryId) next.subcategoryId = undefined
         if (patch.isPrivate !== undefined && t.paidByUserId !== s.currentUserId) next.isPrivate = t.isPrivate
         if (patch.category && patch.category !== t.category) {
           next.categorySource = 'manual'
@@ -1006,6 +1033,38 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         } else budgets.push({ id: newId('bg'), category: e.category, monthlyLimit: e.monthlyLimit, createdByUserId: s.currentUserId, updatedAt: stamp() })
       }
       return { ...s, budgets }
+    })
+  }, [setRaw])
+
+  const savePlan = useCallback((amounts: Partial<Record<PlanCategory, number>>) => {
+    setRaw((s) => {
+      const month = monthOf(today)
+      const plan: MonthPlan = {
+        id: month,
+        amounts: Object.entries(amounts).filter(([, n]) => (n ?? 0) > 0).map(([category, amount]) => ({ category, amount: amount! })),
+        salaries: salarySnapshot(s),
+        updatedByUserId: s.currentUserId,
+        updatedAt: stamp(),
+      }
+      return { ...s, monthPlans: [...s.monthPlans.filter((p) => p.id !== month), plan] }
+    })
+  }, [setRaw, today])
+
+  const saveSubcategory = useCallback((input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }) => {
+    const id = input.id ?? newId('sc')
+    setRaw((s) => {
+      const saved = s.subcategories.find((x) => x.id === id)
+      const next: Subcategory = { id, category: input.category, name: input.name.trim().slice(0, 80), hidden: input.hidden ?? saved?.hidden ?? false, createdByUserId: saved?.createdByUserId ?? s.currentUserId }
+      return { ...s, subcategories: [...s.subcategories.filter((x) => x.id !== id), next] }
+    })
+    return id
+  }, [setRaw])
+
+  const setSalary = useCallback((userId: Id, amount: number | undefined) => {
+    setRaw((s) => {
+      const me = s.users.find((u) => u.id === s.currentUserId)
+      if (userId !== s.currentUserId && (!me || roleOf(me, s) !== 'admin')) return s
+      return { ...s, users: s.users.map((u) => (u.id === userId ? { ...u, salary: amount === undefined ? undefined : Math.max(0, Math.round(amount)) } : u)) }
     })
   }, [setRaw])
 
@@ -1127,6 +1186,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const resetDemo = useCallback(() => setRaw(seed === 'demo' ? createMockData(today) : createEmptyData(email)), [setRaw, today, seed, email])
 
+  // The running month remembers everyone's salary (once a plan or a salary exists), so a later raise doesn't
+  // rewrite what an earlier month saved.
+  const snapshotDue = !!raw && raw.account.configured && needsSalarySnapshot(raw, monthOf(today))
+  useEffect(() => {
+    if (!snapshotDue) return
+    setRaw((s) => {
+      const month = monthOf(today)
+      if (!needsSalarySnapshot(s, month)) return s
+      const base = s.monthPlans.find((p) => p.id === month) ?? planFor(s, month)
+      const plan: MonthPlan = { id: month, amounts: base?.amounts ?? [], salaries: salarySnapshot(s), updatedByUserId: base?.updatedByUserId ?? s.currentUserId, updatedAt: stamp() }
+      return { ...s, monthPlans: [...s.monthPlans.filter((p) => p.id !== month), plan] }
+    })
+  }, [snapshotDue, setRaw, today])
+
   // What this profile may see. (Real logins only receive that much from the server anyway.)
   const visible = useMemo(() => (raw ? visibleTo(raw, profileId) : null), [raw, profileId])
 
@@ -1165,6 +1238,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     linkUpiPayment,
     dismissUpiMatches,
     saveBudgets,
+    savePlan,
+    saveSubcategory,
+    setSalary,
     saveDocument,
     deleteDocument,
     saveIncome,

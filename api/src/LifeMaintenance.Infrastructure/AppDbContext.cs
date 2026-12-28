@@ -46,6 +46,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
     public DbSet<MerchantMapping> MerchantMappings => Set<MerchantMapping>();
     public DbSet<UpiImportBatch> UpiImports => Set<UpiImportBatch>();
     public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<MonthPlan> MonthPlans => Set<MonthPlan>();
+    public DbSet<Subcategory> Subcategories => Set<Subcategory>();
     public DbSet<HouseholdDocument> Documents => Set<HouseholdDocument>();
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
     public DbSet<SettleEntry> SettleEntries => Set<SettleEntry>();
@@ -120,6 +122,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
             e.Property(x => x.PayeeUpiId).HasMaxLength(256);
         });
         b.Entity<HouseholdDocument>().Property(x => x.File).AsJson();
+        b.Entity<MonthPlan>(e =>
+        {
+            e.Property(x => x.Amounts).AsJson();
+            e.Property(x => x.Salaries).AsJson();
+        });
+        b.Entity<Subcategory>(e =>
+        {
+            e.Property(x => x.Category).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(80);
+        });
         b.Entity<SettleEntry>(e =>
         {
             e.HasIndex(x => new { x.AccountId, x.Date });

@@ -69,7 +69,7 @@ export function PageHeader({ title, description, actions, badge }: { title: stri
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
           {badge}
         </div>
         {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
@@ -87,16 +87,16 @@ export function StatCard({ label, value, hint, tone = 'default', icon: Icon, cla
     brand: 'bg-brand-50 text-brand-600',
   }
   return (
-    <Card className={cx('p-4', className)}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+    <Card className={cx('p-3.5 sm:p-4', className)}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[13px] font-medium leading-snug text-slate-500 sm:text-sm">{label}</p>
         {Icon && (
-          <span className={cx('rounded-lg p-1.5', tones[tone])}>
+          <span className={cx('shrink-0 rounded-lg p-1.5', tones[tone])}>
             <Icon className="size-4" />
           </span>
         )}
       </div>
-      <p className={cx('tabular mt-2 text-2xl font-semibold tracking-tight', tone === 'danger' ? 'text-rose-600' : 'text-slate-900')}>{value}</p>
+      <p className={cx('tabular mt-1.5 text-xl font-semibold tracking-tight sm:mt-2 sm:text-2xl', tone === 'danger' ? 'text-rose-600' : tone === 'success' ? 'text-emerald-700' : 'text-slate-900')}>{value}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </Card>
   )
@@ -146,25 +146,26 @@ export function Badge({ tone = 'slate', children, icon: Icon, className }: { ton
   )
 }
 
-export const moduleMeta: Record<ModuleKey, { label: string; tone: Tone; icon: LucideIcon; dot: string }> = {
-  bills: { label: 'Bill', tone: 'blue', icon: CreditCard, dot: 'bg-brand-500' },
-  subscriptions: { label: 'Subscription', tone: 'violet', icon: Repeat, dot: 'bg-violet-500' },
-  vehicles: { label: 'Vehicle', tone: 'amber', icon: Car, dot: 'bg-amber-500' },
-  savings: { label: 'Savings', tone: 'emerald', icon: PiggyBank, dot: 'bg-emerald-500' },
-  documents: { label: 'Document', tone: 'sky', icon: FileText, dot: 'bg-sky-500' },
-  reminders: { label: 'Reminder', tone: 'slate', icon: CalendarClock, dot: 'bg-slate-400' },
+/** Each module keeps one colour everywhere: its badge, its dot and its icon tile. */
+export const moduleMeta: Record<ModuleKey, { label: string; tone: Tone; icon: LucideIcon; dot: string; tile: string }> = {
+  bills: { label: 'Bill', tone: 'blue', icon: CreditCard, dot: 'bg-brand-500', tile: 'bg-brand-50 text-brand-600' },
+  subscriptions: { label: 'Subscription', tone: 'violet', icon: Repeat, dot: 'bg-violet-500', tile: 'bg-violet-50 text-violet-600' },
+  vehicles: { label: 'Vehicle', tone: 'amber', icon: Car, dot: 'bg-amber-500', tile: 'bg-amber-50 text-amber-700' },
+  savings: { label: 'Savings', tone: 'emerald', icon: PiggyBank, dot: 'bg-emerald-500', tile: 'bg-emerald-50 text-emerald-700' },
+  documents: { label: 'Document', tone: 'sky', icon: FileText, dot: 'bg-sky-500', tile: 'bg-sky-50 text-sky-700' },
+  reminders: { label: 'Reminder', tone: 'slate', icon: CalendarClock, dot: 'bg-slate-400', tile: 'bg-slate-100 text-slate-500' },
 }
 
-export function ModuleBadge({ module }: { module: ModuleKey }) {
+export function ModuleBadge({ module, className }: { module: ModuleKey; className?: string }) {
   const m = moduleMeta[module]
   return (
-    <Badge tone={m.tone} icon={m.icon}>
+    <Badge tone={m.tone} icon={m.icon} className={className}>
       {m.label}
     </Badge>
   )
 }
 
-export function StatusBadge({ status, partial }: { status: OccurrenceStatus; partial?: boolean }) {
+export function StatusBadge({ status, partial, soon }: { status: OccurrenceStatus; partial?: boolean; soon?: boolean }) {
   switch (status) {
     case 'paid':
       return <Badge tone="emerald">Paid</Badge>
@@ -175,7 +176,7 @@ export function StatusBadge({ status, partial }: { status: OccurrenceStatus; par
     case 'partial':
       return <Badge tone="amber">Partially paid</Badge>
     default:
-      return <Badge tone="slate">Upcoming</Badge>
+      return soon ? <Badge tone="amber">Due soon</Badge> : <Badge tone="sky">Upcoming</Badge>
   }
 }
 

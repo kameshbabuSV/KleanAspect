@@ -24,9 +24,12 @@ import {
   Users,
   X,
   HandCoins,
+  PieChart,
+  Plus,
   type LucideIcon,
 } from 'lucide-react'
 import { SearchPalette } from './SearchPalette'
+import { AddSpendModal } from './SpendForm'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { useFollowAppearance } from '../store/appearance'
 import { BrandMark, Wordmark } from './Brand'
@@ -44,24 +47,29 @@ interface NavItem {
   label: string
   icon: LucideIcon
   release?: string
+  /** The menu section it's listed under. */
+  group: 'overview' | 'money' | 'home' | 'more'
 }
 
 const nav: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/bills', label: 'Bills & Payments', icon: Receipt },
-  { to: '/subscriptions', label: 'Subscription Tracker', icon: Repeat },
-  { to: '/upi', label: 'UPI Payments', icon: Smartphone },
-  { to: '/household', label: 'Household', icon: House },
-  { to: '/settle-up', label: 'Settle up', icon: HandCoins },
-  { to: '/vehicles', label: 'Vehicle Companion', icon: Car },
-  { to: '/savings', label: 'Savings Commitments', icon: PiggyBank },
-  { to: '/income', label: 'Income', icon: Wallet },
-  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/documents', label: 'Documents', icon: FolderLock },
-  { to: '/reminders', label: 'Reminders', icon: Bell },
-  { to: '/activity', label: 'Activity', icon: History },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'overview' },
+  { to: '/budget', label: 'Monthly budget', icon: PieChart, group: 'overview' },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays, group: 'overview' },
+  { to: '/reminders', label: 'Reminders', icon: Bell, group: 'overview' },
+  { to: '/bills', label: 'Bills & Payments', icon: Receipt, group: 'money' },
+  { to: '/subscriptions', label: 'Subscription Tracker', icon: Repeat, group: 'money' },
+  { to: '/upi', label: 'UPI Payments', icon: Smartphone, group: 'money' },
+  { to: '/income', label: 'Income', icon: Wallet, group: 'money' },
+  { to: '/savings', label: 'Savings Commitments', icon: PiggyBank, group: 'money' },
+  { to: '/settle-up', label: 'Settle up', icon: HandCoins, group: 'money' },
+  { to: '/household', label: 'Household', icon: House, group: 'home' },
+  { to: '/vehicles', label: 'Vehicle Companion', icon: Car, group: 'home' },
+  { to: '/documents', label: 'Documents', icon: FolderLock, group: 'home' },
+  { to: '/activity', label: 'Activity', icon: History, group: 'more' },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon, group: 'more' },
 ]
+
+const groupLabel: Record<NavItem['group'], string> = { overview: 'Overview', money: 'Money', home: 'Home & family', more: 'More' }
 
 function useAttentionCount() {
   const { data, today } = useStore()
@@ -209,33 +217,42 @@ function Sidebar({ onNavigate, onSearch }: { onNavigate?: () => void; onSearch: 
         <span className="flex-1">Search…</span>
         <kbd className="rounded border border-(--side-line) px-1.5 text-[10px]">{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <nav data-tour="nav" className="mt-4 flex-1 space-y-0.5">
-        {items.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            onClick={onNavigate}
-            data-tour={item.to === '/reminders' ? 'reminders' : undefined}
-            className={({ isActive }) =>
-              cx(
-                'group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
-                isActive ? 'bg-(--side-active) text-(--side-active-text) shadow-xs' : 'text-(--side-text) hover:bg-(--side-hover) hover:text-(--side-strong)',
-              )
-            }
-          >
-            <item.icon className="size-4.5 shrink-0 opacity-80" />
-            <span className="flex-1">{item.label}</span>
-            {item.to === '/reminders' && attention > 0 && (
-              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">{attention}</span>
-            )}
-            {item.to === '/settle-up' && settleNew > 0 && (
-              <span className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[11px] font-semibold text-white" title="New entries for you">
-                {settleNew}
-              </span>
-            )}
-            {item.release && <span className="text-[10px] font-medium text-(--side-muted)" title={`Planned for release ${item.release.slice(1)}`}>{item.release}</span>}
-          </NavLink>
+      <nav data-tour="nav" className="mt-4 flex-1 space-y-4">
+        {(Object.keys(groupLabel) as NavItem['group'][]).map((group) => (
+          <div key={group}>
+            <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-(--side-muted)">{groupLabel[group]}</p>
+            <div className="space-y-0.5">
+              {items
+                .filter((item) => item.group === group)
+                .map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    onClick={onNavigate}
+                    data-tour={item.to === '/reminders' ? 'reminders' : undefined}
+                    className={({ isActive }) =>
+                      cx(
+                        'group flex items-center gap-3 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                        isActive ? 'bg-(--side-active) text-(--side-active-text) shadow-xs' : 'text-(--side-text) hover:bg-(--side-hover) hover:text-(--side-strong)',
+                      )
+                    }
+                  >
+                    <item.icon className="size-4.5 shrink-0 opacity-80" />
+                    <span className="flex-1">{item.label}</span>
+                    {item.to === '/reminders' && attention > 0 && (
+                      <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">{attention}</span>
+                    )}
+                    {item.to === '/settle-up' && settleNew > 0 && (
+                      <span className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[11px] font-semibold text-white" title="New entries for you">
+                        {settleNew}
+                      </span>
+                    )}
+                    {item.release && <span className="text-[10px] font-medium text-(--side-muted)" title={`Planned for release ${item.release.slice(1)}`}>{item.release}</span>}
+                  </NavLink>
+                ))}
+            </div>
+          </div>
         ))}
       </nav>
       <div className="border-t border-(--side-line) pt-3">
@@ -271,8 +288,42 @@ function SyncBadge({ compact }: { compact?: boolean }) {
   )
 }
 
+/** Phones: the pages used most, and "Add spend" in the middle. */
+function BottomBar({ onMenu, onAdd }: { onMenu: () => void; onAdd: () => void }) {
+  const tab = (to: string, label: string, Icon: LucideIcon) => (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      className={({ isActive }) => cx('flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium', isActive ? 'text-brand-600' : 'text-slate-500')}
+    >
+      <Icon className="size-5" />
+      {label}
+    </NavLink>
+  )
+  return (
+    <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="mx-auto flex max-w-md items-end px-2">
+        {tab('/', 'Home', LayoutDashboard)}
+        {tab('/budget', 'Budget', PieChart)}
+        <button type="button" onClick={onAdd} className="flex flex-1 flex-col items-center gap-0.5 pb-1.5 text-[11px] font-medium text-slate-600" aria-label="Add spend">
+          <span className="-mt-4 flex size-11 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg ring-4 ring-white">
+            <Plus className="size-5" />
+          </span>
+          Spend
+        </button>
+        {tab('/bills', 'Bills', Receipt)}
+        <button type="button" onClick={onMenu} className="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium text-slate-500">
+          <Menu className="size-5" />
+          More
+        </button>
+      </div>
+    </nav>
+  )
+}
+
 export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [addingSpend, setAddingSpend] = useState(false)
   const [searching, setSearching] = useState(false)
   useFollowAppearance()
 
@@ -348,12 +399,14 @@ export function Layout() {
           </span>
         </header>
 
-        <main key={location.pathname} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main key={location.pathname} className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:py-8">
           <PageErrorBoundary key={location.pathname}>
             <Outlet />
           </PageErrorBoundary>
         </main>
         <SearchPalette open={searching} onClose={() => setSearching(false)} pages={nav} />
+        <BottomBar onMenu={() => setMobileOpen(true)} onAdd={() => setAddingSpend(true)} />
+        {addingSpend && <AddSpendModal onClose={() => setAddingSpend(false)} />}
       </div>
     </div>
   )

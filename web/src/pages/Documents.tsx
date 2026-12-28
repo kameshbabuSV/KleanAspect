@@ -1,5 +1,7 @@
 import { AlertTriangle, FileText, FolderLock, Paperclip, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { ExportMenu } from '../components/ExportMenu'
+import { exportDocuments } from '../lib/export'
 import { useSearchParams } from 'react-router-dom'
 import { ErrorText, NotificationTimeField, PrivateField, useMembers, useNotificationTime } from '../components/forms'
 import { ReceiptPicker, uploadIfPicked } from '../components/Receipts'
@@ -69,9 +71,12 @@ export function Documents() {
         title="Documents"
         description="Passports, insurance policies, warranties and agreements in one place — with a reminder before they expire."
         actions={
-          <Button icon={Plus} onClick={() => setEditing('new')}>
-            Add document
-          </Button>
+          <>
+            {data.documents.length > 0 && <ExportMenu options={[{ label: 'Documents', run: () => exportDocuments(data, today) }]} />}
+            <Button icon={Plus} onClick={() => setEditing('new')}>
+              Add document
+            </Button>
+          </>
         }
       />
 

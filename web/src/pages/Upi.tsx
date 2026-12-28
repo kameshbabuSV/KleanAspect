@@ -26,7 +26,7 @@ import {
 } from "../components/upiForms";
 import { UpiReport } from "../components/UpiReport";
 import { UpiMatches } from "../components/UpiMatches";
-import { BudgetsCard } from "../components/Budgets";
+import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
 import { canSetUpiFor, creditFromMember, usualFor } from "../lib/settle";
 import {
@@ -372,8 +372,8 @@ export function UpiPayments() {
                     ]}
                   />
                 </div>
-                <div className="grid grid-cols-1 gap-2 border-b border-slate-100 px-5 py-3 sm:grid-cols-3">
-                  <div className="relative">
+                <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:grid-cols-3 sm:px-5">
+                  <div className="relative col-span-2 sm:col-span-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       value={query}
@@ -626,7 +626,16 @@ export function UpiPayments() {
                     />
                   )}
                 </Card>
-                <BudgetsCard month={month} />
+                <Card className="p-5">
+                  <p className="font-medium text-slate-900">Monthly budget</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Plans for each category, with salaries and what was saved, are on the{" "}
+                    <Link to="/budget" className="font-medium text-brand-600">
+                      Monthly budget
+                    </Link>{" "}
+                    page. UPI payments count there automatically.
+                  </p>
+                </Card>
                 <MerchantRules />
               </div>
             </div>
@@ -771,8 +780,9 @@ function UpiRow({
             value={t.category}
             onChange={onCategory}
             compact
-            className="w-44"
+            className="!w-44"
           />
+          <UpiSubcategorySelect t={t} />
           <Badge tone={statusTone[t.reviewStatus]}>
             {credit ? "Received" : statusText[t.reviewStatus]}
           </Badge>

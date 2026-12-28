@@ -40,6 +40,8 @@ public class DataSnapshot
     public required List<MerchantMapping> MerchantMappings { get; init; }
     public required List<UpiImportBatch> UpiImports { get; init; }
     public required List<Budget> Budgets { get; init; }
+    public required List<MonthPlan> MonthPlans { get; init; }
+    public required List<Subcategory> Subcategories { get; init; }
     public required List<HouseholdDocument> Documents { get; init; }
     public required List<SettleEntry> SettleEntries { get; init; }
 }
@@ -87,6 +89,8 @@ public class ChangeSet
     public RecordChanges<MerchantMapping>? MerchantMappings { get; set; }
     public RecordChanges<UpiImportBatch>? UpiImports { get; set; }
     public RecordChanges<Budget>? Budgets { get; set; }
+    public RecordChanges<MonthPlan>? MonthPlans { get; set; }
+    public RecordChanges<Subcategory>? Subcategories { get; set; }
     public RecordChanges<HouseholdDocument>? Documents { get; set; }
     public RecordChanges<SettleEntry>? SettleEntries { get; set; }
 }
@@ -132,6 +136,8 @@ public static class DataEndpoints
                 MerchantMappings = await db.MerchantMappings.AsNoTracking().ToListAsync(),
                 UpiImports = await db.UpiImports.AsNoTracking().ToListAsync(),
                 Budgets = await db.Budgets.AsNoTracking().ToListAsync(),
+                MonthPlans = await db.MonthPlans.AsNoTracking().ToListAsync(),
+                Subcategories = await db.Subcategories.AsNoTracking().ToListAsync(),
                 Documents = see.Filter(await db.Documents.AsNoTracking().ToListAsync()),
                 SettleEntries = await db.SettleEntries.AsNoTracking().ToListAsync(),
             });
@@ -231,6 +237,18 @@ public static class DataEndpoints
             await Apply(db, db.MerchantMappings, changes.MerchantMappings, accountId);
             await Apply(db, db.UpiImports, changes.UpiImports, accountId, activity: log.For<UpiImportBatch>("upiImports", u => (u.FileName, u.RowCount, null), added: "imported"));
             await Apply(db, db.Budgets, changes.Budgets, accountId, activity: log.For<Budget>("budgets", b => (b.Category is { } c ? LifeMaintenance.Core.EnumText.Format(typeof(UpiCategory), c) : "all spending", b.MonthlyLimit, null)));
+            await Apply(db, db.MonthPlans, changes.MonthPlans, accountId, new Rules<MonthPlan>
+            {
+                CanWrite = (_, sent) => IsMonth(sent.Id),
+                Prepare = (_, sent) =>
+                {
+                    // One line per category and per person, no negative amounts.
+                    sent.Amounts = sent.Amounts.Where(a => a.Category.Length is > 0 and <= 40 && a.Amount >= 0).GroupBy(a => a.Category).Select(g => g.Last()).Take(100).ToList();
+                    sent.Salaries = sent.Salaries.Where(a => a.UserId.Length is > 0 and <= 200 && a.Amount >= 0).GroupBy(a => a.UserId).Select(g => g.Last()).Take(100).ToList();
+                    sent.UpdatedByUserId = me;
+                },
+            }, log.For<MonthPlan>("monthPlans", p => ($"plan for {p.Id}", p.Amounts.Sum(a => a.Amount), null)));
+            await Apply(db, db.Subcategories, changes.Subcategories, accountId, activity: log.For<Subcategory>("subcategories", x => (x.Name, null, null)));
             await Apply(db, db.Documents, changes.Documents, accountId, see.Rules<HouseholdDocument>(), log.For<HouseholdDocument>("documents", d => (d.Title, null, d.IsPrivate ? d.OwnerUserId : null)));
             await Apply(db, db.SettleEntries, changes.SettleEntries, accountId, activity: log.For<SettleEntry>("settleEntries",
                 e => (e.Kind == SettleKind.Settlement ? $"settle-up payment from {n.Profile(e.PaidByUserId)} to {n.Profile(e.ForUserId)}" : $"{e.Title} · paid by {n.Profile(e.PaidByUserId)} for {n.Profile(e.ForUserId)}", e.Amount, null)));
@@ -358,10 +376,13 @@ public static class DataEndpoints
     {
         c.Users, c.Bills, c.Occurrences, c.Subscriptions, c.Payments, c.Vehicles, c.FuelLogs, c.Maintenance, c.VehicleDocuments,
         c.SavingsGoals, c.SavingsTransactions, c.CustomReminders, c.Incomes, c.ReminderResolutions, c.UpiTransactions, c.MerchantMappings, c.UpiImports,
-        c.Budgets, c.Documents, c.SettleEntries,
+        c.Budgets, c.MonthPlans, c.Subcategories, c.Documents, c.SettleEntries,
     }.OfType<IRecordChanges>();
 
     static int Count(ChangeSet c) => Parts(c).Sum(p => p.Count);
+
+    /// <summary>"2026-12": a month plan's id.</summary>
+    static bool IsMonth(string id) => id.Length == 7 && DateOnly.TryParseExact(id + "-01", "yyyy-MM-dd", out _);
 
     static string? BadId(ChangeSet c)
     {
