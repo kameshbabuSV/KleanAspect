@@ -45,6 +45,8 @@ export interface User {
 
   /** False for profiles from before PINs (their owner sets one when they next open it). */
   hasPin?: boolean
+  /** Made for someone joining from their own phone with an invite; nobody can open it until they do. */
+  awaitingInvite?: boolean
   /** Demo sign-in only: the PIN's hash, kept in this browser. Real logins keep PINs on the server. */
   pinHash?: string
   /** Demo sign-in only: when the PIN was last replaced with "Forgot PIN". */

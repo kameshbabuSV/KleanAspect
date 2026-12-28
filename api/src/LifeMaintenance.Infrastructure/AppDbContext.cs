@@ -52,6 +52,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
     public DbSet<ProfileCredential> ProfileCredentials => Set<ProfileCredential>();
+    /// <summary>Not account-scoped: always filter by AccountId or AuthUserId by hand.</summary>
+    public DbSet<AccountMember> AccountMembers => Set<AccountMember>();
+    /// <summary>Not account-scoped: always filter by AccountId or TokenHash by hand.</summary>
+    public DbSet<HouseholdInvite> HouseholdInvites => Set<HouseholdInvite>();
 
     /// <summary>JSON settings for nested values stored in jsonb columns (enums spelled like the web app).</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -125,7 +129,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
         b.Entity<PushDevice>(e =>
         {
             e.HasKey(x => x.Id);
-            e.HasIndex(x => x.Endpoint).IsUnique();
+            e.HasIndex(x => new { x.AccountId, x.Endpoint }).IsUnique();
+            e.HasIndex(x => x.Endpoint);
             e.HasIndex(x => new { x.AccountId, x.ProfileId });
             e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -143,6 +148,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
             e.Property(x => x.DeviceName).HasMaxLength(80);
             // Deleting a profile (or the whole login) removes its devices.
             e.HasOne<Profile>().WithMany().HasForeignKey(x => new { x.AccountId, x.ProfileId }).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<AccountMember>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.AccountId, x.AuthUserId }).IsUnique();
+            e.HasIndex(x => x.AuthUserId);
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<HouseholdInvite>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.AccountId);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<ActivityEntry>(e =>
         {

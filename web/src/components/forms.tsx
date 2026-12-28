@@ -21,7 +21,9 @@ import type {
   SubscriptionCategory,
 } from '../types'
 import { Button, Field, Input, Modal, MoneyInput, ReminderDaysPicker, Select, Textarea, Toggle, cx } from './ui'
-import { Lock, Smartphone } from 'lucide-react'
+import { Lock, Send, Smartphone } from 'lucide-react'
+import { useAuth } from '../store/Auth'
+import { InviteModal } from './InviteModal'
 import { emiFor } from '../lib/loans'
 import { isPhone, isUpiId, upiPayLink } from '../lib/upiPay'
 
@@ -991,7 +993,11 @@ export function CustomReminderModal({ open, onClose }: { open: boolean; onClose:
 
 /** New people add themselves from the profile screen, so they choose their own PIN. */
 export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { switchProfile } = useStore()
+  const { switchProfile, isAdmin } = useStore()
+  const { mode } = useAuth()
+  const [ownPhone, setOwnPhone] = useState(false)
+  // Real logins: the admin can invite someone to join from their own phone instead.
+  if (ownPhone) return <InviteModal open={open} onClose={() => (setOwnPhone(false), onClose())} />
   return (
     <Modal
       open={open}
@@ -1016,6 +1022,15 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
         </li>
         <li>They join the household as a member. Anything they mark private stays visible only to them.</li>
       </ol>
+      {mode === 'supabase' && isAdmin && (
+        <div className="mt-5 rounded-xl border border-brand-200 bg-brand-50/60 p-4">
+          <p className="text-sm font-medium text-slate-800">Joining from their own phone?</p>
+          <p className="mt-0.5 text-sm text-slate-600">Send them a link instead. They sign in with their own email and choose their own PIN.</p>
+          <Button className="mt-3" size="sm" icon={Send} onClick={() => setOwnPhone(true)}>
+            Invite with a link
+          </Button>
+        </div>
+      )}
     </Modal>
   )
 }

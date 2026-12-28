@@ -13,7 +13,15 @@ namespace LifeMaintenance.Api.Endpoints;
 // that creating or unlocking a profile returns.
 
 /// <summary>What the profile picker shows. Never includes the PIN.</summary>
-public record ProfileCard(string Id, string Name, string Color, string? Avatar, ProfileRole Role, bool HasPin);
+/// <param name="Invited">Made for someone joining from their own phone: nobody can open it until they claim it.</param>
+/// <param name="ForYou">This login joined with the invite for this profile and can claim it now.</param>
+public record ProfileCard(string Id, string Name, string Color, string? Avatar, ProfileRole Role, bool HasPin, bool Invited = false, bool ForYou = false);
+
+/// <summary>A profile made for someone who will join from their own phone with an invite link.</summary>
+public record InvitedProfile(string? Id, string Name, string? Color, string? Avatar, string? Relationship);
+
+/// <summary>Claiming an invited profile: the PIN its person chose.</summary>
+public record ClaimRequest(string Pin);
 
 public record ProfileList(bool Configured, List<ProfileCard> Profiles);
 
@@ -46,7 +54,15 @@ public static class ProfileEndpoints
     public const int MaxAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
 
-    public static ProfileCard Card(Profile p) => new(p.Id, p.Name, p.Color, p.Avatar, p.Role, p.HasPin);
+    public static ProfileCard Card(Profile p, CurrentAccount? current = null) =>
+        new(p.Id, p.Name, p.Color, p.Avatar, p.Role, p.HasPin, p.AwaitingInvite, p.AwaitingInvite && current?.Membership?.ProfileId == p.Id);
+
+    /// <summary>
+    /// Whether this login may reset the profile's PIN with Forgot PIN: the profile's own login, or for a profile
+    /// without one (made on a shared phone), the household owner's login. A member's login never resets anyone else's.
+    /// </summary>
+    public static bool MayResetPin(Profile p, CurrentAccount current) =>
+        p.LoginUserId is { } login ? login == current.AuthUserId : current.IsOwner;
 
     /// <summary>An error the web app can act on: a message for people and a code for the app.</summary>
     public static IResult Error(int status, string code, string message, object? extra = null) =>
@@ -63,7 +79,7 @@ public static class ProfileEndpoints
             // Admin first, then in the order people joined (ids sort by creation only roughly, so by name).
             return new ProfileList(account.Configured, profiles
                 .OrderBy(p => p.Role == ProfileRole.Admin ? 0 : 1).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(Card).ToList());
+                .Select(p => Card(p, current)).ToList());
         }).WithSummary("Profiles on this login, for the profile picker");
 
         api.MapPost("", async (NewProfile input, AppDbContext db, CurrentAccount current, ProfileTokens tokens) =>
@@ -93,6 +109,13 @@ public static class ProfileEndpoints
                 Relationship = input.Relationship,
                 Email = first ? account.Email : input.Email?.Trim() ?? "",
             };
+            // The first profile a joined login makes in this household is that login's own.
+            if (current.Membership is { ProfileId: null } joined)
+            {
+                profile.LoginUserId = joined.AuthUserId;
+                if (profile.Email.Length == 0) profile.Email = current.Email;
+                joined.ProfileId = profile.Id;
+            }
             if (existing.Any(p => p.Id == profile.Id)) return Error(409, "invalid", "That id is taken.");
             db.Profiles.Add(profile);
 
@@ -108,23 +131,7 @@ public static class ProfileEndpoints
             }
             else
             {
-                // Everyone after the first joins the household (created with the second person).
-                var member = new HouseholdMember { UserId = profile.Id, Role = MemberRole.Member, Status = MemberStatus.Active, JoinedOn = today };
-                var household = await db.Households.FirstOrDefaultAsync();
-                if (household is null)
-                {
-                    var admin = existing.FirstOrDefault(p => p.Role == ProfileRole.Admin) ?? existing[0];
-                    db.Households.Add(new Household
-                    {
-                        Id = "h" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(7)),
-                        Name = "Our household",
-                        Members = [new HouseholdMember { UserId = admin.Id, Role = MemberRole.Owner, Status = MemberStatus.Active, JoinedOn = today }, member],
-                    });
-                }
-                else if (household.Members.All(m => m.UserId != profile.Id))
-                {
-                    household.Members = [.. household.Members, member];
-                }
+                await AddToHousehold(db, profile, existing);
             }
 
             db.Activity.Add(new ActivityEntry { At = DateTimeOffset.UtcNow, ProfileId = profile.Id, Action = "joined", Collection = "users", RecordId = profile.Id, Label = profile.Name });
@@ -132,11 +139,61 @@ public static class ProfileEndpoints
             return Results.Ok(new ProfileSession(tokens.Issue(accountId, profile.Id), Card(profile)));
         }).WithSummary("Create a profile with its PIN (the first one becomes the admin) and open it");
 
+        // The admin makes a profile for someone who'll join from their own phone; no PIN until they claim it.
+        api.MapPost("/invited", async (InvitedProfile input, AppDbContext db, CurrentAccount current) =>
+        {
+            current.RequireAccount();
+            if (current.ProfileId is null) return Error(403, "profile-required", "Choose your profile and enter its PIN.");
+            if (!current.IsAdmin) return Error(403, "admin-only", "Only the admin can invite people.");
+            var name = input.Name.Trim();
+            if (name.Length is 0 or > 80) return Error(400, "invalid", "Enter a name (up to 80 characters).");
+            if (input.Id is { } id && (string.IsNullOrWhiteSpace(id) || id.Length > 200)) return Error(400, "invalid", "Invalid id.");
+            var existing = await db.Profiles.ToListAsync();
+            if (existing.Count >= MaxProfiles) return Error(400, "too-many", $"A household can have at most {MaxProfiles} profiles.");
+            if (existing.Any(p => string.Equals(p.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+                return Error(409, "name-taken", $"There is already a profile called {name}.");
+            var profile = new Profile
+            {
+                Id = input.Id ?? "u" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(7)),
+                Role = ProfileRole.Member,
+                Name = name,
+                Color = input.Color ?? "bg-sky-600",
+                Avatar = input.Avatar,
+                Relationship = input.Relationship,
+                AwaitingInvite = true,
+            };
+            if (existing.Any(p => p.Id == profile.Id)) return Error(409, "invalid", "That id is taken.");
+            db.Profiles.Add(profile);
+            await AddToHousehold(db, profile, existing);
+            db.Activity.Add(new ActivityEntry { At = DateTimeOffset.UtcNow, ProfileId = current.ProfileId, Action = "invited", Collection = "users", RecordId = profile.Id, Label = profile.Name });
+            await db.SaveChangesAsync();
+            return Results.Ok(Card(profile, current));
+        }).WithSummary("Add a profile for someone who will join from their own phone (admin)");
+
+        // The person invited claims the profile made for them: it becomes theirs, with their PIN, and opens.
+        api.MapPost("/{id}/claim", async (string id, ClaimRequest body, AppDbContext db, CurrentAccount current, ProfileTokens tokens) =>
+        {
+            var accountId = current.RequireAccount();
+            if (!PinHasher.IsValidPin(body.Pin)) return Error(400, "invalid", "The PIN must be 4 digits.");
+            var profile = await db.Profiles.SingleOrDefaultAsync(p => p.Id == id);
+            if (profile is null) return Error(404, "not-found", "That profile no longer exists.");
+            if (!profile.AwaitingInvite || current.Membership?.ProfileId != profile.Id)
+                return Error(403, "not-yours", "This profile isn't waiting for you.");
+            profile.AwaitingInvite = false;
+            profile.LoginUserId = current.Membership.AuthUserId;
+            profile.PinHash = PinHasher.Hash(body.Pin);
+            if (string.IsNullOrWhiteSpace(profile.Email)) profile.Email = current.Email;
+            db.Activity.Add(new ActivityEntry { At = DateTimeOffset.UtcNow, ProfileId = profile.Id, Action = "joined", Collection = "users", RecordId = profile.Id, Label = profile.Name });
+            await db.SaveChangesAsync();
+            return Results.Ok(new ProfileSession(tokens.Issue(accountId, profile.Id), Card(profile, current)));
+        }).WithSummary("Claim the profile an invite was made for, with your own PIN").RequireRateLimiting(RateLimits.Pin);
+
         api.MapPost("/{id}/unlock", async (string id, PinRequest body, AppDbContext db, CurrentAccount current, ProfileTokens tokens) =>
         {
             var accountId = current.RequireAccount();
             var profile = await db.Profiles.SingleOrDefaultAsync(p => p.Id == id);
             if (profile is null) return Error(404, "not-found", "That profile no longer exists.");
+            if (profile.AwaitingInvite) return Error(409, "awaiting-invite", $"{profile.Name} hasn't joined yet. They open it from their own phone with the invite link.");
             if (profile.PinHash is null) return Error(409, "no-pin", $"{profile.Name} has no PIN yet. Set one to continue.");
 
             var now = DateTimeOffset.UtcNow;
@@ -171,6 +228,7 @@ public static class ProfileEndpoints
             if (!PinHasher.IsValidPin(body.Pin)) return Error(400, "invalid", "The PIN must be 4 digits.");
             var profile = await db.Profiles.SingleOrDefaultAsync(p => p.Id == id);
             if (profile is null) return Error(404, "not-found", "That profile no longer exists.");
+            if (profile.AwaitingInvite) return Error(409, "awaiting-invite", $"{profile.Name} hasn't joined yet. They choose their PIN when they join with the invite link.");
 
             // Two ways, both only for the profile's own person (nobody, the admin included, sets another's PIN):
             // 1. Change PIN: from inside your open profile, with your current PIN.
@@ -195,6 +253,10 @@ public static class ProfileEndpoints
                 }
                 reset = false; // the owner changing it themselves isn't a "reset" worth warning about
             }
+            else if (!MayResetPin(profile, current))
+            {
+                return Error(403, "own-login-only", $"Only {profile.Name} can reset this PIN, by signing in with their own email.");
+            }
             else if (!SignInProof.IsFresh(http.User, DateTimeOffset.UtcNow))
             {
                 return Error(403, "password-required", "Enter the account password to set a new PIN.");
@@ -215,5 +277,27 @@ public static class ProfileEndpoints
     {
         var minutes = Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
         return $"Too many wrong PINs. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}, or use \"Forgot PIN\".";
+    }
+
+    /// <summary>Everyone after the first profile joins the household's member list (the list is made with the second person).</summary>
+    static async Task AddToHousehold(AppDbContext db, Profile profile, List<Profile> existing)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var member = new HouseholdMember { UserId = profile.Id, Role = MemberRole.Member, Status = MemberStatus.Active, JoinedOn = today };
+        var household = await db.Households.FirstOrDefaultAsync();
+        if (household is null)
+        {
+            var admin = existing.FirstOrDefault(p => p.Role == ProfileRole.Admin) ?? existing[0];
+            db.Households.Add(new Household
+            {
+                Id = "h" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(7)),
+                Name = "Our household",
+                Members = [new HouseholdMember { UserId = admin.Id, Role = MemberRole.Owner, Status = MemberStatus.Active, JoinedOn = today }, member],
+            });
+        }
+        else if (household.Members.All(m => m.UserId != profile.Id))
+        {
+            household.Members = [.. household.Members, member];
+        }
     }
 }

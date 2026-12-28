@@ -5,6 +5,8 @@ import { authMessage, supabase } from '../lib/supabase'
 import { setProfileToken } from '../lib/api'
 import type { Id } from '../types'
 import { captchaFailed, captchaOptions } from '../lib/captcha'
+import { chosenHousehold } from '../lib/households'
+import { setHouseholdHeader } from '../lib/api'
 
 // Authentication. With Supabase configured (web/.env.local) sign-up, email codes,
 // password resets and password changes all go through Supabase Auth; the C# API only
@@ -27,6 +29,12 @@ interface Auth {
   /** False until the saved Supabase session has been read on start-up. */
   ready: boolean
   session: Session | null
+  /** The Supabase user signed in (the same in every household). Null when signed out or in the demo. */
+  userId: Id | null
+  /** The household being looked at when it isn't the login's own (one it joined); null for its own. */
+  household: string | null
+  /** Switch household (null: back to the login's own). Each household has its own profile picker and saved data. */
+  switchHousehold(id: string | null): void
   /** Signed in with a verified email but no password yet (sign-up was interrupted). */
   needsPassword: boolean
   signIn(email: string, password: string): Result
@@ -101,6 +109,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sbSession, setSbSession] = useState<SupabaseSession | null>(null)
   const [ready, setReady] = useState(!sb)
   const [mockSession, setMockSession] = useState<Session | null>(() => (sb ? null : readMockSession()))
+  const userId = sbSession?.user.id ?? null
+  // The household this device is looking at, remembered per login. Set while rendering (not in an effect)
+  // so the very first request of a household already carries its header.
+  const [householdFor, setHouseholdFor] = useState<{ user: string | null; id: string | null }>({ user: null, id: null })
+  let household = householdFor.id
+  if (householdFor.user !== userId) {
+    household = userId ? chosenHousehold.get(userId) : null
+    setHouseholdFor({ user: userId, id: household })
+  }
+  setHouseholdHeader(household)
+  const switchHousehold = useCallback(
+    (id: string | null) => {
+      if (!userId) return
+      chosenHousehold.set(userId, id)
+      setHouseholdHeader(id)
+      setHouseholdFor({ user: userId, id })
+    },
+    [userId],
+  )
 
   useEffect(() => {
     if (!sb) return
@@ -149,6 +176,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         mode: 'mock',
         ready,
         session: mockSession,
+        userId: null,
+        household: null,
+        switchHousehold: () => undefined,
         needsPassword: false,
         signIn,
         logout,
@@ -167,7 +197,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       mode: 'supabase',
       ready,
-      session: sbSession ? toSession(sbSession) : null,
+      // Each household gets its own key, so saved data, the open profile and the picker stay apart.
+      // The login's own household keeps the plain user id, as before.
+      session: sbSession ? { ...toSession(sbSession), accountId: household ? `${sbSession.user.id}~${household}` : sbSession.user.id } : null,
+      userId,
+      household,
+      switchHousehold,
       needsPassword: !!sbSession && !hasPassword(sbSession.user),
       signIn,
       logout,
@@ -229,7 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       },
     }
-  }, [sb, ready, mockSession, sbSession, signIn, logout])
+  }, [sb, ready, mockSession, sbSession, signIn, logout, userId, household, switchHousehold])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

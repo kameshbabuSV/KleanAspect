@@ -196,6 +196,9 @@ public static class DataEndpoints
                     sent.FailedPinAttempts = saved?.FailedPinAttempts ?? 0;
                     sent.PinLockedUntil = saved?.PinLockedUntil;
                     sent.PinChangedAt = saved?.PinChangedAt;
+                    // Who signs in as this person, and whether they're still to join, is set only by invites.
+                    sent.LoginUserId = saved?.LoginUserId;
+                    sent.AwaitingInvite = saved?.AwaitingInvite ?? false;
                     // Once seen, the tour stays seen (an older device can't bring it back by syncing).
                     sent.TourSeenAt ??= saved?.TourSeenAt;
                     sent.Appearance = ProfileAppearance.Clean(sent.Appearance);
@@ -235,7 +238,15 @@ public static class DataEndpoints
             db.Activity.AddRange(log.Entries);
 
             // A removed person's private records go with them: nobody else may see them.
-            if (removedProfiles.Count > 0) await DeletePrivateRecordsOf(db, removedProfiles);
+            if (removedProfiles.Count > 0)
+            {
+                await DeletePrivateRecordsOf(db, removedProfiles);
+                // A login whose profile was removed stays in the household and makes a new one; open invites for it close.
+                foreach (var m in await db.AccountMembers.Where(m => m.AccountId == accountId && m.ProfileId != null && removedProfiles.Contains(m.ProfileId)).ToListAsync())
+                    m.ProfileId = null;
+                foreach (var i in await db.HouseholdInvites.Where(i => i.AccountId == accountId && i.ProfileId != null && removedProfiles.Contains(i.ProfileId) && i.UsedAt == null && i.CancelledAt == null).ToListAsync())
+                    i.CancelledAt = DateTimeOffset.UtcNow;
+            }
 
             await db.SaveChangesAsync();
             return Results.Ok(new { savedAt = DateTimeOffset.UtcNow });

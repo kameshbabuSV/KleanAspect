@@ -6,7 +6,7 @@ import { Field, Input } from '../../components/ui'
 const highlights = [
   { icon: Receipt, title: 'Every bill and renewal in one place', text: "See what's due, what's overdue and what's already paid." },
   { icon: Bell, title: 'Reminders before things slip', text: 'Bills, subscriptions, vehicle documents and savings goals.' },
-  { icon: Users, title: 'Run the home together', text: 'One login for the couple, a profile each, and a clear owner for every bill.' },
+  { icon: Users, title: 'Run the home together', text: 'Each person signs in on their own phone, shares one home, and every bill has a clear owner.' },
 ]
 
 /** Brand panel + form column shared by sign in, sign up and forgot password. */

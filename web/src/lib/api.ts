@@ -28,6 +28,16 @@ export function setProfileToken(token: string | null) {
   profileToken = token
 }
 
+// The household this device is looking at, when it isn't the login's own (one it joined with an
+// invite). Sent as X-Household; the server checks the login is still a member.
+let householdId: string | null = null
+export function setHouseholdHeader(id: string | null) {
+  householdId = id
+}
+
+/** Fired when the server says this login was removed from the household it's looking at. */
+export const NOT_A_MEMBER_EVENT = 'kleanaspect:not-a-member'
+
 /** fetch() against the API with the signed-in user's Supabase token attached. */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   if (!supabase) throw new ApiError('Sign in with Supabase to use this feature.', 0)
@@ -37,6 +47,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   const headers = new Headers(init.headers)
   headers.set('Authorization', `Bearer ${token}`)
   if (profileToken) headers.set('X-Profile-Token', profileToken)
+  if (householdId) headers.set('X-Household', householdId)
   let res: Response
   try {
     res = await fetch(API_URL + path, { ...init, headers })
@@ -55,6 +66,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     } catch {
       // not JSON
     }
+    if (code === 'not-a-member') window.dispatchEvent(new Event(NOT_A_MEMBER_EVENT))
     throw new ApiError(message, res.status, code, detail)
   }
   return res

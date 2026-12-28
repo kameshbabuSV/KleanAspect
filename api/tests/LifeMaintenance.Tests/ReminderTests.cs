@@ -379,4 +379,46 @@ public class ReminderTests : IClassFixture<ReminderFactory>
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
         Assert.Empty(To(lekhaaPhone));
     }
+
+    [Fact]
+    public async Task A_phone_gets_every_household_its_login_is_in_each_named_until_it_leaves()
+    {
+        // Arjun's household; Meera looks after her parents' bills in her own, then joins Arjun's.
+        var arjunUser = Guid.NewGuid();
+        var meeraUser = Guid.NewGuid();
+        var arjun = await _api.Owner(arjunUser);
+        await Sync(arjun, $$"""{ "bills": { "upsert": [ {{Bill("b_rent", "Rent", "u_k")}} ] }, "occurrences": { "upsert": [ {{Occurrence("b_rent")}} ] } }""");
+        var meeraOwn = await _api.NewProfile(meeraUser, "u_k", "Meera");
+        await Sync(meeraOwn, $$"""{ "bills": { "upsert": [ {{Bill("b_power", "Amma's electricity", "u_k")}} ] }, "occurrences": { "upsert": [ {{Occurrence("b_power")}} ] } }""");
+
+        var invite = (await (await arjun.PostAsJsonAsync("/api/household/invites", new { })).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>())!;
+        var joined = (await (await _api.As(meeraUser).PostAsync($"/api/join/{invite["token"]}", null)).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>())!;
+        var household = joined["householdId"]!.GetValue<string>();
+
+        // She turns notifications on once, in her own household.
+        var meeraPhone = await Device(meeraOwn);
+        var arjunPhone = await Device(arjun);
+
+        _api.Clock.Now = MondayMorning;
+        await Run();
+        var got = To(meeraPhone);
+        var seen = string.Join(" | ", got.Select(m => $"{m.Title} / {m.Body}"));
+        Assert.True(got.Count == 2, seen);
+        Assert.True(got.Any(m => m.Title.StartsWith("Kamesh's household: Rent")), seen);
+        Assert.True(got.Any(m => m.Title.StartsWith("Meera's household: Amma's electricity")), seen);
+        // Arjun's phone is only in his household: no name added, and nothing of Meera's own.
+        var arjunGot = Assert.Single(To(arjunPhone));
+        Assert.StartsWith("Rent", arjunGot.Title);
+
+        // Removed from Arjun's household: her phone stops getting it, and keeps her own.
+        var logins = (await (await arjun.GetAsync("/api/household/logins")).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>())!;
+        var membership = logins["logins"]!.AsArray().Single(l => !l!["owner"]!.GetValue<bool>())!["id"]!.GetValue<string>();
+        await arjun.DeleteAsync($"/api/household/logins/{membership}");
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LifeMaintenance.Infrastructure.AppDbContext>();
+        var rows = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.PushDevices).Where(d => d.Endpoint == meeraPhone));
+        var only = Assert.Single(rows);
+        Assert.NotEqual(Guid.Parse(household), only.AccountId);
+    }
 }

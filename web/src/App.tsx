@@ -23,6 +23,8 @@ import { Login } from './pages/Login'
 import { ForgotPassword } from './pages/auth/ForgotPassword'
 import { Signup } from './pages/auth/Signup'
 import { DeleteAccountInfo } from './pages/auth/DeleteAccountInfo'
+import { Join } from './pages/Join'
+import { HouseholdsProvider } from './store/Households'
 import type { ReactNode } from 'react'
 import { Compass } from 'lucide-react'
 import { FirstOpenPrompt } from './components/ReminderPrompt'
@@ -64,14 +66,17 @@ export default function App() {
           <Route path="signup" element={<Signup />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="delete-account" element={<DeleteAccountInfo />} />
+          <Route path="join/:token" element={<Join />} />
           <Route
             element={
               <RequireAuth>
-                <AccountGate>
-                  <ProfileStore>
-                    <Outlet />
-                  </ProfileStore>
-                </AccountGate>
+                <HouseholdsProvider>
+                  <AccountGate>
+                    <ProfileStore>
+                      <Outlet />
+                    </ProfileStore>
+                  </AccountGate>
+                </HouseholdsProvider>
               </RequireAuth>
             }
           >
