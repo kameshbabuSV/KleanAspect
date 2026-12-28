@@ -248,6 +248,24 @@ export function addMonths(month: string, n: number): string {
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
 }
 
+/**
+ * The household's first month: when the account was set up, or earlier if records go back further
+ * (a bank statement or payments entered from before). Months before it have no income or savings.
+ */
+export function firstMonth(data: AppData, today: ISODate): string {
+  const dates = [
+    data.account.configuredOn,
+    ...data.payments.map((p) => p.paidOn),
+    ...data.upiTransactions.map((t) => t.date),
+    ...data.fuelLogs.map((f) => f.date),
+    ...data.maintenance.map((m) => m.date),
+    ...data.incomes.map((i) => i.receivedOn),
+    ...data.savingsTransactions.map((t) => t.date),
+    ...data.monthPlans.map((p) => `${p.id}-01`),
+  ].filter((d): d is string => !!d)
+  return monthOf(dates.reduce((m, d) => (d < m ? d : m), today))
+}
+
 /** The plan in force in a month: its own, or the latest one before it. */
 export function planFor(data: Pick<AppData, 'monthPlans'>, month: string): MonthPlan | undefined {
   return data.monthPlans.filter((p) => p.id <= month).sort((a, b) => b.id.localeCompare(a.id))[0]
@@ -314,7 +332,11 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
   const previous = spendsIn(data, addMonths(month, -1)).filter(mine)
   const plans = userId ? {} : planAmounts(data, month)
 
-  const earners = salariesIn(data, month, current).filter((s) => !userId || s.userId === userId)
+  // Before the household started there's no salary to count, or every earlier month looks fully saved.
+  const started = month >= firstMonth(data, today)
+  const earners = salariesIn(data, month, current)
+    .filter((s) => !userId || s.userId === userId)
+    .map((s) => (started ? s : { ...s, amount: undefined }))
   const salaries = earners.reduce((s, e) => s + (e.amount ?? 0), 0)
   const day = current ? today : `${month}-15`
   const otherIncome = userId ? otherIncomeIn(data, day, userId) : earners.reduce((s, e) => s + otherIncomeIn(data, day, e.userId), 0)
@@ -366,9 +388,10 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
 
 /** Saved (income − spent) for the months up to and including `month`, oldest first. */
 export function savedTrend(data: AppData, month: string, today: ISODate, count: number, userId?: Id) {
+  const start = firstMonth(data, today)
   return Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1)).map((m) => {
     const r = monthReport(data, m, today, userId)
-    return { month: m, income: r.income, spent: r.spent, saved: r.saved, hasData: r.spent > 0 || r.income > 0 }
+    return { month: m, income: r.income, spent: r.spent, saved: r.saved, hasData: r.spent > 0 || r.income > 0, started: m >= start }
   })
 }
 

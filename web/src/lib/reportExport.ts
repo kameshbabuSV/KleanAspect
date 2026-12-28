@@ -187,7 +187,7 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       { header: 'Saved % of income', type: 'percent' },
     ],
     totalLabel: '12 months',
-    rows: trend.slice(Math.max(0, trend.findIndex((t) => t.spent > 0))).map((t) => [formatMonth(`${t.month}-01`), t.income, t.spent, signed(t.saved), pct(t.saved, t.income)]),
+    rows: trend.filter((t) => t.started).map((t) => [formatMonth(`${t.month}-01`), t.income, t.spent, signed(t.saved), pct(t.saved, t.income)]),
   })
 
   downloadXlsx(excelFileName('Monthly report', scope, monthName), sheets, { title: `Monthly report ${monthName}` })

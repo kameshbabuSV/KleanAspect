@@ -10,6 +10,7 @@ import { money } from '../lib/format'
 import {
   addMonths,
   categoryMessage,
+  firstMonth,
   headline,
   monthOf,
   monthReport,
@@ -78,7 +79,7 @@ function Report() {
   const userId = scope === 'household' ? undefined : scope
   const report = useMemo(() => monthReport(data, month, today, userId), [data, month, today, userId])
   const trend = useMemo(() => savedTrend(data, month, today, 6, userId), [data, month, today, userId])
-  const firstMonth = useMemo(() => earliestMonth(data, thisMonth), [data, thisMonth])
+  const startMonth = useMemo(() => maxMonth(firstMonth(data, today), addMonths(thisMonth, -24)), [data, today, thisMonth])
   const hasIncome = report.income > 0
   const noPlan = !userId && !planFor(data, month)
   const top = headline(report, money, hasIncome)
@@ -87,7 +88,7 @@ function Report() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setMonth(addMonths(month, -1))} disabled={month <= firstMonth} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Previous month">
+          <button type="button" onClick={() => setMonth(addMonths(month, -1))} disabled={month <= startMonth} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="Previous month">
             <ChevronLeft className="size-5" />
           </button>
           <h2 className="min-w-40 text-center text-lg font-semibold text-slate-900" aria-live="polite">
@@ -195,13 +196,8 @@ function rank(c: CategoryResult) {
   return 3
 }
 
-function earliestMonth(data: ReturnType<typeof useStore>['data'], fallback: string) {
-  const dates = [...data.payments.map((p) => p.paidOn), ...data.upiTransactions.map((t) => t.date), ...data.fuelLogs.map((f) => f.date), ...data.monthPlans.map((p) => `${p.id}-01`)]
-  const first = dates.reduce((m, d) => (d < m ? d : m), `${fallback}-01`)
-  // At most two years back.
-  const limit = addMonths(fallback, -24)
-  return monthOf(first) < limit ? limit : monthOf(first)
-}
+/** The later of two "YYYY-MM" months. */
+const maxMonth = (a: string, b: string) => (a > b ? a : b)
 
 function lastMonthLine(r: MonthReport, trend: { month: string; spent: number }[]) {
   const before = trend[trend.length - 2]
@@ -378,13 +374,16 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
   )
 }
 
-function TrendCard({ trend, current, hasIncome, onPick }: { trend: { month: string; income: number; spent: number; saved: number; hasData: boolean }[]; current: string; hasIncome: boolean; onPick: (m: string) => void }) {
+function TrendCard({ trend: all, current, hasIncome, onPick }: { trend: { month: string; income: number; spent: number; saved: number; hasData: boolean; started: boolean }[]; current: string; hasIncome: boolean; onPick: (m: string) => void }) {
+  // Only the months since the household started (a new account has just this month).
+  const trend = all.filter((t) => t.started)
+  const before = trend.length - 1
   const value = (t: (typeof trend)[number]) => (hasIncome ? t.saved : t.spent)
   const max = Math.max(1, ...trend.map((t) => Math.abs(value(t))))
   const saved = trend.filter((t) => t.hasData && t.month !== trend[trend.length - 1].month).reduce((s, t) => s + t.saved, 0)
   return (
     <Card>
-      <CardHeader title={hasIncome ? 'Saved each month' : 'Spent each month'} subtitle={hasIncome && saved > 0 ? `${money(Math.round(saved))} saved in the five months before` : 'The last six months'} icon={TrendingUp} />
+      <CardHeader title={hasIncome ? 'Saved each month' : 'Spent each month'} subtitle={hasIncome && saved > 0 ? `${money(Math.round(saved))} saved in the ${before === 1 ? 'month' : `${before} months`} before` : trend.length === 1 ? 'Months will add up here as you go' : `The last ${trend.length} months`} icon={TrendingUp} />
       <div className="flex h-44 items-end gap-2 px-5 pb-4 pt-6 sm:gap-4">
         {trend.map((t) => {
           const v = value(t)
