@@ -1,6 +1,6 @@
 # Sends due reminders: calls the API's reminder job every 15 minutes. The job decides who is due
 # (each person's reminder time, in the household's time zone) and never sends the same reminder twice.
-# Needs two repository secrets: REMINDERS_API_URL (e.g. https://livsync-api.onrender.com) and
+# Needs two repository secrets: REMINDERS_API_URL (e.g. https://kleanaspect-api.onrender.com) and
 # REMINDERS_JOB_KEY (the same value as the API's Reminders__JobKey).
 name: Send reminders
 

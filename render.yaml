@@ -3,7 +3,7 @@
 # asked for once in the Render dashboard; secrets never go in this file. See DEPLOY.md.
 services:
   - type: web
-    name: livsync-api
+    name: kleanaspect-api
     runtime: docker
     rootDir: api
     dockerfilePath: ./Dockerfile
@@ -25,12 +25,12 @@ services:
         sync: false
       - key: Supabase__SecretKey
         sync: false
-      # The web app's address, e.g. https://livsync-web.onrender.com (comma-separate several).
+      # The web app's address, e.g. https://kleanaspect-web.onrender.com (comma-separate several).
       - key: Cors__Origins
         sync: false
       # Reminders (see DEPLOY.md → Reminders). Push keys: dotnet run -- --generate-vapid-keys
       - key: Reminders__AppUrl
-        value: https://livsync-web.onrender.com
+        value: https://kleanaspect-web.onrender.com
       - key: Reminders__PushPublicKey
         sync: false
       - key: Reminders__PushPrivateKey
@@ -45,7 +45,7 @@ services:
         sync: false
 
   - type: web
-    name: livsync-web
+    name: kleanaspect-web
     runtime: static
     rootDir: web
     buildCommand: npm ci && npm run build
@@ -53,7 +53,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # The API's address, e.g. https://livsync-api.onrender.com
+      # The API's address, e.g. https://kleanaspect-api.onrender.com
       - key: VITE_API_URL
         sync: false
       - key: VITE_SUPABASE_URL
