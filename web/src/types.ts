@@ -506,7 +506,8 @@ export interface Budget {
 export interface MonthPlan {
   id: string
   /** period 'year': a yearly amount (fees, insurance), judged over the last 12 months; otherwise per month. */
-  amounts: { category: string; amount: number; period?: 'year' }[]
+  /** `every`: how many months the amount covers (missing: 1). `period: 'year'` is how older versions saved every 12. */
+  amounts: { category: string; amount: number; period?: 'year'; every?: number }[]
   salaries: { userId: Id; amount: number }[]
   updatedByUserId: Id
   updatedAt: string

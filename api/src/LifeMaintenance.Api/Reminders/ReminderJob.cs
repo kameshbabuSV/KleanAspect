@@ -260,7 +260,8 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
 
     static async Task<BudgetData> LoadBudgetAsync(AppDbContext db, HouseholdData data, CancellationToken ct)
     {
-        var since = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-13);
+        // A plan line can cover up to 4 years, judged over that many months.
+        var since = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-(PlanAmount.MaxEvery + 1));
         return new()
         {
             MonthPlans = await db.MonthPlans.AsNoTracking().ToListAsync(ct),

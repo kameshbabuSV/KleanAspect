@@ -10,6 +10,10 @@ import { money } from '../lib/format'
 import {
   addMonths,
   alertPercent,
+  everyChoices,
+  everyLabel,
+  spanLabel,
+  typicalPeriodSpend,
   planRatio,
   categoryMessage,
   firstMonth,
@@ -402,7 +406,7 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
   const ratio = planRatio(c)
   // "Close to the plan" is where the household's budget alerts start (80% when they're off).
   const close = (alertPercent(data.settings) || 80) / 100
-  const barTone: Tone = c.planned === undefined ? 'even' : ratio > 1 ? 'over' : !report.current && !c.yearly ? 'saved' : ratio >= close ? 'warn' : 'on-track'
+  const barTone: Tone = c.planned === undefined ? 'even' : ratio > 1 ? 'over' : !report.current && !c.period ? 'saved' : ratio >= close ? 'warn' : 'on-track'
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-slate-50/70 sm:px-5">
@@ -417,7 +421,7 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
             </span>
             <span className="tabular shrink-0 text-sm">
               <span className={cx('font-semibold', barTone === 'over' ? 'text-rose-600' : 'text-slate-900')}>{money(Math.round(c.spent))}</span>
-              {c.yearly ? (
+              {c.period ? (
                 <span className="text-slate-500"> this month</span>
               ) : c.planned !== undefined ? (
                 <span className="text-slate-500"> / {money(c.planned)} plan</span>
@@ -431,9 +435,9 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
               <span className="mt-2 block h-2 overflow-hidden rounded-full bg-slate-100">
                 <span className={cx('block h-full rounded-full', toneStyle[barTone].bar)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
               </span>
-              {c.yearly && (
+              {c.period && (
                 <span className="mt-1 block text-xs text-slate-500">
-                  Yearly plan: {money(Math.round(c.yearly.spent))} of {money(c.yearly.plan)} used in the last 12 months
+                  Plan {money(c.period.plan)} {everyLabel(c.period.every)}: {money(Math.round(c.period.spent))} used in the last {spanLabel(c.period.every)}
                 </span>
               )}
             </>
@@ -558,27 +562,28 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
       }
     return Object.fromEntries(planCategories.map((c) => [c.value, plan[c.value] ?? ''])) as Record<PlanCategory, number | ''>
   })
-  // Lines planned for the whole year (fees, insurance): judged over 12 months, not one.
-  const [yearly, setYearly] = useState<Partial<Record<PlanCategory, boolean>>>(() =>
-    Object.fromEntries(Object.entries(planLines(data, month)).map(([k, l]) => [k, l!.yearly])),
+  // How many months each amount covers: most are monthly; a bill every 2 months, fees every 6, insurance every year or two.
+  const [every, setEvery] = useState<Partial<Record<PlanCategory, number>>>(() =>
+    Object.fromEntries(Object.entries(planLines(data, month)).map(([k, l]) => [k, l!.every])),
   )
+  const everyFor = (c: PlanCategory) => every[c] ?? 1
   const [saved, setSaved] = useState(false)
   const report = monthReport(data, month, today)
   const planned = planCategories.reduce((s, c) => {
     const v = values[c.value]
-    return s + (v === '' ? 0 : monthlyShare({ amount: v, yearly: !!yearly[c.value] }))
+    return s + (v === '' ? 0 : monthlyShare({ amount: v, every: everyFor(c.value) }))
   }, 0)
   const unplanned = report.income - planned
   const plan = planFor(data, month)
 
   const save = () => {
-    savePlan(Object.fromEntries(planCategories.map((c) => [c.value, { amount: values[c.value] === '' ? 0 : (values[c.value] as number), yearly: !!yearly[c.value] }])))
+    savePlan(Object.fromEntries(planCategories.map((c) => [c.value, { amount: values[c.value] === '' ? 0 : (values[c.value] as number), every: everyFor(c.value) }])))
     setSaved(true)
     setTimeout(onSaved, 600)
   }
   const useLastMonth = () => {
     setSaved(false)
-    setYearly({})
+    setEvery({})
     setValues(Object.fromEntries(planCategories.map((c) => [c.value, last[c.value] ? Math.ceil(last[c.value] / 500) * 500 : ''])) as Record<PlanCategory, number | ''>)
   }
 
@@ -587,7 +592,7 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
       <Card>
         <CardHeader
           title={`Plan from ${formatMonth(today)}`}
-          subtitle="Type what you mean to spend on each, a month or (fees, insurance) a year. Leave a box empty to just track it."
+          subtitle="Type what you mean to spend on each. For something paid every few months (a bill every 2 months, fees, insurance), type what you pay each time and pick how often. Leave a box empty to just track it."
           icon={Target}
           action={
             Object.values(last).some(Boolean) ? (
@@ -612,14 +617,21 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
                   {now[c.value] ? <span className="text-slate-600">{money(Math.round(now[c.value]))} spent this month</span> : 'Nothing spent this month'}
                   {last[c.value] ? ` · ${money(Math.round(last[c.value]))} last month` : ''}
                 </span>
+                {everyFor(c.value) > 1 && (
+                  <Typical
+                    category={c.value}
+                    every={everyFor(c.value)}
+                    onUse={(v) => (setSaved(false), setValues((s) => ({ ...s, [c.value]: v })))}
+                  />
+                )}
               </span>
-              <div className="w-32 sm:w-40">
+              <div className="w-36 sm:w-44">
                 <MoneyInput value={values[c.value]} onChange={(v) => (setSaved(false), setValues((s) => ({ ...s, [c.value]: v })))} placeholder="Not planned" aria-label={`${c.label} plan`} />
-                <PeriodSwitch
+                <HowOften
                   label={c.label}
-                  yearly={!!yearly[c.value]}
-                  onChange={(y) => (setSaved(false), setYearly((s) => ({ ...s, [c.value]: y })))}
-                  hint={yearly[c.value] && values[c.value] !== '' ? `≈ ${money(Math.round((values[c.value] as number) / 12))} a month` : undefined}
+                  every={everyFor(c.value)}
+                  onChange={(n) => (setSaved(false), setEvery((s) => ({ ...s, [c.value]: n })))}
+                  hint={everyFor(c.value) > 1 && values[c.value] !== '' ? `≈ ${money(Math.round((values[c.value] as number) / everyFor(c.value)))} a month` : undefined}
                 />
               </div>
             </li>
@@ -665,26 +677,41 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
   )
 }
 
-/** "a month · a year" under a plan amount. */
-function PeriodSwitch({ label, yearly, onChange, hint }: { label: string; yearly: boolean; onChange: (yearly: boolean) => void; hint?: string }) {
-  const option = (value: boolean, text: string) => (
-    <button
-      type="button"
-      onClick={() => onChange(value)}
-      aria-pressed={yearly === value}
-      className={cx('rounded px-1.5 py-0.5 font-medium', yearly === value ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-700')}
-    >
-      {text}
-    </button>
-  )
+/** "How often" under a plan amount: a month (most lines), every 2–6 months, a year, every 2–4 years. */
+function HowOften({ label, every, onChange, hint }: { label: string; every: number; onChange: (every: number) => void; hint?: string }) {
+  const choices = everyChoices.includes(every) ? everyChoices : [...everyChoices, every].sort((a, b) => a - b)
   return (
-    <div className="mt-1 flex items-center justify-between gap-1 text-[11px]" role="group" aria-label={`${label}: per month or per year`}>
-      <span className="flex gap-0.5">
-        {option(false, 'a month')}
-        {option(true, 'a year')}
-      </span>
-      {hint && <span className="truncate text-slate-400">{hint}</span>}
+    <div className="mt-1 text-[11px]">
+      <select
+        value={every}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={`${label}: how often`}
+        className={cx('rounded border-0 bg-transparent py-0.5 pl-0 pr-5 text-[11px] font-medium focus:ring-1 focus:ring-brand-500', every > 1 ? 'text-slate-900' : 'text-slate-500')}
+      >
+        {choices.map((n) => (
+          <option key={n} value={n}>
+            {everyLabel(n)}
+          </option>
+        ))}
+      </select>
+      {hint && <span className="block text-slate-500">{hint}</span>}
     </div>
+  )
+}
+
+/** For a line every few months: what it has typically cost each time, with a button to plan that. */
+function Typical({ category, every, onUse }: { category: PlanCategory; every: number; onUse: (amount: number) => void }) {
+  const { data, today } = useStore()
+  const typical = useMemo(() => typicalPeriodSpend(data, category, every, today), [data, category, every, today])
+  if (!typical) return null
+  const rounded = Math.round(typical / 10) * 10
+  return (
+    <span className="mt-0.5 block text-xs text-slate-500">
+      Usually about {money(rounded)} {everyLabel(every)}{' '}
+      <button type="button" onClick={() => onUse(rounded)} className="font-medium text-brand-600 hover:text-brand-700">
+        Use it
+      </button>
+    </span>
   )
 }
 

@@ -85,7 +85,7 @@ export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
   const r = monthReport(data, monthOf(today), today, onlyUserId)
   if (!r.income && !r.spent) return null
   const watch = r.categories
-    .filter((c) => c.planned && !c.yearly)
+    .filter((c) => c.planned && !c.period)
     .map((c) => ({ c, ratio: c.spent / c.planned! }))
     .sort((a, b) => b.ratio - a.ratio)
     .slice(0, 4)

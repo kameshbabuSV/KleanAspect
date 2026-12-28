@@ -7,7 +7,7 @@ import { timezoneForCurrency } from '../lib/locale'
 import { nextRenewal } from '../lib/recurrence'
 import { syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
-import { monthOf, planFor, type PlanCategory } from '../lib/plan'
+import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
 import { deleteReceipt } from '../lib/receipts'
@@ -213,8 +213,8 @@ interface Store {
   /** Sets monthly budgets; a limit of 0 removes that budget. No category = all spending. */
   saveBudgets(entries: { category?: UpiCategory; monthlyLimit: number }[]): void
   /** The household's plan from this month on: an amount per plan category (0 or missing: no plan for it). */
-  /** This month's plan from here on: an amount per category, a month's or (yearly) the whole year's. */
-  savePlan(lines: Partial<Record<PlanCategory, { amount: number; yearly?: boolean }>>): void
+  /** This month's plan from here on: an amount per category, for `every` months (1 when missing). */
+  savePlan(lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>): void
   /** A UPI payment is the same money as a payment already recorded on a bill or subscription: count it once. */
   linkUpiToPayment(txId: Id, paymentId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
@@ -1053,14 +1053,18 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     })
   }, [setRaw])
 
-  const savePlan = useCallback((lines: Partial<Record<PlanCategory, { amount: number; yearly?: boolean }>>) => {
+  const savePlan = useCallback((lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>) => {
     setRaw((s) => {
       const month = monthOf(today)
       const plan: MonthPlan = {
         id: month,
         amounts: Object.entries(lines)
           .filter(([, l]) => (l?.amount ?? 0) > 0)
-          .map(([category, l]) => (l!.yearly ? { category, amount: l!.amount, period: 'year' as const } : { category, amount: l!.amount })),
+          .map(([category, l]) => {
+            const every = everyOf({ every: l!.every })
+            // Every 12 months is also saved the way older versions read a yearly line.
+            return every === 1 ? { category, amount: l!.amount } : { category, amount: l!.amount, every, ...(every === 12 && { period: 'year' as const }) }
+          }),
         salaries: salarySnapshot(s),
         updatedByUserId: s.currentUserId,
         updatedAt: stamp(),

@@ -353,8 +353,17 @@ public class PlanAmount
     /// <summary>A plan category key from the web app ("groceries", "housing"…).</summary>
     public string Category { get; set; } = "";
     public decimal Amount { get; set; }
-    /// <summary>"year": the amount is for the whole year (fees, insurance), judged over 12 months. Null: per month.</summary>
+    /// <summary>"year": how older versions saved a line for the whole year. Kept in step with <see cref="Every"/> = 12.</summary>
     public string? Period { get; set; }
+    /// <summary>How many months the amount covers (a bill every 2 months: 2, a year: 12, every 2 years: 24). Null: 1, per month.</summary>
+    public int? Every { get; set; }
+
+    /// <summary>The longest gap a plan line can have: every 4 years.</summary>
+    public const int MaxEvery = 48;
+
+    /// <summary>The months the amount covers, 1 to <see cref="MaxEvery"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Months => Math.Clamp(Every ?? (Period == "year" ? 12 : 1), 1, MaxEvery);
 }
 
 public class SalaryAmount

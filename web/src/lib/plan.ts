@@ -1,5 +1,5 @@
 import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
-import { endOfMonth, startOfMonth } from './dates'
+import { endOfMonth, formatDate, formatMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
 import { allOccurrenceViews } from './selectors'
 import { instalmentDates, isInstalment } from './sip'
@@ -274,22 +274,72 @@ export function planFor(data: Pick<AppData, 'monthPlans'>, month: string): Month
 }
 
 export interface PlanLine {
-  /** As typed: a month's amount, or the whole year's when `yearly`. */
+  /** As typed: what goes out each time (a month's amount for a monthly line, ₹2,000 for a bill every 2 months). */
   amount: number
-  /** Planned for the year (school fees, insurance): judged on the last 12 months, 1/12 of it a month. */
-  yearly: boolean
+  /** How many months the amount covers: 1 a month, 2 every 2 months, 12 a year, 24 every 2 years. */
+  every: number
 }
+
+/** The longest gap a plan line can have: every 4 years. */
+export const MAX_EVERY = 48
+/** The choices offered for how often (in months). */
+export const everyChoices = [1, 2, 3, 4, 5, 6, 12, 24, 36, 48]
+
+/** How many months a stored plan amount covers (older plans saved a year as period "year"). */
+export const everyOf = (a: { period?: 'year'; every?: number }) =>
+  Math.min(MAX_EVERY, Math.max(1, Math.round(a.every ?? (a.period === 'year' ? 12 : 1)) || 1))
+
+/** "a month", "every 2 months", "a year", "every 2 years", "every 18 months". */
+export function everyLabel(n: number) {
+  if (n <= 1) return 'a month'
+  if (n === 12) return 'a year'
+  if (n % 12 === 0) return `every ${n / 12} years`
+  return `every ${n} months`
+}
+
+/** "2 months", "12 months", "2 years": the stretch a line is judged over. */
+export const spanLabel = (n: number) => (n > 12 && n % 12 === 0 ? `${n / 12} years` : `${n} month${n === 1 ? '' : 's'}`)
 
 /** The plan for each category in a month (missing: no plan for it). */
 export function planLines(data: Pick<AppData, 'monthPlans'>, month: string): Partial<Record<PlanCategory, PlanLine>> {
   const plan = planFor(data, month)
   return Object.fromEntries(
-    (plan?.amounts ?? []).filter((a) => a.category in planCategory && a.amount > 0).map((a) => [a.category, { amount: a.amount, yearly: a.period === 'year' }]),
+    (plan?.amounts ?? []).filter((a) => a.category in planCategory && a.amount > 0).map((a) => [a.category, { amount: a.amount, every: everyOf(a) }]),
   )
 }
 
-/** A plan line as a monthly amount (a yearly one spread over 12 months). */
-export const monthlyShare = (line: PlanLine) => (line.yearly ? line.amount / 12 : line.amount)
+/** A plan line as a monthly amount (₹2,000 every 2 months is ₹1,000 a month). */
+export const monthlyShare = (line: PlanLine) => line.amount / line.every
+
+/**
+ * What a category typically costs for one of its periods, from what was actually spent: the average over the last
+ * year (whole periods of it), or over one period for lines longer than a year. Null when nothing was spent.
+ */
+export function typicalPeriodSpend(data: AppData, category: PlanCategory, every: number, today: ISODate): number | null {
+  const month = monthOf(today)
+  const since = monthsBetween(firstMonth(data, today), month) + 1
+  const months = every >= 12 ? every : Math.max(every, Math.floor(Math.min(12, since) / every) * every)
+  let total = 0
+  for (let i = 0; i < months; i++) total += spendsOf(data, addMonths(month, -i)).filter((s) => s.category === category).reduce((t, s) => t + s.amount, 0)
+  return total > 0 ? (total / months) * every : null
+}
+
+/** Months from `a` to `b` ("2026-01" to "2026-03" is 2). */
+function monthsBetween(a: string, b: string) {
+  const [ay, am] = a.split('-').map(Number)
+  const [by, bm] = b.split('-').map(Number)
+  return (by - ay) * 12 + (bm - am)
+}
+
+// spendsIn for a month, worked out once per version of the data: a line paid every few years looks back that far.
+const spendCache = new WeakMap<AppData, Map<string, Spend[]>>()
+function spendsOf(data: AppData, month: string): Spend[] {
+  let byMonth = spendCache.get(data)
+  if (!byMonth) spendCache.set(data, (byMonth = new Map()))
+  let list = byMonth.get(month)
+  if (!list) byMonth.set(month, (list = spendsIn(data, month)))
+  return list
+}
 
 /**
  * Each person's salary in a month. The running month uses everyone's salary as it is now; a past month
@@ -309,11 +359,15 @@ export function salariesIn(data: AppData, month: string, current: boolean): { us
 export interface CategoryResult {
   category: PlanCategory
   spent: number
-  /** The month's share of the plan (a yearly plan / 12). */
+  /** The month's share of the plan (₹2,000 every 2 months: ₹1,000). */
   planned?: number
-  /** A yearly plan: the year's amount and what went on it in the 12 months up to this one. */
-  yearly?: { plan: number; spent: number }
-  /** planned − spent (only with a plan): positive is saved, negative is over. For a yearly plan: the year's plan − the 12 months' spend. */
+  /**
+   * A line that covers more than a month (a bill every 2 months, fees every 6, insurance every year or two):
+   * the amount for one period and what went on it in the last `every` months, up to and including this one.
+   * `year`: for lines between 2 and 11 months, the last 12 months against 12 months of plan.
+   */
+  period?: { every: number; plan: number; spent: number; lastPaid?: ISODate; year?: { plan: number; spent: number } }
+  /** planned − spent (only with a plan): positive is saved, negative is over. For a period line: its plan − the period's spend. */
   diff?: number
   /** The same person's (or household's) spend on it the month before. */
   lastMonth: number
@@ -352,13 +406,17 @@ export interface MonthReport {
 export function monthReport(data: AppData, month: string, today: ISODate, userId?: Id): MonthReport {
   const current = month === monthOf(today)
   const mine = (s: Spend) => !userId || s.userId === userId
-  const spends = spendsIn(data, month).filter(mine)
-  const previous = spendsIn(data, addMonths(month, -1)).filter(mine)
+  const spends = spendsOf(data, month).filter(mine)
+  const previous = spendsOf(data, addMonths(month, -1)).filter(mine)
   const plans: Partial<Record<PlanCategory, PlanLine>> = userId ? {} : planLines(data, month)
-  // A yearly plan is judged on the 12 months up to this one.
-  const yearSpends = Object.values(plans).some((l) => l?.yearly)
-    ? Array.from({ length: 11 }, (_, i) => spendsIn(data, addMonths(month, -(i + 1))).filter(mine)).flat().concat(spends)
-    : []
+  // A line that covers several months is judged on that many months up to this one.
+  const back = Object.values(plans).reduce((m, l) => Math.max(m, !l || l.every === 1 ? 0 : l.every < 12 ? 12 : l.every), 0)
+  const earlier = Array.from({ length: Math.max(0, back - 1) }, (_, i) => spendsOf(data, addMonths(month, -(i + 1))).filter(mine))
+  /** What went on a category in the last `n` months, this one included, and the latest date. */
+  const lastMonths = (category: PlanCategory, n: number) => {
+    const list = [spends, ...earlier.slice(0, n - 1)].flat().filter((s) => s.category === category)
+    return { spent: list.reduce((t, x) => t + x.amount, 0), lastPaid: list.reduce<ISODate | undefined>((d, x) => (!d || x.date > d ? x.date : d), undefined) }
+  }
 
   // Before the household started there's no salary to count, or every earlier month looks fully saved.
   const started = month >= firstMonth(data, today)
@@ -375,7 +433,15 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
       const spent = list.reduce((s, x) => s + x.amount, 0)
       const line = plans[value]
       const planned = line ? monthlyShare(line) : undefined
-      const yearly = line?.yearly ? { plan: line.amount, spent: yearSpends.filter((s) => s.category === value).reduce((t, x) => t + x.amount, 0) } : undefined
+      const period =
+        line && line.every > 1
+          ? {
+              every: line.every,
+              plan: line.amount,
+              ...lastMonths(value, line.every),
+              year: line.every < 12 ? { plan: monthlyShare(line) * 12, spent: lastMonths(value, 12).spent } : undefined,
+            }
+          : undefined
       const bySub = new Map<string, { id: string; label: string; spent: number }>()
       for (const s of list) {
         const k = s.subId ?? `label:${s.subLabel}`
@@ -387,8 +453,8 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
         category: value,
         spent,
         planned,
-        yearly,
-        diff: yearly ? yearly.plan - yearly.spent : planned !== undefined ? planned - spent : undefined,
+        period,
+        diff: period ? period.plan - period.spent : planned !== undefined ? planned - spent : undefined,
         lastMonth: previous.filter((s) => s.category === value).reduce((t, x) => t + x.amount, 0),
         subs: [...bySub.values()].sort((a, b) => b.spent - a.spent),
         spends: list,
@@ -460,8 +526,8 @@ export function savedTrend(data: AppData, month: string, today: ISODate, count: 
 /** The % of a plan at which a category counts as close to it (and phones get a morning alert). 0: alerts off. */
 export const alertPercent = (s: Pick<AppData['settings'], 'budgetAlertPercent'>) => s.budgetAlertPercent ?? 80
 
-/** How full a category is: this month against its plan, or for a yearly line the last 12 months against the year. */
-export const planRatio = (c: CategoryResult) => (c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : 0)
+/** How full a category is: this month against its plan, or for a line every few months, its last period against one period's plan. */
+export const planRatio = (c: CategoryResult) => (c.period ? c.period.spent / c.period.plan : c.planned ? c.spent / c.planned : 0)
 
 // ---------------------------------------------------------------- Messages
 
@@ -486,11 +552,20 @@ export interface CategoryMessage {
 export function categoryMessage(r: CategoryResult, month: string, progress: number, fmt: (n: number) => string): CategoryMessage | null {
   const info = planCategory[r.category]
   const seed = `${month}:${r.category}`
-  if (r.yearly) {
-    const left = r.yearly.plan - r.yearly.spent
-    if (left < 0) return { tone: 'over', text: `${fmt(-left)} over the yearly ${info.noun} plan in the last 12 months. ${info.tip}` }
-    if (!r.spent) return { tone: 'on-track', text: `Nothing on ${info.noun} this month. ${fmt(left)} of the ${fmt(r.yearly.plan)} yearly plan unused over the last 12 months.` }
-    return { tone: 'on-track', text: `Within the yearly ${info.noun} plan: ${fmt(r.yearly.spent)} of ${fmt(r.yearly.plan)} used over the last 12 months.` }
+  if (r.period) {
+    const p = r.period
+    const plan = `${fmt(p.plan)} ${everyLabel(p.every)}`
+    const span = spanLabel(p.every)
+    const left = p.plan - p.spent
+    const year = p.year ? ` Last 12 months: ${fmt(p.year.spent)} against ${fmt(p.year.plan)} planned.` : ''
+    if (left < 0) return { tone: 'over', text: `${fmt(-left)} over the ${info.noun} plan of ${plan} (last ${span}). ${info.tip}${year}` }
+    if (!p.spent) return { tone: 'on-track', text: `Nothing on ${info.noun} in the last ${span}. ${plan} planned.` }
+    if (!r.spent) {
+      const next = p.lastPaid ? ` Next one around ${formatMonth(`${addMonths(p.lastPaid.slice(0, 7), p.every)}-01`)}.` : ''
+      return { tone: 'on-track', text: `${fmt(p.spent)} paid${p.lastPaid ? ` on ${formatDate(p.lastPaid)}` : ''}, within the ${plan} plan.${next}${year}` }
+    }
+    if (left === 0) return { tone: 'even', text: `🎯 Spot on the ${info.noun} plan of ${plan}.${year}` }
+    return { tone: progress < 1 ? 'on-track' : 'saved', text: `${fmt(left)} under the ${info.noun} plan: ${fmt(p.spent)} of ${plan} (last ${span}).${year}` }
   }
   if (r.planned !== undefined && r.diff !== undefined) {
     if (progress < 1) {

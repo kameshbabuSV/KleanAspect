@@ -3,7 +3,7 @@ import { formatDateLong, formatMonth } from './dates'
 import { incomeKindLabel, money } from './format'
 import { countsIn } from './income'
 import { findDoubleCounts } from './matching'
-import { categoryMessage, headline, monthReport, planCategory, savedTrend, spendsIn, type SpendSource } from './plan'
+import { categoryMessage, everyLabel, headline, monthReport, planCategory, savedTrend, spendsIn, type SpendSource } from './plan'
 import { downloadXlsx, excelFileName, type Cell, type SheetSpec } from './xlsx'
 
 const sourceLabel: Record<SpendSource, string> = {
@@ -62,9 +62,9 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       `${doubles.length} UPI payment${doubles.length > 1 ? 's look' : ' looks'} like a bill already marked paid: see the "Counted twice?" tab`,
     ])
   if (!userId) {
-    // Yearly plans are judged over 12 months, so the month's comparison uses the monthly ones.
-    const planned = r.categories.filter((c) => c.planned !== undefined && !c.yearly)
-    const yearly = r.categories.filter((c) => c.yearly)
+    // Lines that cover several months are judged over their own period, so the month's comparison uses the monthly ones.
+    const planned = r.categories.filter((c) => c.planned !== undefined && !c.period)
+    const yearly = r.categories.filter((c) => c.period)
     const plannedSpent = planned.reduce((s, c) => s + c.spent, 0)
     const monthlyPlan = planned.reduce((s, c) => s + (c.planned ?? 0), 0)
     const yearlySpent = yearly.reduce((s, c) => s + c.spent, 0)
@@ -73,7 +73,7 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       ['Spent in those categories', plannedSpent, ''],
       ['Under (+) / over (−) the monthly plan', signed(monthlyPlan - plannedSpent), ''],
       ...(yearly.length
-        ? [['Spent on yearly-plan categories', yearlySpent, `${yearly.map((c) => planCategory[c.category].label).join(', ')}: judged over 12 months, see Categories`] as Cell[]]
+        ? [['Spent on categories planned over several months', yearlySpent, `${yearly.map((c) => `${planCategory[c.category].label} (${everyLabel(c.period!.every)})`).join(', ')}: each judged over its own period, see Categories`] as Cell[]]
         : []),
       ['Spent outside the plan', r.spent - plannedSpent - yearlySpent, 'Categories with no plan, just tracked'],
     )
@@ -101,10 +101,10 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       { header: 'Share of spending', type: 'percent' },
       { header: 'Last month', type: 'money', total: true },
       { header: 'Change vs last month', type: 'money', total: true, width: 20 },
-      { header: 'Plan period', width: 12 },
-      { header: 'Yearly plan', type: 'money' },
-      { header: 'Spent in last 12 months', type: 'money', width: 22 },
-      { header: 'Left in yearly plan', type: 'money', width: 18 },
+      { header: 'How often', width: 16 },
+      { header: 'Plan for the period', type: 'money', width: 18 },
+      { header: 'Spent in the period', type: 'money', width: 18 },
+      { header: 'Left in the period', type: 'money', width: 18 },
       { header: 'Status', width: 18 },
       { header: 'Message', width: 70 },
     ],
@@ -116,22 +116,22 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
         c.planned === undefined
           ? 'Not planned'
           : c.diff! < 0
-            ? c.yearly ? 'Over yearly plan' : 'Over plan'
-            : c.yearly ? 'Within yearly plan' : r.current ? 'Within plan so far' : c.diff! > 0 ? 'Saved' : 'Spot on'
+            ? c.period ? 'Over period plan' : 'Over plan'
+            : c.period ? 'Within period plan' : r.current ? 'Within plan so far' : c.diff! > 0 ? 'Saved' : 'Spot on'
       return [
         info.label,
         c.planned !== undefined ? Math.round(c.planned) : '',
         c.spent,
-        // A yearly line isn't saved or over in one month: see its yearly columns.
-        c.yearly ? '' : signed(c.diff),
-        c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : '',
+        // A line every few months isn't saved or over in one month: see its period columns.
+        c.period ? '' : signed(c.diff),
+        c.period ? c.period.spent / c.period.plan : c.planned ? c.spent / c.planned : '',
         pct(c.spent, r.spent),
         c.lastMonth,
         c.spent - c.lastMonth,
-        c.planned === undefined ? '' : c.yearly ? 'Year' : 'Month',
-        c.yearly?.plan ?? '',
-        c.yearly?.spent ?? '',
-        c.yearly ? signed(c.yearly.plan - c.yearly.spent) : '',
+        c.planned === undefined ? '' : everyLabel(c.period?.every ?? 1),
+        c.period?.plan ?? '',
+        c.period?.spent ?? '',
+        c.period ? signed(c.period.plan - c.period.spent) : '',
         { v: status, tone: status.startsWith('Over') ? 'bad' : status === 'Saved' ? 'good' : undefined },
         msg?.text ?? '',
       ]
