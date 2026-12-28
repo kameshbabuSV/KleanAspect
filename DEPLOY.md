@@ -89,25 +89,41 @@ The API sends each person's reminders once a day after their reminder time. A Gi
 Each person turns notifications on in **Settings → Your reminders** on each phone or computer. On iPhone,
 the app must be added to the Home Screen first (iOS 16.4 or later).
 
-## 5. Moving from the old livsync services
+## 5. Keep the API awake (UptimeRobot)
+
+On the free plan Render puts the API to sleep after 15 minutes without requests, and the next request waits
+about a minute. A free UptimeRobot monitor calls it every 5 minutes so it stays awake. The web app is a static
+site and never sleeps, so it needs no monitor.
+
+1. **dashboard.uptimerobot.com → New monitor:** type **HTTP(s)**, name **KleanAspect API**, URL
+   `https://kleanaspect-api.onrender.com/api/health`, interval **5 minutes**.
+2. Within a few minutes it shows **Up**. (UptimeRobot checks with HEAD requests; the health check answers both GET and HEAD.)
+
+Render's free plan has about 750 hours a month across all free services; one API awake all month uses about 744.
+Keep only one API awake, and suspend old services when moving. **When the API address changes** (a new service or
+the domain), edit the monitor's URL.
+
+## 6. Moving from the old livsync services
 
 The services were renamed from `livsync-api` / `livsync-web` to `kleanaspect-api` / `kleanaspect-web`. Render can't
 rename an address, so the Blueprint creates two new services and the old ones are removed by hand. Both use the
 same database, so no data moves.
 
 1. **Render → Blueprints:** sync the Blueprint (or New → Blueprint on this repository). Fill in the new services
-   exactly as in step 1, copying the values from the old ones, with `Cors__Origins` and `VITE_API_URL` set to the
-   new addresses. If Render adds a suffix to a taken name, use the address it shows (and update
+   exactly as in step 1, copying the values from the old ones (check every key from the tables above is there:
+   a missing `ConnectionStrings__Default` or `Cors__Origins` is easy to miss and silently breaks sign-in),
+   with `Cors__Origins` and `VITE_API_URL` set to the new addresses. If Render adds a suffix to a taken name, use the address it shows (and update
    `Reminders__AppUrl` in `render.yaml` to match).
 2. **Supabase → Authentication → URL Configuration:** set the Site URL and Redirect URLs to the new web address.
 3. **GitHub → Settings → Secrets → Actions:** set `REMINDERS_API_URL` to the new API address.
+   **UptimeRobot:** change the monitor's URL to the new API address (section 5).
 4. Sign in on the new web address and check your data is there.
 5. **Suspend the old livsync services right away** (both APIs send reminders, so each would arrive twice), then
    delete them.
 6. On the phone: remove the old installed app, install from the new address, sign in, and turn notifications and
    fingerprint unlock on again (both are tied to the address). Everyone enters their PIN once more.
 
-## 6. Smoke test
+## 7. Smoke test
 
 - Sign up a new account on a phone, get the code by email, and create two profiles with PINs.
 - Add a bill on the phone, then check it appears on the web after a refresh; the same the other way round.

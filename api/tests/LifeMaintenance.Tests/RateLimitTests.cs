@@ -48,6 +48,13 @@ public class RateLimitTests(RateLimitedApiFactory api) : IClassFixture<RateLimit
     }
 
     [Fact]
+    public async Task The_health_check_answers_uptime_monitors_head_requests()
+    {
+        var res = await api.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Head, "/api/health"));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
     public async Task Normal_use_stays_well_under_the_limit()
     {
         var c = await api.Owner(Guid.NewGuid());
