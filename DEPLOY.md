@@ -103,7 +103,27 @@ Render's free plan has about 750 hours a month across all free services; one API
 Keep only one API awake, and suspend old services when moving. **When the API address changes** (a new service or
 the domain), edit the monitor's URL.
 
-## 6. Moving from the old livsync services
+## 6. CAPTCHA (Cloudflare Turnstile)
+
+Stops bots from signing in, signing up or asking for codes. The order matters: if CAPTCHA is turned on in Supabase
+before the app sends tokens, nobody can sign in.
+
+1. **Cloudflare:** dash.cloudflare.com → **Turnstile → Add widget**.
+   - Hostnames: `kleanaspect-web.onrender.com` (add `kleanaspect.app` once the domain is set up).
+   - Widget mode: **Managed**.
+   - You get a **site key** (public) and a **secret key**.
+2. **Render:** kleanaspect-web → **Environment** → add `VITE_TURNSTILE_SITE_KEY` = the site key. Choose **Save,
+   rebuild, and deploy**: the key is built into the app.
+3. **Check:** sign in on the live site. It works as before; Supabase ignores the token until step 4.
+4. **Supabase (live project):** Authentication → **Attack Protection** → turn on **Enable CAPTCHA protection**,
+   choose **Turnstile**, and paste the **secret key**. Save.
+5. **Test:** sign in, start "Create an account" (send the code), and use "Forgot password" (send the code).
+
+To undo, turn CAPTCHA off in Supabase **first**, then remove the site key from Render. Leave the key out of
+`web/.env.local`: the dev Supabase project has no CAPTCHA, and Cloudflare refuses `localhost` unless it's added as a
+hostname. When the web address changes, add the new hostname to the widget before switching.
+
+## 7. Moving from the old livsync services
 
 The services were renamed from `livsync-api` / `livsync-web` to `kleanaspect-api` / `kleanaspect-web`. Render can't
 rename an address, so the Blueprint creates two new services and the old ones are removed by hand. Both use the
@@ -117,13 +137,14 @@ same database, so no data moves.
 2. **Supabase → Authentication → URL Configuration:** set the Site URL and Redirect URLs to the new web address.
 3. **GitHub → Settings → Secrets → Actions:** set `REMINDERS_API_URL` to the new API address.
    **UptimeRobot:** change the monitor's URL to the new API address (section 5).
+   **Cloudflare Turnstile:** add the new web hostname to the widget (section 6).
 4. Sign in on the new web address and check your data is there.
 5. **Suspend the old livsync services right away** (both APIs send reminders, so each would arrive twice), then
    delete them.
 6. On the phone: remove the old installed app, install from the new address, sign in, and turn notifications and
    fingerprint unlock on again (both are tied to the address). Everyone enters their PIN once more.
 
-## 7. Smoke test
+## 8. Smoke test
 
 - Sign up a new account on a phone, get the code by email, and create two profiles with PINs.
 - Add a bill on the phone, then check it appears on the web after a refresh; the same the other way round.

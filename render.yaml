@@ -60,6 +60,9 @@ services:
         sync: false
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
         sync: false
+      # Cloudflare Turnstile site key (public). Set it, redeploy, then turn on CAPTCHA in Supabase.
+      - key: VITE_TURNSTILE_SITE_KEY
+        sync: false
     headers:
       # Let new versions reach users promptly.
       - path: /index.html

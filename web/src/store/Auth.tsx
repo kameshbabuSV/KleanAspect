@@ -4,6 +4,7 @@ import { Navigate } from 'react-router-dom'
 import { authMessage, supabase } from '../lib/supabase'
 import { setProfileToken } from '../lib/api'
 import type { Id } from '../types'
+import { captchaFailed, captchaOptions } from '../lib/captcha'
 
 // Authentication. With Supabase configured (web/.env.local) sign-up, email codes,
 // password resets and password changes all go through Supabase Auth; the C# API only
@@ -86,6 +87,15 @@ function forgetOpenProfiles() {
   }
 }
 
+/** A CAPTCHA token for Supabase (when CAPTCHA is on), or the message to show if the check couldn't run. */
+async function captchaOrError(): Promise<{ captchaToken?: string } | string> {
+  try {
+    return await captchaOptions()
+  } catch {
+    return captchaFailed
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const sb = supabase
   const [sbSession, setSbSession] = useState<SupabaseSession | null>(null)
@@ -115,7 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setMockSession(next)
         return null
       }
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
+      const captcha = await captchaOrError()
+      if (typeof captcha === 'string') return captcha
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password, options: captcha })
       return error ? authMessage(error) : null
     },
     [sb],
@@ -160,7 +172,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       logout,
       async sendSignupCode(email) {
-        const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } })
+        const captcha = await captchaOrError()
+        if (typeof captcha === 'string') return captcha
+        const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, ...captcha } })
         return error ? authMessage(error) : null
       },
       async verifySignupCode(email, code) {
@@ -178,7 +192,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return error ? authMessage(error) : null
       },
       async sendResetCode(email) {
-        const { error } = await sb.auth.resetPasswordForEmail(email.trim())
+        const captcha = await captchaOrError()
+        if (typeof captcha === 'string') return captcha
+        const { error } = await sb.auth.resetPasswordForEmail(email.trim(), captcha)
         return error ? authMessage(error) : null
       },
       async verifyResetCode(email, code) {
@@ -195,7 +211,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const email = sbSession?.user.email
         if (!email) return 'You are signed out. Sign in again.'
         // Re-check the current password so an unlocked phone isn't enough to take over the account.
-        const check = await sb.auth.signInWithPassword({ email, password: current })
+        const captcha = await captchaOrError()
+        if (typeof captcha === 'string') return captcha
+        const check = await sb.auth.signInWithPassword({ email, password: current, options: captcha })
         if (check.error) return check.error.code === 'invalid_credentials' ? 'Your current password is incorrect.' : authMessage(check.error)
         const { error } = await sb.auth.updateUser({ password: next, data: { password_set: true } })
         return error ? authMessage(error) : null
@@ -204,7 +222,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const email = sbSession?.user.email
         if (!email) return 'You are signed out. Sign in again.'
         // Signing in again gives a token that says "password entered just now", which the API asks for.
-        const { error } = await sb.auth.signInWithPassword({ email, password })
+        const captcha = await captchaOrError()
+        if (typeof captcha === 'string') return captcha
+        const { error } = await sb.auth.signInWithPassword({ email, password, options: captcha })
         if (error) return error.code === 'invalid_credentials' ? 'That password is incorrect.' : authMessage(error)
         return null
       },
