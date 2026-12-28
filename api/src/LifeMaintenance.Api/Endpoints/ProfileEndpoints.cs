@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using LifeMaintenance.Api.Auth;
+using LifeMaintenance.Api.Reminders;
 using LifeMaintenance.Core.Entities;
 using LifeMaintenance.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -164,7 +165,7 @@ public static class ProfileEndpoints
             return Results.Ok(new ProfileSession(tokens.Issue(accountId, profile.Id), Card(profile)));
         }).WithSummary("Open a profile with its PIN").RequireRateLimiting(RateLimits.Pin);
 
-        api.MapPost("/{id}/pin", async (string id, PinRequest body, HttpContext http, AppDbContext db, CurrentAccount current, ProfileTokens tokens) =>
+        api.MapPost("/{id}/pin", async (string id, PinRequest body, HttpContext http, AppDbContext db, CurrentAccount current, ProfileTokens tokens, PinResetAlert alert, CancellationToken ct) =>
         {
             var accountId = current.RequireAccount();
             if (!PinHasher.IsValidPin(body.Pin)) return Error(400, "invalid", "The PIN must be 4 digits.");
@@ -205,6 +206,7 @@ public static class ProfileEndpoints
             profile.PinLockedUntil = null;
             if (replacing) profile.PinChangedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync();
+            if (replacing) await alert.SendAsync(profile, ct);
             return Results.Ok(new ProfileSession(tokens.Issue(accountId, profile.Id), Card(profile)));
         }).WithSummary("Change your own PIN (with the current PIN) or reset it (after re-entering the account password)").RequireRateLimiting(RateLimits.Pin);
     }

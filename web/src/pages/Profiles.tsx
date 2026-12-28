@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { AvatarPicker, AvatarPreview } from '../components/AvatarPicker'
 import { Badge, Button, Card, Field, Input, MoneyInput, Select, cx } from '../components/ui'
 import { avatarColors, currencies, currencyInfo, guessCurrency, relationships, timezoneForCurrency } from '../lib/locale'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../store/Auth'
 import { BiometricCancelled, biometricAvailable, biometricName, enrolledHere, enrollThisDevice, forgetEnrolled, getAssertion, type BiometricChallenge } from '../lib/biometric'
 import { setProfileToken } from '../lib/api'
@@ -613,7 +614,7 @@ function CreateProfile({
  * account password is entered again.
  */
 function SetPin({ profile, forgot, backend, onBack, onOpened }: { profile: ProfileCard; forgot: boolean; backend: ProfileBackend; onBack: () => void; onOpened: (o: Opened) => void }) {
-  const { confirmPassword } = useAuth()
+  const { confirmPassword, mode, session } = useAuth()
   const [needPassword, setNeedPassword] = useState(forgot)
   const [passwordChecked, setPasswordChecked] = useState(false)
   const [password, setPassword] = useState('')
@@ -676,6 +677,15 @@ function SetPin({ profile, forgot, backend, onBack, onOpened }: { profile: Profi
               <Field label="Account password" hint="The password you sign in with. Only you can reset your PIN — the admin can't do it for you.">
                 <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
               </Field>
+            )}
+            {needPassword && !passwordChecked && mode !== 'mock' && (
+              <p className="-mt-2 text-sm text-slate-600">
+                Forgot the password too?{' '}
+                <Link to="/forgot-password" state={{ email: session?.email }} className="font-medium text-brand-600 hover:text-brand-700">
+                  Reset it by email
+                </Link>
+                , sign in again, then come back to reset your PIN.
+              </p>
             )}
             <PinFields pin={pin} confirm={confirm} onPin={setPin} onConfirm={setConfirm} />
             <ErrorText>{error}</ErrorText>
