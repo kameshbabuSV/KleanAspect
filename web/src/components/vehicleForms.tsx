@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { addMonths, formatDateLong } from '../lib/dates'
 import { documentTypeLabel, fuelTypeLabel, fuelUnit, maintenanceTypeLabel, number } from '../lib/format'
 import { useStore } from '../store/AppStore'
 import type { FuelType, Id, ISODate, MaintenanceType, Vehicle, VehicleDocument, VehicleDocumentType } from '../types'
 import { ErrorText, OwnerField, PrivateField, useMembers } from './forms'
-import { Button, Field, Input, Modal, MoneyInput, Select, Textarea, Toggle } from './ui'
+import { Button, Chips, Field, Input, Modal, MoneyInput, Select, Textarea, Toggle, cx } from './ui'
 
 // Forms for the Vehicle Companion. Each maps to an API endpoint we expect to
 // build (e.g. addFuelLog → POST /api/vehicles/{id}/fuel).
@@ -42,13 +43,12 @@ function Footer({ onClose, onSave, label }: { onClose: () => void; onSave: () =>
 // ---------------------------------------------------------------- Vehicle
 
 export function VehicleFormModal({ vehicle, onClose, onSaved }: { vehicle?: Vehicle; onClose: () => void; onSaved?: (id: Id) => void }) {
-  const { raw, today, saveVehicle } = useStore()
+  const { raw, saveVehicle } = useStore()
   const members = useMembers()
   const [name, setName] = useState(vehicle?.name ?? '')
   const [type, setType] = useState<Vehicle['type']>(vehicle?.type ?? 'car')
   const [registration, setRegistration] = useState(vehicle?.registration ?? '')
   const [makeModel, setMakeModel] = useState(vehicle?.makeModel ?? '')
-  const [purchaseDate, setPurchaseDate] = useState<ISODate>(vehicle?.purchaseDate ?? today)
   const [fuelType, setFuelType] = useState<FuelType>(vehicle?.fuelType ?? 'petrol')
   const [odometer, setOdometer] = useState<number | ''>(vehicle?.odometer ?? '')
   const [responsible, setResponsible] = useState<Id>(vehicle?.responsibleUserId ?? raw.currentUserId)
@@ -59,17 +59,16 @@ export function VehicleFormModal({ vehicle, onClose, onSaved }: { vehicle?: Vehi
   const save = () => {
     if (!name.trim()) return setError('Give the vehicle a name, e.g. “Family car”.')
     if (!registration.trim()) return setError('Enter the registration number.')
-    if (odometer === '' || odometer < 0) return setError('Enter the current odometer reading.')
-    if (vehicle && odometer < vehicle.odometer) return setError(`Odometer can’t go below the last recorded ${number(vehicle.odometer)} km.`)
+    if (odometer !== '' && odometer < 0) return setError('The odometer reading can’t be negative.')
     const id = saveVehicle(
       {
         name: name.trim(),
         type,
         registration: registration.trim().toUpperCase(),
         makeModel: makeModel.trim(),
-        purchaseDate,
+        purchaseDate: vehicle?.purchaseDate, // no longer asked for; kept if it was set before
         fuelType,
-        odometer,
+        odometer: odometer === '' ? undefined : odometer,
         ownerUserId: owner,
         responsibleUserId: responsible,
         isPrivate,
@@ -95,9 +94,6 @@ export function VehicleFormModal({ vehicle, onClose, onSaved }: { vehicle?: Vehi
         <Field label="Registration number">
           <Input value={registration} onChange={(e) => setRegistration(e.target.value)} placeholder="KA 01 AB 1234" />
         </Field>
-        <Field label="Make & model">
-          <Input value={makeModel} onChange={(e) => setMakeModel(e.target.value)} placeholder="e.g. Maruti Baleno" />
-        </Field>
         <Field label="Fuel">
           <Select value={fuelType} onChange={(e) => setFuelType(e.target.value as FuelType)}>
             {Object.entries(fuelTypeLabel).map(([k, v]) => (
@@ -107,11 +103,11 @@ export function VehicleFormModal({ vehicle, onClose, onSaved }: { vehicle?: Vehi
             ))}
           </Select>
         </Field>
-        <Field label="Purchase date">
-          <Input type="date" value={purchaseDate} max={today} onChange={(e) => setPurchaseDate(e.target.value)} />
+        <Field label="Make & model (optional)">
+          <Input value={makeModel} onChange={(e) => setMakeModel(e.target.value)} placeholder="e.g. Maruti Baleno" />
         </Field>
-        <Field label="Odometer (km)" hint={vehicle ? 'Fuel and service entries also update this.' : undefined}>
-          <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} />
+        <Field label="Odometer (optional)" hint="Only if you know it. Fuel and service entries with a reading keep it up to date.">
+          <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} placeholder="km" />
         </Field>
         <PrivateField checked={isPrivate} onChange={setIsPrivate} ownerUserId={vehicle?.ownerUserId} what="this vehicle, its fuel, service and documents" className="sm:col-span-2" />
         <OwnerField value={owner} onChange={setOwner} savedOwner={vehicle?.ownerUserId} isPrivate={isPrivate} className="sm:col-span-2" />
@@ -132,11 +128,28 @@ export function VehicleFormModal({ vehicle, onClose, onSaved }: { vehicle?: Vehi
   )
 }
 
+/** A "More details" section that stays folded until wanted. */
+function MoreDetails({ open, onToggle, label, children }: { open: boolean; onToggle: () => void; label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-slate-200 sm:col-span-2">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium text-slate-700">
+        {label}
+        <ChevronDown className={cx('size-4 text-slate-400 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && <div className="grid grid-cols-1 gap-4 border-t border-slate-200 p-3 sm:grid-cols-2">{children}</div>}
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- Fuel
 
 export function FuelLogModal({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => void }) {
   const { raw, today, addFuelLog } = useStore()
   const unit = fuelUnit(vehicle.fuelType)
+  const unitWord = unit === 'L' ? 'litres' : 'kWh'
+  // People who log litres and readings get the details open; everyone else just enters the amount.
+  const tracksMileage = raw.fuelLogs.some((f) => f.vehicleId === vehicle.id && f.litres && f.odometer)
+  const [details, setDetails] = useState(tracksMileage)
   const [date, setDate] = useState<ISODate>(today)
   const [quantity, setQuantity] = useState<number | ''>('')
   const [total, setTotal] = useState<number | ''>('')
@@ -147,43 +160,53 @@ export function FuelLogModal({ vehicle, onClose }: { vehicle: Vehicle; onClose: 
   const [error, setError] = useState('')
 
   const save = () => {
-    if (quantity === '' || quantity <= 0) return setError(`Enter how many ${unit === 'L' ? 'litres' : 'kWh'} you filled.`)
-    if (total === '' || total <= 0) return setError('Enter the total amount paid.')
-    if (odometer === '' || odometer <= 0) return setError('Enter the odometer reading at the fill.')
-    addFuelLog({ vehicleId: vehicle.id, date, litres: quantity, totalCost: total, odometer, fullTank, station: station.trim() || undefined, paidByUserId: paidBy })
+    if (total === '' || total <= 0) return setError('Enter the amount paid.')
+    if (quantity !== '' && quantity <= 0) return setError(`Leave ${unitWord} empty, or enter more than 0.`)
+    if (odometer !== '' && odometer <= 0) return setError('Leave the odometer empty, or enter the reading.')
+    addFuelLog({
+      vehicleId: vehicle.id,
+      date,
+      totalCost: total,
+      litres: quantity === '' ? undefined : quantity,
+      odometer: odometer === '' ? undefined : odometer,
+      // A full tank only means something for mileage (litres and a reading).
+      fullTank: quantity !== '' && odometer !== '' ? fullTank : false,
+      station: station.trim() || undefined,
+      paidByUserId: paidBy,
+    })
     onClose()
   }
 
   const perUnit = quantity && total ? total / quantity : undefined
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={`Add fuel · ${vehicle.name}`}
-      description={`Last odometer reading: ${number(vehicle.odometer)} km`}
-      footer={<Footer onClose={onClose} onSave={save} label="Add entry" />}
-    >
+    <Modal open onClose={onClose} title={`Add fuel · ${vehicle.name}`} footer={<Footer onClose={onClose} onSave={save} label="Add entry" />}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Amount paid" hint={perUnit ? `≈ ₹${perUnit.toFixed(2)} per ${unit === 'L' ? 'litre' : 'kWh'}` : undefined}>
+          <MoneyInput value={total} onChange={setTotal} autoFocus />
+        </Field>
         <Field label="Date">
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Odometer (km)">
-          <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} placeholder={String(vehicle.odometer)} autoFocus />
-        </Field>
-        <Field label={unit === 'L' ? 'Litres' : 'kWh'}>
-          <Input type="number" inputMode="decimal" min={0} step="0.01" value={quantity} onChange={(e) => setQuantity(num(e.target.value))} />
-        </Field>
-        <Field label="Total paid" hint={perUnit ? `≈ ₹${perUnit.toFixed(2)} per ${unit === 'L' ? 'litre' : 'kWh'}` : undefined}>
-          <MoneyInput value={total} onChange={setTotal} />
-        </Field>
-        <Field label="Station (optional)">
-          <Input value={station} onChange={(e) => setStation(e.target.value)} />
-        </Field>
         <PayerSelect value={paidBy} onChange={setPaidBy} />
-        <div className="sm:col-span-2">
-          <Toggle checked={fullTank} onChange={setFullTank} label="Filled to full" description="Mileage is worked out between full fills; partial fills are added to the next one." />
-        </div>
+        <MoreDetails open={details} onToggle={() => setDetails((d) => !d)} label="More details (for mileage)">
+          <p className="text-xs text-slate-500 sm:col-span-2">
+            Optional. Mileage is worked out from fills that have {unitWord} and an odometer reading
+            {vehicle.odometer ? ` (last known reading: ${number(vehicle.odometer)} km)` : ''}.
+          </p>
+          <Field label={unit === 'L' ? 'Litres' : 'kWh'}>
+            <Input type="number" inputMode="decimal" min={0} step="0.01" value={quantity} onChange={(e) => setQuantity(num(e.target.value))} />
+          </Field>
+          <Field label="Odometer (km)">
+            <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Toggle checked={fullTank} onChange={setFullTank} label="Filled to full" description="Mileage is counted between full fills; partial fills are added to the next one." />
+          </div>
+          <Field label="Station">
+            <Input value={station} onChange={(e) => setStation(e.target.value)} />
+          </Field>
+        </MoreDetails>
       </div>
       <ErrorText>{error}</ErrorText>
     </Modal>
@@ -192,35 +215,43 @@ export function FuelLogModal({ vehicle, onClose }: { vehicle: Vehicle; onClose: 
 
 // ---------------------------------------------------------------- Maintenance
 
+type NextPick = 'none' | '3' | '6' | '12' | 'date'
+
 export function MaintenanceModal({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => void }) {
   const { raw, today, addMaintenance } = useStore()
   const [type, setType] = useState<MaintenanceType>('service')
   const [title, setTitle] = useState('')
   const [date, setDate] = useState<ISODate>(today)
-  const [odometer, setOdometer] = useState<number | ''>(vehicle.odometer)
+  const [odometer, setOdometer] = useState<number | ''>('')
   const [cost, setCost] = useState<number | ''>('')
   const [centre, setCentre] = useState('')
   const [notes, setNotes] = useState('')
+  // Next service by date, so it always gets a reminder; a periodic service suggests 6 months.
+  const [nextPick, setNextPick] = useState<NextPick>('6')
   const [nextDate, setNextDate] = useState<ISODate | ''>('')
   const [nextKm, setNextKm] = useState<number | ''>('')
+  const [details, setDetails] = useState(false)
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   const [error, setError] = useState('')
 
+  const nextDue: ISODate | undefined = nextPick === 'none' ? undefined : nextPick === 'date' ? nextDate || undefined : addMonths(date, Number(nextPick))
+
   const save = () => {
-    if (odometer === '' || odometer <= 0) return setError('Enter the odometer reading at the service.')
     if (cost === '' || cost < 0) return setError('Enter the cost (0 if it was free).')
-    if (nextDate && nextDate <= date) return setError('The next service date should be after this one.')
-    if (nextKm !== '' && nextKm <= odometer) return setError('The next service reading should be above this one.')
+    if (nextPick === 'date' && !nextDate) return setError('Pick the next service date, or choose another option.')
+    if (nextDue && nextDue <= date) return setError('The next service date should be after this one.')
+    if (odometer !== '' && odometer <= 0) return setError('Leave the odometer empty, or enter the reading.')
+    if (nextKm !== '' && odometer !== '' && nextKm <= odometer) return setError('The next service reading should be above this one.')
     addMaintenance({
       vehicleId: vehicle.id,
       type,
       title: title.trim() || maintenanceTypeLabel[type],
       date,
-      odometer,
+      odometer: odometer === '' ? undefined : odometer,
       cost,
       serviceCentre: centre.trim() || undefined,
       notes: notes.trim() || undefined,
-      nextDueDate: nextDate || undefined,
+      nextDueDate: nextDue,
       nextDueOdometer: nextKm === '' ? undefined : nextKm,
       paidByUserId: paidBy,
     })
@@ -236,8 +267,8 @@ export function MaintenanceModal({ vehicle, onClose }: { vehicle: Vehicle; onClo
             onChange={(e) => {
               const t = e.target.value as MaintenanceType
               setType(t)
-              // Suggest the usual interval for a periodic service.
-              if (t === 'service' && !nextDate) setNextDate(addMonths(date, 6))
+              // Periodic services come round again; repairs and parts usually don't.
+              if (nextPick !== 'date') setNextPick(t === 'service' || t === 'oil' ? '6' : 'none')
             }}
           >
             {Object.entries(maintenanceTypeLabel).map(([k, v]) => (
@@ -247,34 +278,46 @@ export function MaintenanceModal({ vehicle, onClose }: { vehicle: Vehicle; onClo
             ))}
           </Select>
         </Field>
-        <Field label="Title (optional)">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={maintenanceTypeLabel[type]} />
+        <Field label="Cost">
+          <MoneyInput value={cost} onChange={setCost} autoFocus />
         </Field>
         <Field label="Date">
           <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Odometer (km)">
-          <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} />
-        </Field>
-        <Field label="Cost">
-          <MoneyInput value={cost} onChange={setCost} autoFocus />
-        </Field>
-        <Field label="Service centre (optional)">
-          <Input value={centre} onChange={(e) => setCentre(e.target.value)} />
-        </Field>
         <PayerSelect value={paidBy} onChange={setPaidBy} />
-        <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-2">
-          <p className="text-sm font-medium text-slate-700 sm:col-span-2">Next due (optional) — whichever comes first</p>
-          <Field label="Date">
-            <Input type="date" value={nextDate} min={date} onChange={(e) => setNextDate(e.target.value)} />
+        <div className="sm:col-span-2">
+          <p className="mb-1.5 text-sm font-medium text-slate-700">Next service</p>
+          <Chips
+            value={nextPick}
+            onChange={setNextPick}
+            options={[
+              { value: 'none', label: 'Not needed' },
+              { value: '3', label: 'In 3 months' },
+              { value: '6', label: 'In 6 months' },
+              { value: '12', label: 'In 1 year' },
+              { value: 'date', label: 'Pick a date' },
+            ]}
+          />
+          {nextPick === 'date' && <Input type="date" className="mt-2 max-w-xs" value={nextDate} min={date} onChange={(e) => setNextDate(e.target.value)} aria-label="Next service date" />}
+          {nextDue && <p className="mt-1.5 text-xs text-slate-500">You’ll be reminded before {formatDateLong(nextDue)}.</p>}
+        </div>
+        <MoreDetails open={details} onToggle={() => setDetails((d) => !d)} label="More details (optional)">
+          <Field label="Title">
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={maintenanceTypeLabel[type]} />
           </Field>
-          <Field label="Odometer (km)">
+          <Field label="Service centre">
+            <Input value={centre} onChange={(e) => setCentre(e.target.value)} />
+          </Field>
+          <Field label="Odometer (km)" hint={vehicle.odometer ? `Last known: ${number(vehicle.odometer)} km` : undefined}>
+            <Input type="number" inputMode="numeric" min={0} value={odometer} onChange={(e) => setOdometer(num(e.target.value))} />
+          </Field>
+          <Field label="Next service at (km)" hint="Whichever comes first, with the date.">
             <Input type="number" inputMode="numeric" min={0} value={nextKm} onChange={(e) => setNextKm(num(e.target.value))} placeholder={odometer ? String(Number(odometer) + 10000) : ''} />
           </Field>
-        </div>
-        <Field label="Notes (optional)" className="sm:col-span-2">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
-        </Field>
+          <Field label="Notes" className="sm:col-span-2">
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+          </Field>
+        </MoreDetails>
       </div>
       <ErrorText>{error}</ErrorText>
     </Modal>
