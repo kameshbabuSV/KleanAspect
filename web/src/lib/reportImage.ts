@@ -184,7 +184,7 @@ export function drawReport(data: AppData, month: string, today: ISODate, userId?
     g.fill()
     text(info.label, PAD + 32, y + 42, 25, 600, C.text)
     const over = c.planned !== undefined && planRatio(c) > 1
-    const right = c.yearly ? `${money(Math.round(c.spent))} this month` : c.planned !== undefined ? `${money(Math.round(c.spent))} / ${money(Math.round(c.planned))}` : `${money(Math.round(c.spent))}`
+    const right = c.period ? `${money(Math.round(c.spent))} this month` : c.planned !== undefined ? `${money(Math.round(c.spent))} / ${money(Math.round(c.planned))}` : `${money(Math.round(c.spent))}`
     text(right, W - PAD, y + 42, 24, 600, over ? C.red : C.text, 'right')
     if (c.planned !== undefined) {
       const bw = 300

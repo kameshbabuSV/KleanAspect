@@ -89,9 +89,30 @@ test('a yearly plan is judged over 12 months, not one', async ({ page }) => {
   await signIn(page)
   await openPage(page, 'Monthly budget')
   await page.getByRole('button', { name: 'Plan & income' }).click()
-  await expect(page.getByRole('group', { name: 'Education: per month or per year' }).getByRole('button', { name: 'a year' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Education: how often')).toHaveValue('12')
   await expect(page.getByText(/≈ ₹8,000 a month/)).toBeVisible()
   await page.getByRole('button', { name: 'Monthly report' }).click()
   await page.getByRole('button', { name: 'Previous month' }).click()
-  await expect(page.getByText(/Within the yearly education plan/)).toBeVisible()
+  await expect(page.getByText(/under the education plan: ₹[\d,]+ of ₹96,000 a year/)).toBeVisible()
+})
+
+test('a bill paid every 2 months is planned per payment and judged over 2 months', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Monthly budget')
+  await page.getByRole('button', { name: 'Plan & income' }).click()
+  // Most lines stay monthly.
+  await expect(page.getByLabel('Groceries: how often')).toHaveValue('1')
+  await page.getByLabel('Bills & utilities plan').fill('4000')
+  await page.getByLabel('Bills & utilities: how often').selectOption('2')
+  await expect(page.getByText('≈ ₹2,000 a month')).toBeVisible()
+  await expect(page.getByText(/Usually about ₹[\d,]+ every 2 months/)).toBeVisible()
+  await page.getByRole('button', { name: 'Save plan' }).click()
+
+  const row = page.getByRole('button', { name: /Bills & utilities/ }).first()
+  await expect(row).toContainText(/Plan ₹4,000 every 2 months: ₹[\d,]+ used in the last 2 months/)
+  await expect(row).toContainText(/this month/)
+
+  // Saved as every 2 months.
+  await page.getByRole('button', { name: 'Plan & income' }).click()
+  await expect(page.getByLabel('Bills & utilities: how often')).toHaveValue('2')
 })

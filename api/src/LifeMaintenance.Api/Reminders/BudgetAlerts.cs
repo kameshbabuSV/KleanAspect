@@ -20,9 +20,13 @@ public class BudgetData
     public List<UpiTransaction> UpiTransactions { get; init; } = [];
 }
 
-/// <summary>A plan category at or past the alert percentage. A yearly line compares the last 12 months with the year's plan.</summary>
-public record BudgetAlert(string Category, string Label, decimal Spent, decimal Plan, bool Yearly)
+/// <summary>
+/// A plan category at or past the alert percentage. A line that covers several months (<paramref name="Every"/> &gt; 1:
+/// a bill every 2 months, fees every 6, insurance every year) compares its last <paramref name="Every"/> months with one period's plan.
+/// </summary>
+public record BudgetAlert(string Category, string Label, decimal Spent, decimal Plan, int Every)
 {
+    public bool Yearly => Every == 12;
     public decimal Ratio => Plan > 0 ? Spent / Plan : 0;
     public int Percent => (int)Math.Floor(Ratio * 100);
 }
@@ -119,25 +123,22 @@ public static class BudgetAlerts
         var lines = plan.Amounts.Where(a => a.Amount > 0 && Labels.ContainsKey(a.Category)).ToList();
         if (lines.Count == 0) return [];
 
-        var thisMonth = SpentIn(d, month);
-        // A yearly line (fees, insurance) is judged on the 12 months up to this one.
-        Dictionary<string, decimal>? year = null;
-        if (lines.Any(l => l.Period == "year"))
+        // Each month's spending, worked out once: a line every few months is judged on that many months up to this one.
+        var months = new List<Dictionary<string, decimal>>();
+        decimal Last(string category, int n)
         {
-            year = new();
-            for (var i = 0; i < 12; i++)
-                foreach (var (c, v) in i == 0 ? thisMonth : SpentIn(d, AddMonths(month, -i)))
-                    year[c] = year.GetValueOrDefault(c) + v;
+            while (months.Count < n) months.Add(SpentIn(d, AddMonths(month, -months.Count)));
+            return months.Take(n).Sum(m => m.GetValueOrDefault(category));
         }
 
         return lines
-            .Select(l => l.Period == "year"
-                ? new BudgetAlert(l.Category, Labels[l.Category], year!.GetValueOrDefault(l.Category), l.Amount, true)
-                : new BudgetAlert(l.Category, Labels[l.Category], thisMonth.GetValueOrDefault(l.Category), l.Amount, false))
+            .Select(l => new BudgetAlert(l.Category, Labels[l.Category], Last(l.Category, l.Months), l.Amount, l.Months))
             .Where(a => a.Ratio * 100 >= percent)
             .OrderByDescending(a => a.Ratio)
             .ToList();
     }
+
+    static string Span(int months) => months > 12 && months % 12 == 0 ? $"{months / 12} years" : $"{months} months";
 
     /// <summary>The morning's budget notification, or null when nothing is near its plan.</summary>
     public static PushMessage? Push(List<BudgetAlert> alerts, bool amounts, DateOnly today, CurrencyCode currency)
@@ -146,7 +147,13 @@ public static class BudgetAlerts
         string Money(decimal v) => ReminderText.Format(v, currency);
         string Line(BudgetAlert a)
         {
-            var what = a.Yearly ? "yearly plan" : "plan";
+            var what = a.Every switch
+            {
+                1 => "plan",
+                12 => "yearly plan",
+                var n when n % 12 == 0 => $"{n / 12}-year plan",
+                var n => $"{n}-month plan",
+            };
             if (a.Spent > a.Plan) return amounts ? $"{a.Label}: {Money(a.Spent - a.Plan)} over the {what}" : $"{a.Label}: over the {what} ({a.Percent}%)";
             return amounts ? $"{a.Label}: {a.Percent}% of the {what} used ({Money(a.Spent)} of {Money(a.Plan)})" : $"{a.Label}: {a.Percent}% of the {what} used";
         }
@@ -156,7 +163,7 @@ public static class BudgetAlerts
             var a = alerts[0];
             var body = a.Spent > a.Plan
                 ? "Ease off on it for the rest of the month. Tap to see where it went."
-                : $"{(a.Yearly ? "Over the last 12 months." : "This month so far.")} Tap to see where it went.";
+                : $"{(a.Every > 1 ? $"Over the last {Span(a.Every)}." : "This month so far.")} Tap to see where it went.";
             return new(Line(a), body, "/budget", tag);
         }
         var over = alerts.Count(a => a.Spent > a.Plan);

@@ -14,7 +14,7 @@ import {
   paymentMethodLabel,
   savingsKindLabel,
 } from "./format";
-import { planCategories, planCategory, subcategoriesOf, type PlanCategory } from "./plan";
+import { everyLabel, everyOf, planCategories, planCategory, subcategoriesOf, type PlanCategory } from "./plan";
 import { owingLines } from "./settle";
 import {
   categorySourceLabel,
@@ -732,7 +732,7 @@ export function exportMonthPlans(data: AppData, today: string) {
   const rows: CsvValue[][] = [];
   for (const p of [...data.monthPlans].sort((a, b) => b.id.localeCompare(a.id))) {
     const month = formatMonth(`${p.id}-01`);
-    for (const a of p.amounts) rows.push([month, a.period === "year" ? "Plan (for the year)" : "Plan (a month)", planCategory[a.category as PlanCategory]?.label ?? a.category, a.amount, who(p.updatedByUserId)]);
+    for (const a of p.amounts) rows.push([month, `Plan (${everyLabel(everyOf(a))})`, planCategory[a.category as PlanCategory]?.label ?? a.category, a.amount, who(p.updatedByUserId)]);
     for (const s of p.salaries) rows.push([month, "Salary", who(s.userId), s.amount, who(p.updatedByUserId)]);
   }
   downloadCsv("month-plans", today, ["Month", "Line", "Category / person", "Amount", "Last changed by"], rows);

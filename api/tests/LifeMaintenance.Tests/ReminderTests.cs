@@ -154,6 +154,30 @@ public class ReminderTests : IClassFixture<ReminderFactory>
     }
 
     [Fact]
+    public async Task A_plan_line_paid_every_few_months_is_judged_over_that_many_months()
+    {
+        var user = Guid.NewGuid();
+        var admin = await _api.Owner(user);
+        // Electricity every 2 months (2,000), paid in December; household things every 2 years (1,000), bought 13 months ago;
+        // groceries monthly, only spent on last month.
+        await Sync(admin, $$"""
+        { "monthPlans": { "upsert": [ { "id": "2027-01", "amounts": [ { "category": "utilities", "amount": 2000, "every": 2 }, { "category": "household", "amount": 1000, "every": 24 },
+                                                                     { "category": "groceries", "amount": 1000, "every": 1 } ],
+                                        "salaries": [], "updatedByUserId": "u_k", "updatedAt": "2027-01-01T10:00:00Z" } ] },
+          "upiTransactions": { "upsert": [ {{Spend("e1", "2026-12-12", "bills", 2100)}}, {{Spend("h1", "2025-12-10", "household", 900)}},
+                                           {{Spend("g1", "2026-12-20", "groceries", 990)}} ] } }
+        """);
+        var phone = await Device(admin);
+
+        _api.Clock.Now = MondayMorning;
+        await Run();
+        var alert = Assert.Single(To(phone));
+        // December's bill counts in January's 2-month period; last month's groceries don't count this month.
+        Assert.Equal("Budget: 1 over plan, 1 close", alert.Title);
+        Assert.Equal("Bills & utilities: ₹100 over the 2-month plan\nHousehold: 90% of the 2-year plan used (₹900 of ₹1,000)", alert.Body);
+    }
+
+    [Fact]
     public async Task Calendar_link_serves_shared_due_dates_without_sign_in_until_replaced_or_turned_off()
     {
         var user = Guid.NewGuid();

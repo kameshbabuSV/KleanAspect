@@ -246,7 +246,12 @@ public static class DataEndpoints
                 {
                     // One line per category and per person, no negative amounts.
                     sent.Amounts = sent.Amounts.Where(a => a.Category.Length is > 0 and <= 40 && a.Amount >= 0).GroupBy(a => a.Category).Select(g => g.Last()).Take(100).ToList();
-                    foreach (var a in sent.Amounts) a.Period = a.Period == "year" ? "year" : null;
+                    foreach (var a in sent.Amounts)
+                    {
+                        var months = a.Months;
+                        a.Every = months == 1 ? null : months;
+                        a.Period = months == 12 ? "year" : null; // what older versions of the app read
+                    }
                     sent.Salaries = sent.Salaries.Where(a => a.UserId.Length is > 0 and <= 200 && a.Amount >= 0).GroupBy(a => a.UserId).Select(g => g.Last()).Take(100).ToList();
                     sent.UpdatedByUserId = me;
                 },
