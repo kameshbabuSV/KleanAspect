@@ -143,7 +143,7 @@ export function MoneyFlowCard({ onlyUserId }: { onlyUserId?: Id }) {
       <Card>
         <CardHeader title="Money this month" icon={Scale} />
         <EmptyState icon={PiggyBank} title="Where does the salary go?">
-          Add your take-home salary in <Link to="/settings" className="font-medium text-brand-600">Settings</Link>, and other money coming in on the <Link to="/income" className="font-medium text-brand-600">Income</Link> page, to see it against bills and spending.
+          Add your take-home salary in <Link to="/budget?tab=plan" className="font-medium text-brand-600">Monthly budget</Link>, and other money coming in on the <Link to="/income" className="font-medium text-brand-600">Income</Link> page, to see it against bills and spending.
         </EmptyState>
       </Card>
     )
@@ -169,7 +169,7 @@ export function MoneyFlowCard({ onlyUserId }: { onlyUserId?: Id }) {
           )}
           <Line dot="bg-brand-500" label="Already paid (bills, subscriptions, savings, vehicles)" value={`− ${money(Math.round(flow.paid))}`} />
           <Line dot="bg-brand-300" label={`Still due by ${formatDate(flow.monthEnd)}`} value={`− ${money(Math.round(flow.due))}`} />
-          <Line dot="bg-orange-400" label="Everyday UPI spending so far" value={`− ${money(flow.spending)}`} />
+          <Line dot="bg-orange-400" label="Everyday spending so far (UPI and added by hand)" value={`− ${money(Math.round(flow.spending))}`} />
           <div className="border-t border-slate-100 pt-2">
             <Line
               dot={flow.left >= 0 ? 'bg-emerald-400' : 'bg-rose-500'}
@@ -180,6 +180,9 @@ export function MoneyFlowCard({ onlyUserId }: { onlyUserId?: Id }) {
             />
           </div>
         </dl>
+        <p className="mt-3 text-xs text-slate-500">
+          The same figure as on the <Link to="/budget" className="font-medium text-brand-600">Monthly budget</Link>.
+        </p>
         {flow.missingSalary.length > 0 && (
           <p className="mt-3 text-xs text-slate-500">
             No salary set for{' '}

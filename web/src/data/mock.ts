@@ -1,6 +1,7 @@
 import { addDays, addMonths, startOfMonth } from '../lib/dates'
 import { datesBetween } from '../lib/recurrence'
 import type {
+  MonthPlan,
   AppData,
   Bill,
   BillCategory,
@@ -517,8 +518,10 @@ function withDemoSpends(upi: ReturnType<typeof demoUpi>, today: ISODate): Return
 function demoPlans(today: ISODate): Pick<AppData, 'monthPlans' | 'subcategories'> {
   const amounts = [
     ['housing', 16000], ['utilities', 6000], ['groceries', 9500], ['food', 5500], ['transport', 8000], ['shopping', 4000], ['health', 2500],
-    ['loans', 50000], ['education', 8000], ['subscriptions', 2500], ['entertainment', 1500], ['household', 7000], ['personal', 1500],
-  ].map(([category, amount]) => ({ category: category as string, amount: amount as number }))
+    ['loans', 50000], ['subscriptions', 2500], ['entertainment', 1500], ['household', 7000], ['personal', 1500],
+  ].map(([category, amount]): MonthPlan['amounts'][number] => ({ category: category as string, amount: amount as number }))
+  // School fees come in bursts, so they're planned for the year.
+  amounts.push({ category: 'education', amount: 96000, period: 'year' })
   const month = (back: number) => addMonths(startOfMonth(today), -back).slice(0, 7)
   const stamp = `${today}T09:00:00.000Z`
   return {
@@ -553,6 +556,8 @@ function demoUpi(today: ISODate): Pick<AppData, 'upiTransactions' | 'merchantMap
     [-12, 'UPI/DR/635012345610/BOOKMYSHOW/HDFC/bms@hdfcbank', 900, 'debit', 'confirmed'],
     // Paid the (overdue) electricity bill from a UPI app: suggested as a match.
     [-1, 'UPI/DR/635012345611/BESCOM/SBIN/bescom@sbi/Electricity', 2140, 'debit'],
+    // The water bill was already marked paid by hand: the same ₹300 again on the statement, flagged as counted twice.
+    [-11, 'UPI/DR/635012345612/BWSSB WATER/SBIN/bwssb@sbi/Water', 300, 'debit', 'confirmed'],
   ]
   const upiTransactions: UpiTransaction[] = rows.map(([offset, raw, amount, direction, status], i) => {
     const merchantNormalised = normaliseMerchant(raw)

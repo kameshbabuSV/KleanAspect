@@ -98,14 +98,16 @@ export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
           <div>
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-slate-600">Spent {money(Math.round(r.spent))}</span>
-              <span className={cx('tabular font-semibold', r.saved >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                {r.saved >= 0 ? `${money(Math.round(r.saved))} left` : `${money(Math.round(-r.saved))} short`}
+              <span className={cx('tabular font-semibold', r.left >= 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                {r.left >= 0 ? `${money(Math.round(r.left))} left` : `${money(Math.round(-r.left))} short`}
               </span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-emerald-100">
               <div className={cx('h-full rounded-full', r.saved >= 0 ? 'bg-brand-500' : 'bg-rose-500')} style={{ width: `${used}%` }} />
             </div>
-            <p className="mt-1 text-xs text-slate-500">of {money(Math.round(r.income))} income</p>
+            <p className="mt-1 text-xs text-slate-500">
+              of {money(Math.round(r.income))} income{r.due > 0 ? `, after ${money(Math.round(r.due))} still due` : ''}
+            </p>
           </div>
         )}
         {watch.length > 0 && (

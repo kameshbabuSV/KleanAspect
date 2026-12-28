@@ -222,10 +222,10 @@ export function Dashboard() {
           value={flow.income ? (flow.left < 0 ? `− ${money(Math.round(-flow.left))}` : money(Math.round(flow.left))) : '—'}
           hint={
             flow.income ? (
-              `${money(Math.round(flow.due))} more due by ${formatDate(flow.monthEnd)}`
+              flow.due > 0 ? `After ${money(Math.round(flow.due))} still due by ${formatDate(flow.monthEnd)}` : 'Income minus what went out'
             ) : (
               <>
-                Add {scope === 'mine' ? 'your' : 'a'} salary in <Link to="/settings" className="font-medium text-brand-600">Settings</Link> to see this
+                Add {scope === 'mine' ? 'your' : 'a'} salary in <Link to="/budget?tab=plan" className="font-medium text-brand-600">Monthly budget</Link> to see this
               </>
             )
           }

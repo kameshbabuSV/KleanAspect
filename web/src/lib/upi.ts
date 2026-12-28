@@ -548,6 +548,9 @@ function readBlock(block: PdfLine[], columns: ReturnType<typeof findColumns> | n
 /** Only confirmed outgoing payments count as spending (spec: totals from confirmed, included rows). */
 export const countsAsSpending = (t: UpiTransaction) => t.reviewStatus === 'confirmed' && t.direction === 'debit' && t.category !== 'transfers'
 
+/** Everyday UPI spending: confirmed debits that aren't already counted as a bill or subscription payment, and aren't investments (SIP). */
+export const everydaySpending = (t: UpiTransaction) => countsAsSpending(t) && !t.linkedPaymentId && t.category !== 'sip'
+
 export function spendingByCategory(list: UpiTransaction[]): { category: UpiCategory; total: number; count: number }[] {
   const totals = new Map<UpiCategory, { total: number; count: number }>()
   for (const t of list.filter(countsAsSpending)) {
