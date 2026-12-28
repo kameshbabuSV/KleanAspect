@@ -36,9 +36,8 @@ if (Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } port)
 }
 
 builder.Services.AddScoped<CurrentAccount>();
-// The app was called LivSync when these keys were made. The name is part of how profile tokens are
-// encrypted, so it stays: changing it would sign every device out of its profile.
-var dataProtection = builder.Services.AddDataProtection().SetApplicationName("LivSync");
+// The name is part of how profile tokens are encrypted: changing it makes everyone enter their PIN again.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("KleanAspect");
 // With a database, the encryption keys behind profile tokens live there, so a restart,
 // a redeploy or a sleeping free-tier server doesn't ask everyone for their PIN again.
 if (!string.IsNullOrEmpty(connectionString)) dataProtection.PersistKeysToDbContext<AppDbContext>();

@@ -37,7 +37,7 @@ Two public pages, `/privacy` and `/terms`, readable without signing in, like `/d
 - Have a lawyer review before a public launch or the Play Store.
 
 ## Security
-- [x] Turn on RLS on the live Supabase database and turn off the Data API. (Done 24 Dec. Repeat on livsync-dev if wanted.)
+- [x] Turn on RLS on the live Supabase database and turn off the Data API. (Done 24 Dec. Repeat on the dev project if wanted.)
 - [x] Tighten Supabase Auth: sign-in limit 60, codes 15, sign-ups 15 per 5 minutes; passwords of 12+ characters with all four kinds; codes expire after 15 minutes. (Done 24 Dec.)
 - [x] Limit requests on our API: PIN, sensitive actions, uploads and a general limit. (Branch feature/api-rate-limits.)
 - [ ] CAPTCHA (Cloudflare Turnstile) on sign-in, sign-up and forgot password. Turn it on in Supabase only after the app sends the token.
