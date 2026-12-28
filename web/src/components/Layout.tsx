@@ -17,6 +17,7 @@ import {
   Wallet,
   Receipt,
   Repeat,
+  Home,
   Search,
   Settings as SettingsIcon,
   Smartphone,
@@ -29,6 +30,7 @@ import { SearchPalette } from './SearchPalette'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { useFollowAppearance } from '../store/appearance'
 import { BrandMark, Wordmark } from './Brand'
+import { useHouseholds } from '../store/Households'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { dueItems, reminderItems } from '../lib/selectors'
@@ -159,6 +161,35 @@ function UserSwitcher() {
   )
 }
 
+/** Only for a login in more than one household (its own plus one it joined): which one is open, and switch. */
+function HouseholdSwitcher() {
+  const { households, current, switchTo } = useHouseholds()
+  if (households.length < 2 || !current) return null
+  return (
+    <label className="mt-4 block">
+      <span className="sr-only">Household</span>
+      <span className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-(--side-text) ring-1 ring-inset ring-(--side-line)">
+        <Home className="size-4 shrink-0 text-(--side-muted)" />
+        <select
+          value={current.id}
+          onChange={(e) => {
+            const next = households.find((h) => h.id === e.target.value)
+            if (next) switchTo(next)
+          }}
+          className="min-w-0 flex-1 truncate bg-transparent font-medium outline-none"
+          aria-label="Household"
+        >
+          {households.map((h) => (
+            <option key={h.id} value={h.id} className="text-slate-900">
+              {h.name}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  )
+}
+
 function Sidebar({ onNavigate, onSearch }: { onNavigate?: () => void; onSearch: () => void }) {
   const attention = useAttentionCount()
   const settleNew = useSettleNewCount()
@@ -167,6 +198,7 @@ function Sidebar({ onNavigate, onSearch }: { onNavigate?: () => void; onSearch: 
   return (
     <div className="keep-colors flex min-h-full flex-col border-r border-(--side-line) bg-(--side-bg) px-3 py-4">
       <Logo />
+      <HouseholdSwitcher />
       <button
         type="button"
         data-tour="search"

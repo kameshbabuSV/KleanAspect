@@ -81,7 +81,7 @@ var webOrigins = (builder.Configuration["Cors:Origins"] is { Length: > 0 } origi
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(webOrigins)
     .AllowAnyMethod()
-    .WithHeaders("Authorization", "Content-Type", ProfileTokens.Header)));
+    .WithHeaders("Authorization", "Content-Type", ProfileTokens.Header, CurrentAccountMiddleware.HouseholdHeader)));
 
 builder.Services.AddSingleton(sp => new WebAuthn(webOrigins, sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>()));
 
@@ -123,6 +123,7 @@ app.MapMethods("/api/health", ["GET", "HEAD"], async (AppDbContext db) =>
 }).WithTags("Health");
 
 app.MapProfileEndpoints();
+app.MapHouseholdEndpoints();
 app.MapBiometricEndpoints();
 app.MapDataEndpoints();
 app.MapReceiptEndpoints();

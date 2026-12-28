@@ -58,6 +58,12 @@ public class Profile : Record
     [JsonIgnore] public DateTimeOffset? PinLockedUntil { get; set; }
     /// <summary>When the PIN was last replaced with "Forgot PIN" (null if never). Shown when the old PIN is tried.</summary>
     [JsonIgnore] public DateTimeOffset? PinChangedAt { get; set; }
+    /// <summary>The login (Supabase user) this person signs in with, once they joined with an invite or made the
+    /// profile after joining. Only that login can reset the PIN. Null: the household owner's login looks after it.</summary>
+    [JsonIgnore] public Guid? LoginUserId { get; set; }
+    /// <summary>Made for someone who joins from their own phone: has no PIN, and nobody can open it until they
+    /// claim it with the invite link.</summary>
+    public bool AwaitingInvite { get; set; }
     /// <summary>Profiles brought over from before PINs existed have none until their owner sets one.</summary>
     [NotMapped] public bool HasPin => PinHash is not null;
     public string Name { get; set; } = "";

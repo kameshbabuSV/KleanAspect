@@ -1,10 +1,11 @@
-import { ArrowLeft, Check, Crown, Delete, Fingerprint, Globe, KeyRound, Lock, LogOut, UserPlus } from 'lucide-react'
+import { ArrowLeft, Check, Crown, Delete, Fingerprint, Globe, Home, KeyRound, Lock, LogOut, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AvatarPicker, AvatarPreview } from '../components/AvatarPicker'
 import { Badge, Button, Card, Field, Input, MoneyInput, Select, cx } from '../components/ui'
 import { avatarColors, currencies, currencyInfo, guessCurrency, relationships, timezoneForCurrency } from '../lib/locale'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../store/Auth'
+import { useHouseholds } from '../store/Households'
 import { BiometricCancelled, biometricAvailable, biometricName, enrolledHere, enrollThisDevice, forgetEnrolled, getAssertion, type BiometricChallenge } from '../lib/biometric'
 import { setProfileToken } from '../lib/api'
 import { isPin, PinError, type Opened, type ProfileBackend, type ProfileCard } from '../store/profiles'
@@ -21,6 +22,7 @@ type Screen =
   | { kind: 'create'; owner: boolean }
   | { kind: 'pin'; profile: ProfileCard }
   | { kind: 'set-pin'; profile: ProfileCard; forgot: boolean }
+  | { kind: 'claim'; profile: ProfileCard }
   | { kind: 'offer-biometric'; opened: Opened }
 
 export function ProfileScreens({ backend, remote, onOpened }: { backend: ProfileBackend; remote: boolean; onOpened: (o: Opened, created?: boolean) => void }) {
@@ -64,7 +66,9 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
         <Picker
           profiles={profiles}
           remote={remote}
-          onPick={(p) => setScreen(p.hasPin ? { kind: 'pin', profile: p } : { kind: 'set-pin', profile: p, forgot: false })}
+          onPick={(p) =>
+            setScreen(p.forYou ? { kind: 'claim', profile: p } : p.hasPin ? { kind: 'pin', profile: p } : { kind: 'set-pin', profile: p, forgot: false })
+          }
           onAdd={() => setScreen({ kind: 'create', owner: false })}
         />
       )}
@@ -90,6 +94,7 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
         />
       )}
       {screen.kind === 'set-pin' && <SetPin profile={screen.profile} forgot={screen.forgot} backend={backend} onBack={back} onOpened={onOpened} />}
+      {screen.kind === 'claim' && <ClaimProfile profile={screen.profile} backend={backend} onBack={back} onOpened={(o) => onOpened(o, true)} />}
     </Shell>
   )
 }
@@ -98,6 +103,8 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
 
 function Shell({ children }: { children: ReactNode }) {
   const { session, logout } = useAuth()
+  const { households, current, switchTo } = useHouseholds()
+  const others = households.filter((h) => h.id !== current?.id)
   return (
     <div className="min-h-dvh bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -114,6 +121,21 @@ function Shell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </header>
+      {current && households.length > 1 && (
+        <div className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6">
+            <span className="text-slate-600">
+              <Home className="mr-1 inline size-4 align-text-bottom text-slate-400" />
+              {current.name}
+            </span>
+            {others.map((h) => (
+              <button key={h.id} type="button" onClick={() => switchTo(h)} className="font-medium text-brand-600 hover:text-brand-700">
+                Switch to {h.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">{children}</main>
     </div>
   )
@@ -141,21 +163,33 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 // ---------------------------------------------------------------- Picker
 
 function Picker({ profiles, remote, onPick, onAdd }: { profiles: ProfileCard[]; remote: boolean; onPick: (p: ProfileCard) => void; onAdd: () => void }) {
+  const mine = profiles.find((p) => p.forYou)
   return (
     <div>
-      <h1 className="text-center text-2xl font-semibold tracking-tight text-slate-900">Who's using KleanAspect?</h1>
-      <p className="mt-1 text-center text-sm text-slate-500">Choose your profile and enter its PIN.</p>
+      <h1 className="text-center text-2xl font-semibold tracking-tight text-slate-900">{mine ? `Welcome, ${mine.name}!` : "Who's using KleanAspect?"}</h1>
+      <p className="mt-1 text-center text-sm text-slate-500">
+        {mine ? 'Tap your profile and choose a PIN to finish joining.' : 'Choose your profile and enter its PIN.'}
+      </p>
       <ul className="mx-auto mt-8 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-3">
         {profiles.map((p) => (
           <li key={p.id}>
             <button
               type="button"
               onClick={() => onPick(p)}
-              className="flex w-full flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-5 text-center shadow-sm transition hover:border-brand-300 hover:shadow focus-visible:outline-2 focus-visible:outline-brand-500"
+              disabled={p.invited && !p.forYou}
+              title={p.invited && !p.forYou ? `${p.name} hasn't joined yet` : undefined}
+              className={cx(
+                'flex w-full flex-col items-center gap-2 rounded-2xl border bg-white px-3 py-5 text-center shadow-sm transition hover:border-brand-300 hover:shadow focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-slate-200 disabled:hover:shadow-sm',
+                p.forYou ? 'border-brand-400 ring-2 ring-brand-200' : 'border-slate-200',
+              )}
             >
               <AvatarPreview draft={p} />
               <span className="w-full truncate font-medium text-slate-900">{p.name}</span>
-              {p.role === 'admin' ? (
+              {p.forYou ? (
+                <Badge tone="blue">This is me</Badge>
+              ) : p.invited ? (
+                <Badge tone="amber">Waiting to join</Badge>
+              ) : p.role === 'admin' ? (
                 <Badge tone="blue" icon={Crown}>
                   Admin
                 </Badge>
@@ -603,6 +637,57 @@ function CreateProfile({
           </div>
         </form>
       </Card>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Claim an invited profile
+
+/** The person invited, after joining: the profile made for them becomes theirs with the PIN they choose. */
+function ClaimProfile({ profile, backend, onBack, onOpened }: { profile: ProfileCard; backend: ProfileBackend; onBack: () => void; onOpened: (o: Opened) => void }) {
+  const [pin, setPin] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    const pinError = checkPins(pin, confirm)
+    if (pinError) return setError(pinError)
+    if (!backend.claim) return setError('Joining needs a real sign-in.')
+    setBusy(true)
+    try {
+      onOpened(await backend.claim(profile.id, pin))
+    } catch (err) {
+      setError(message(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <BackLink onClick={onBack} />
+      <div className="mx-auto max-w-lg">
+        <div className="flex items-center gap-3">
+          <AvatarPreview draft={profile} size="sm" />
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900">This is me: {profile.name}</h1>
+            <p className="text-sm text-slate-500">Choose a 4-digit PIN. You'll use it to open your profile; nobody else knows it.</p>
+          </div>
+        </div>
+        <Card className="mt-6">
+          <form onSubmit={(e) => void submit(e)} className="space-y-5 p-5 sm:p-6" noValidate>
+            <PinFields pin={pin} confirm={confirm} onPin={setPin} onConfirm={setConfirm} />
+            <ErrorText>{error}</ErrorText>
+            <div className="flex justify-end">
+              <Button type="submit" icon={Check} disabled={busy}>
+                {busy ? 'Joining…' : 'Save PIN and join'}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
     </div>
   )
 }

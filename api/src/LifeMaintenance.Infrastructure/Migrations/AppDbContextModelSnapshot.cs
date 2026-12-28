@@ -61,6 +61,49 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.ToTable("accounts", (string)null);
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.AccountMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("AuthUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auth_user_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<string>("ProfileId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("profile_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_account_members");
+
+                    b.HasIndex("AuthUserId")
+                        .HasDatabaseName("ix_account_members_auth_user_id");
+
+                    b.HasIndex("AccountId", "AuthUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_members_account_id_auth_user_id");
+
+                    b.ToTable("account_members", (string)null);
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.AccountSettings", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -604,6 +647,67 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.ToTable("documents", (string)null);
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.HouseholdInvite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedByProfileId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("created_by_profile_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("ProfileId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("profile_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid?>("UsedByAuthUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("used_by_auth_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_household_invites");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_household_invites_account_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_household_invites_token_hash");
+
+                    b.ToTable("household_invites", (string)null);
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Income", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -895,6 +999,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("avatar");
 
+                    b.Property<bool>("AwaitingInvite")
+                        .HasColumnType("boolean")
+                        .HasColumnName("awaiting_invite");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -918,6 +1026,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.Property<bool>("HideNotificationAmounts")
                         .HasColumnType("boolean")
                         .HasColumnName("hide_notification_amounts");
+
+                    b.Property<Guid?>("LoginUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("login_user_id");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1048,6 +1160,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("auth");
 
+                    b.Property<Guid?>("AuthUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auth_user_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1078,8 +1194,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasName("pk_push_devices");
 
                     b.HasIndex("Endpoint")
-                        .IsUnique()
                         .HasDatabaseName("ix_push_devices_endpoint");
+
+                    b.HasIndex("AccountId", "Endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("ix_push_devices_account_id_endpoint");
 
                     b.HasIndex("AccountId", "ProfileId")
                         .HasDatabaseName("ix_push_devices_account_id_profile_id");
@@ -1807,6 +1926,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.ToTable("data_protection_keys", (string)null);
                 });
 
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.AccountMember", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_members_accounts_account_id");
+                });
+
             modelBuilder.Entity("LifeMaintenance.Core.Entities.AccountSettings", b =>
                 {
                     b.HasOne("LifeMaintenance.Core.Entities.Account", null)
@@ -1895,6 +2024,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_documents_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.HouseholdInvite", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_household_invites_accounts_account_id");
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Income", b =>

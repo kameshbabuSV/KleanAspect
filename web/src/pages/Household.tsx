@@ -1,7 +1,10 @@
-import { ArrowRightLeft, CheckCircle2, Clock, ExternalLink, Eye, House, Lock, Pencil, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowRightLeft, CheckCircle2, Clock, ExternalLink, Eye, House, Lock, Pencil, Send, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AddMemberModal } from '../components/forms'
+import { InviteModal } from '../components/InviteModal'
+import { LoginsCard } from '../components/LoginsCard'
+import { useAuth } from '../store/Auth'
 import { RowMenu } from '../components/RowMenu'
 import {
   Avatar,
@@ -101,6 +104,8 @@ export function Household() {
   const [member, setMember] = useState<string>('all')
   const [adding, setAdding] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const [reinvite, setReinvite] = useState<{ id: string; name: string } | null>(null)
+  const { mode } = useAuth()
   const [picking, setPicking] = useState<{ kind: 'responsible' | 'owner'; row: ResponsibilityRow } | null>(null)
   const [confirm, confirmDialog] = useConfirm()
   const navigate = useNavigate()
@@ -419,11 +424,16 @@ export function Household() {
                       </p>
                       <p className="truncate text-xs text-slate-500">{[u.relationship, u.email].filter(Boolean).join(' · ') || (roleOf(u, raw) === 'admin' ? 'Manages people & settings' : 'Member')}</p>
                     </div>
-                    <Badge tone={roleOf(u, raw) === 'admin' ? 'blue' : 'slate'}>{roleOf(u, raw) === 'admin' ? 'Admin' : 'Member'}</Badge>
+                    {u.awaitingInvite ? (
+                      <Badge tone="amber">Waiting to join</Badge>
+                    ) : (
+                      <Badge tone={roleOf(u, raw) === 'admin' ? 'blue' : 'slate'}>{roleOf(u, raw) === 'admin' ? 'Admin' : 'Member'}</Badge>
+                    )}
                     {isAdmin && u.id !== data.currentUserId && (
                       <RowMenu
                         items={[
-                          { label: 'Remove from household', icon: Trash2, danger: true, onClick: () => removeConfirm(m.userId) },
+                          ...(u.awaitingInvite && mode === 'supabase' ? [{ label: 'Send a new invite link', icon: Send, onClick: () => setReinvite({ id: u.id, name: u.name }) }] : []),
+                          { label: 'Remove from household', icon: Trash2, danger: true, separated: !!u.awaitingInvite, onClick: () => removeConfirm(m.userId) },
                         ]}
                       />
                     )}
@@ -432,6 +442,8 @@ export function Household() {
               })}
             </ul>
           </Card>
+
+          {isAdmin && mode === 'supabase' && <LoginsCard />}
 
           <Card>
             <CardHeader title="Contributions this month" subtitle={modelCopy[hh.contributionModel].label} />
@@ -485,6 +497,7 @@ export function Household() {
       </div>
 
       <AddMemberModal open={adding} onClose={() => setAdding(false)} />
+      {reinvite && <InviteModal open profile={reinvite} onClose={() => setReinvite(null)} />}
       {renaming && <RenameModal open current={hh.name} onClose={() => setRenaming(false)} onSave={renameHousehold} />}
       {picking && (
         <PersonPicker

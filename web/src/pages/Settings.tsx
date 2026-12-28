@@ -1,14 +1,14 @@
 import { BiometricCard } from '../components/BiometricCard'
 import { ExportMenu } from '../components/ExportMenu'
 import { downloadFile, exportBills, exportFuelLogs, exportMaintenance, exportPayments, exportSavingsGoals, exportSavingsTransactions, exportSubscriptions, exportUpiTransactions, exportVehicles } from '../lib/export'
-import { Bell, BellRing, Brush, Check, CheckCircle2, Compass, Database, Download, KeyRound, LayoutDashboard, Palette, RotateCcw, ShieldCheck, Trash2, User } from 'lucide-react'
+import { Bell, BellRing, Brush, Check, CheckCircle2, Compass, Database, Download, KeyRound, LayoutDashboard, LogOut, Palette, RotateCcw, ShieldCheck, Trash2, User } from 'lucide-react'
 import { palettes, type TextSize, type Theme } from '../lib/appearance'
 import { useAppearance } from '../store/appearance'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AvatarPicker, type AvatarDraft } from '../components/AvatarPicker'
 import { NewPasswordFields, PasswordInput, newPasswordError } from '../components/PasswordFields'
-import { Button, Card, CardHeader, Chips, Field, Input, Modal, MoneyInput, PageHeader, ReminderDaysPicker, Select, Toggle, cx } from '../components/ui'
+import { Button, Card, CardHeader, Chips, Field, Input, Modal, MoneyInput, PageHeader, ReminderDaysPicker, Select, Toggle, cx, useConfirm } from '../components/ui'
 import { addDays, formatDate } from '../lib/dates'
 import { money } from '../lib/format'
 import { currencies, currencyInfo, relationships, timezoneForCurrency } from '../lib/locale'
@@ -18,6 +18,8 @@ import { useAuth } from '../store/Auth'
 import { ApiError, apiFetch } from '../lib/api'
 import { disablePush, enablePush, isInstalled, isIos, pushEnabled, pushHidesAmounts, pushSupported, sendTestPush, setHideAmounts } from '../lib/push'
 import { roleOf } from '../store/profiles'
+import { useHouseholds } from '../store/Households'
+import { leaveHousehold } from '../lib/households'
 import type { CurrencyCode } from '../types'
 
 /** Edit the current profile. Time zone isn't shown: it follows the chosen currency. */
@@ -234,6 +236,45 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
         </form>
       )}
     </Modal>
+  )
+}
+
+/** A household this login joined with an invite: leave it (your profile and records stay there, without your login). */
+function LeaveHouseholdCard() {
+  const { current, households, switchTo, refresh } = useHouseholds()
+  const [confirm, confirmDialog] = useConfirm()
+  if (!current || current.own) return null
+  const home = households.find((h) => h.own)
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader title="Household" icon={LogOut} />
+      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-slate-600">
+          You joined <span className="font-medium text-slate-800">{current.name}</span> with an invite. Leaving stops your login opening it; your profile and records stay there.
+        </p>
+        <Button
+          variant="secondary"
+          icon={LogOut}
+          className="shrink-0"
+          onClick={() =>
+            confirm({
+              title: `Leave ${current.name}?`,
+              message: 'You can only come back with a new invite from its admin.',
+              confirmLabel: 'Leave household',
+              onConfirm: async () => {
+                await leaveHousehold(current.id)
+                if (home) switchTo(home)
+                else switchTo({ ...current, own: true })
+                await refresh()
+              },
+            })
+          }
+        >
+          Leave household…
+        </Button>
+      </div>
+      {confirmDialog}
+    </Card>
   )
 }
 
@@ -849,6 +890,7 @@ export function Settings() {
           </div>
         </Card>
 
+        {authMode === 'supabase' && <LeaveHouseholdCard />}
         {authMode === 'supabase' && isAdmin && <DeleteAccountCard onBackup={exportData} />}
       </div>
     </>

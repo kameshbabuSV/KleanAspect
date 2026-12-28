@@ -102,6 +102,10 @@ export interface ProfileCard {
   avatar?: string
   role: ProfileRole
   hasPin: boolean
+  /** Made for someone joining from their own phone: nobody can open it until they claim it (real logins only). */
+  invited?: boolean
+  /** This login joined with the invite for this profile and can claim it now. */
+  forYou?: boolean
 }
 
 /** A profile opened on this device. `token` goes with every API request (real logins only). */
@@ -122,6 +126,8 @@ export type PinErrorCode =
   | 'biometric-removed'
   | 'expired'
   | 'not-yours'
+  | 'awaiting-invite'
+  | 'own-login-only'
   | 'bad-origin'
   | 'too-many'
   | 'offline'
@@ -156,6 +162,8 @@ export interface ProfileBackend {
    * included, can set another person's PIN for them.
    */
   setPin(id: Id, pin: string, passwordChecked: boolean): Promise<Opened>
+  /** Claim the profile an invite was made for, with your own PIN (real logins only). */
+  claim?(id: Id, pin: string): Promise<Opened>
   /** Fingerprint / face unlock. */
   biometric: BiometricBackend
 }
@@ -179,7 +187,7 @@ export async function changePinRemote(id: Id, currentPin: string, pin: string): 
 
 export const isPin = (pin: string) => /^\d{4}$/.test(pin)
 
-const codes: PinErrorCode[] = ['wrong-pin', 'locked', 'no-pin', 'password-required', 'name-taken', 'invalid', 'not-found', 'biometric-failed', 'biometric-removed', 'expired', 'not-yours', 'bad-origin', 'too-many']
+const codes: PinErrorCode[] = ['awaiting-invite', 'own-login-only', 'wrong-pin', 'locked', 'no-pin', 'password-required', 'name-taken', 'invalid', 'not-found', 'biometric-failed', 'biometric-removed', 'expired', 'not-yours', 'bad-origin', 'too-many']
 
 async function call<T>(path: string, body?: unknown, method?: 'POST' | 'DELETE'): Promise<T> {
   try {
@@ -204,6 +212,7 @@ export const remoteProfiles: ProfileBackend = {
   create: (input) => call('/api/profiles', { ...input, id: newId('u') }),
   unlock: (id, pin) => call(`/api/profiles/${encodeURIComponent(id)}/unlock`, { pin }),
   setPin: (id, pin) => call(`/api/profiles/${encodeURIComponent(id)}/pin`, { pin }),
+  claim: (id, pin) => call(`/api/profiles/${encodeURIComponent(id)}/claim`, { pin }),
   biometric: {
     unlockOptions: (id) => call(`/api/profiles/${encodeURIComponent(id)}/biometric-unlock/options`, {}),
     unlock: (id, state, response) => call(`/api/profiles/${encodeURIComponent(id)}/biometric-unlock`, { state, response }),

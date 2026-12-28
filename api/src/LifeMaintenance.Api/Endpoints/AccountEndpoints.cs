@@ -27,7 +27,7 @@ public static class AccountEndpoints
         {
             var accountId = current.RequireAccount();
             if (current.ProfileId is null) return Error(403, "profile-required", "Choose your profile and enter its PIN.");
-            if (!current.IsAdmin) return Error(403, "admin-only", "Only the admin can delete the account.");
+            if (!current.IsAdmin || !current.IsOwner) return Error(403, "admin-only", "Only the admin can delete the account.");
             if (!string.Equals(body.Confirm?.Trim(), ConfirmWord, StringComparison.Ordinal))
                 return Error(400, "confirm-required", $"Type {ConfirmWord} to confirm.");
             if (!SignInProof.IsFresh(http.User, DateTimeOffset.UtcNow))
@@ -37,12 +37,14 @@ public static class AccountEndpoints
 
             var log = logs.CreateLogger("AccountDeletion");
             var authUserId = await db.Accounts.Where(a => a.Id == accountId).Select(a => a.AuthUserId).SingleAsync(ct);
+            // A login that's also in other households keeps its sign-in: only this household goes.
+            var keepSignIn = await db.AccountMembers.AnyAsync(m => m.AuthUserId == authUserId, ct);
 
             // The data and the sign-in go together: if Supabase refuses, nothing is deleted.
             await using (var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null)
             {
                 await DeleteDataAsync(db, accountId, ct);
-                if (supabase.Configured)
+                if (supabase.Configured && !keepSignIn)
                 {
                     try
                     {

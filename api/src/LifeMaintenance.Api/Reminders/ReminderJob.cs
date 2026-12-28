@@ -89,6 +89,12 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
         var done = (await db.ReminderLogs.Where(l => l.Key.StartsWith(runKey) || l.Key == digestKey).Select(l => new { l.ProfileId, l.Key }).ToListAsync(ct))
             .Select(l => (l.ProfileId, l.Key)).ToHashSet();
         var devices = await db.PushDevices.ToListAsync(ct);
+        // A phone that also gets another household's reminders: each notification says which household it's from.
+        var endpoints = devices.Select(d => d.Endpoint).ToList();
+        var shared = devices.Count == 0 ? [] : (await db.PushDevices.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => endpoints.Contains(d.Endpoint) && d.AccountId != accountId).Select(d => d.Endpoint).ToListAsync(ct)).ToHashSet();
+        var householdName = shared.Count > 0 ? await Endpoints.HouseholdEndpoints.NameOf(db, accountId) : "";
+        PushMessage For(PushDevice d, PushMessage m) => shared.Contains(d.Endpoint) ? m with { Title = $"{householdName}: {m.Title}" } : m;
 
         var wantPush = push.Configured && devices.Count > 0;
         var wantEmail = email.Configured && due.Any(p => !done.Contains((p.Id, digestKey)) && DigestDue(p, settings, today) is not null);
@@ -117,7 +123,7 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
                 {
                     foreach (var device in devices.ToList())
                     {
-                        var outcome = await push.SendAsync(device, device.HideAmounts ? withoutAmounts : withAmounts, ct);
+                        var outcome = await push.SendAsync(device, For(device, device.HideAmounts ? withoutAmounts : withAmounts), ct);
                         if (outcome == PushOutcome.Sent) pushes++;
                         else if (outcome == PushOutcome.Gone)
                         {

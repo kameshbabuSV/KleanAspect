@@ -9,7 +9,10 @@ public class PushDevice : IAccountScoped
     [JsonIgnore] public Guid AccountId { get; set; }
     /// <summary>Who registered it (for the record). Phones get the whole household's reminders, not one profile's.</summary>
     public string ProfileId { get; set; } = "";
-    /// <summary>The push service address for this device. Unique: a device belongs to one household at a time.</summary>
+    /// <summary>The login whose phone it is. A phone gets the reminders of every household its login is in (one row
+    /// each); when the login leaves or is removed, its row in that household goes.</summary>
+    public Guid? AuthUserId { get; set; }
+    /// <summary>The push service address for this device. Unique within a household.</summary>
     public string Endpoint { get; set; } = "";
     /// <summary>"Show amounts in notifications" switched off on this phone: amounts are left out of what it receives.</summary>
     public bool HideAmounts { get; set; }
