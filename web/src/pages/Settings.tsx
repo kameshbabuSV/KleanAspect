@@ -813,6 +813,16 @@ export function Settings() {
                 className="w-36"
               />
             </Field>
+            <Field label="Budget alerts" hint="Each morning, phones hear about any category of the monthly plan at or past this share of it, until the month ends.">
+              <Select value={String(s.budgetAlertPercent ?? 80)} onChange={(e) => updateSettings({ budgetAlertPercent: Number(e.target.value) })} className="w-56" aria-label="Budget alerts">
+                <option value="0">Off</option>
+                {[50, 60, 70, 75, 80, 90, 100].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 100 ? 'When a plan is used up (100%)' : `At ${n}% of a plan`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Default reminder timing for new items">
               <ReminderDaysPicker value={s.defaultReminderDays} onChange={(v) => updateSettings({ defaultReminderDays: v })} />
             </Field>

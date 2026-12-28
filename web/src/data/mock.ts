@@ -558,6 +558,10 @@ function demoUpi(today: ISODate): Pick<AppData, 'upiTransactions' | 'merchantMap
     [-1, 'UPI/DR/635012345611/BESCOM/SBIN/bescom@sbi/Electricity', 2140, 'debit'],
     // The water bill was already marked paid by hand: the same ₹300 again on the statement, flagged as counted twice.
     [-11, 'UPI/DR/635012345612/BWSSB WATER/SBIN/bwssb@sbi/Water', 300, 'debit', 'confirmed'],
+    // A streaming plan paid by UPI every month but not tracked yet: suggested on the Subscriptions page.
+    [-7, 'UPI/DR/635012345613/JIOHOTSTAR/YESB/jiohotstar@ybl/Monthly plan', 299, 'debit', 'confirmed'],
+    [-37, 'UPI/DR/635012345614/JIOHOTSTAR/YESB/jiohotstar@ybl/Monthly plan', 299, 'debit', 'confirmed'],
+    [-67, 'UPI/DR/635012345615/JIOHOTSTAR/YESB/jiohotstar@ybl/Monthly plan', 299, 'debit', 'confirmed'],
   ]
   const upiTransactions: UpiTransaction[] = rows.map(([offset, raw, amount, direction, status], i) => {
     const merchantNormalised = normaliseMerchant(raw)

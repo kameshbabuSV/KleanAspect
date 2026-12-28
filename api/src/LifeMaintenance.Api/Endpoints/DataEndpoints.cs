@@ -163,6 +163,8 @@ public static class DataEndpoints
             {
                 var existing = await db.Settings.FirstOrDefaultAsync();
                 settings.AccountId = accountId;
+                // Budget alerts: off (0) or from half the plan up to the whole of it.
+                settings.BudgetAlertPercent = settings.BudgetAlertPercent <= 0 ? 0 : Math.Clamp(settings.BudgetAlertPercent, 50, 100);
                 if (existing is null) db.Settings.Add(settings);
                 else db.Entry(existing).CurrentValues.SetValues(settings);
             }

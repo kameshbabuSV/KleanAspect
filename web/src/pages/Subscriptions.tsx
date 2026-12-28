@@ -5,6 +5,7 @@ import { ArrowLeft, Ban, CalendarClock, History, Lock, Pause, Pencil, Play, Plus
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { RenewModal, SubscriptionFormModal } from '../components/forms'
+import { SubscriptionSuggestions } from '../components/SubscriptionSuggestions'
 import { RowMenu } from '../components/RowMenu'
 import { Badge, Button, Card, CardHeader, Chips, ConfirmDialog, DeleteButton, EmptyState, PageHeader, Person, PersonName, StatCard, Tabs, cx, PrivateMark } from '../components/ui'
 import { addDays, formatDate, formatDateLong, relativeDay } from '../lib/dates'
@@ -64,6 +65,8 @@ export function Subscriptions() {
         <StatCard label="Renewing in 7 days" value={renewingSoon.length} hint={money(renewingSoon.reduce((s, x) => s + x.price, 0))} icon={CalendarClock} />
         <StatCard label="Trials ending" value={trials.length} hint={trials.length ? trials.map((t) => t.name).join(', ') : 'No active trials'} tone={trials.length ? 'danger' : 'default'} />
       </div>
+
+      <SubscriptionSuggestions className="mt-6" />
 
       <Card className="mt-6">
         <div className="flex flex-col gap-3 px-5 pt-2 sm:flex-row sm:items-end sm:justify-between">

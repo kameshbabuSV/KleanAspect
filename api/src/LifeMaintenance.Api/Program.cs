@@ -129,6 +129,7 @@ app.MapDataEndpoints();
 app.MapReceiptEndpoints();
 app.MapAccountEndpoints();
 app.MapReminderEndpoints();
+app.MapCalendarEndpoints();
 
 app.Run();
 

@@ -108,6 +108,106 @@ public class ReminderTests : IClassFixture<ReminderFactory>
     static string Occurrence(string billId) =>
         $$"""{ "id": "{{billId}}_2027-01-05", "billId": "{{billId}}", "dueDate": "2027-01-05", "amountDue": 2140, "estimated": false, "isException": false }""";
 
+    static string Spend(string id, string date, string category, decimal amount, bool isPrivate = false, string status = "confirmed") => $$"""
+        { "id": "{{id}}", "date": "{{date}}", "merchantRaw": "Shop", "merchantNormalised": "SHOP", "amount": {{amount}}, "direction": "debit", "category": "{{category}}",
+          "categorySource": "manual", "reviewStatus": "{{status}}", "sourceType": "manual", "paidByUserId": "u_k", "createdAt": "{{date}}T10:00:00Z", "isPrivate": {{(isPrivate ? "true" : "false")}} }
+        """;
+
+    [Fact]
+    public async Task Budget_alerts_go_every_morning_once_a_category_passes_the_alert_percentage()
+    {
+        var user = Guid.NewGuid();
+        var admin = await _api.Owner(user);
+        await Sync(admin, $$"""
+        { "monthPlans": { "upsert": [ { "id": "2027-01", "amounts": [ { "category": "groceries", "amount": 1000 }, { "category": "food", "amount": 500 },
+                                                                     { "category": "transport", "amount": 2000 }, { "category": "education", "amount": 12000, "period": "year" } ],
+                                        "salaries": [], "updatedByUserId": "u_k", "updatedAt": "2027-01-01T10:00:00Z" } ] },
+          "upiTransactions": { "upsert": [ {{Spend("s1", "2027-01-02", "groceries", 850)}}, {{Spend("s2", "2027-01-03", "food", 600)}},
+                                           {{Spend("s3", "2027-01-03", "fuel", 100)}}, {{Spend("s4", "2027-01-03", "groceries", 5000, isPrivate: true)}},
+                                           {{Spend("s5", "2027-01-03", "groceries", 900, status: "needs-review")}} ] } }
+        """);
+        var phone = await Device(admin);
+
+        _api.Clock.Now = MondayMorning;
+        await Run();
+        var alert = Assert.Single(To(phone));
+        Assert.Equal("Budget: 1 over plan, 1 close", alert.Title);
+        // Fullest first; a private spend and one still to review don't count; fuel at 5% and education's yearly plan aren't mentioned.
+        Assert.Equal("Food & dining: ₹100 over the plan\nGroceries: 85% of the plan used (₹850 of ₹1,000)", alert.Body);
+        Assert.Equal("/budget", alert.Url);
+
+        // Once a day…
+        _api.Clock.Now = MondayMorning.AddHours(3);
+        await Run();
+        Assert.Single(To(phone));
+
+        // …and again the next morning, for as long as it's past the line.
+        _api.Clock.Now = MondayMorning.AddDays(1);
+        await Run();
+        Assert.Equal(2, To(phone).Count);
+
+        // Turned off (0): no more alerts.
+        await Sync(admin, """{ "settings": { "timezone": "Asia/Kolkata", "budgetAlertPercent": 0 } }""");
+        _api.Clock.Now = MondayMorning.AddDays(2);
+        await Run();
+        Assert.Equal(2, To(phone).Count);
+    }
+
+    [Fact]
+    public async Task Calendar_link_serves_shared_due_dates_without_sign_in_until_replaced_or_turned_off()
+    {
+        var user = Guid.NewGuid();
+        var admin = await _api.Owner(user);
+        var member = await _api.NewProfile(user, "u_l", "Lekhaa", "1111");
+        await Sync(admin, $$"""
+        { "bills": { "upsert": [ {{Bill("b_power", "Electricity", "u_l")}}, {{Bill("b_secret", "Gift card", "u_k", isPrivate: true)}} ] },
+          "occurrences": { "upsert": [ {{Occurrence("b_power")}}, {{Occurrence("b_secret")}} ] } }
+        """);
+        _api.Clock.Now = MondayMorning;
+
+        // Only the admin makes the link.
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsync("/api/calendar/link", null)).StatusCode);
+        var made = await (await admin.PostAsync("/api/calendar/link", null)).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
+        var url = made!["url"]!.GetValue<string>();
+        Assert.StartsWith("webcal://", made["webcal"]!.GetValue<string>());
+        var path = new Uri(url).PathAndQuery;
+
+        // A calendar app fetches it without signing in.
+        var anyone = _api.CreateClient();
+        var feed = await anyone.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, feed.StatusCode);
+        Assert.Equal("text/calendar", feed.Content.Headers.ContentType!.MediaType);
+        var ics = await feed.Content.ReadAsStringAsync();
+        Assert.Contains("BEGIN:VCALENDAR", ics);
+        Assert.Contains("SUMMARY:Electricity due", ics);
+        Assert.Contains("DTSTART;VALUE=DATE:20270105", ics);
+        Assert.Contains("Lekhaa is handling this.", ics);
+        Assert.DoesNotContain("₹", ics);
+        Assert.DoesNotContain("Gift card", ics);
+        // Amounts only when asked for.
+        Assert.Contains("Electricity due · ₹2\\,140", await anyone.GetStringAsync(path + "?amounts=true"));
+
+        // A new link turns the old one off.
+        var again = await (await admin.PostAsync("/api/calendar/link", null)).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync(path)).StatusCode);
+        var newPath = new Uri(again!["url"]!.GetValue<string>()).PathAndQuery;
+        Assert.Equal(HttpStatusCode.OK, (await anyone.GetAsync(newPath)).StatusCode);
+
+        // Turned off: gone.
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/calendar/link")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync(newPath)).StatusCode);
+        Assert.False((await admin.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("/api/calendar/link"))!["active"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Budget_alert_percentage_is_kept_within_its_range()
+    {
+        var c = await _api.Owner(Guid.NewGuid());
+        await Sync(c, """{ "settings": { "timezone": "Asia/Kolkata", "budgetAlertPercent": 20 } }""");
+        var d = await (await c.GetAsync("/api/data")).Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
+        Assert.Equal(50, d!["settings"]!["budgetAlertPercent"]!.GetValue<int>());
+    }
+
     [Fact]
     public async Task Every_phone_of_the_household_gets_each_shared_item_once_and_no_private_ones()
     {

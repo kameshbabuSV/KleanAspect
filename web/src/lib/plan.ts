@@ -457,6 +457,12 @@ export function savedTrend(data: AppData, month: string, today: ISODate, count: 
   })
 }
 
+/** The % of a plan at which a category counts as close to it (and phones get a morning alert). 0: alerts off. */
+export const alertPercent = (s: Pick<AppData['settings'], 'budgetAlertPercent'>) => s.budgetAlertPercent ?? 80
+
+/** How full a category is: this month against its plan, or for a yearly line the last 12 months against the year. */
+export const planRatio = (c: CategoryResult) => (c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : 0)
+
 // ---------------------------------------------------------------- Messages
 
 export type Tone = 'saved' | 'over' | 'even' | 'on-track' | 'warn' | 'less' | 'more'

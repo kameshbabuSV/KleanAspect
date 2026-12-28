@@ -128,9 +128,11 @@ public class ReminderText(HouseholdData data, string? profileId, string appUrl)
     string Link(string href) => appUrl.TrimEnd('/') + href;
     static string Esc(string s) => WebUtility.HtmlEncode(s);
 
-    public string Money(decimal amount)
+    public string Money(decimal amount) => Format(amount, _currency);
+
+    public static string Format(decimal amount, CurrencyCode currency)
     {
-        var (symbol, culture) = _currency switch
+        var (symbol, culture) = currency switch
         {
             CurrencyCode.INR => ("₹", "en-IN"),
             CurrencyCode.USD => ("$", "en-US"),
@@ -140,7 +142,7 @@ public class ReminderText(HouseholdData data, string? profileId, string appUrl)
             CurrencyCode.AUD => ("A$", "en-AU"),
             CurrencyCode.CAD => ("C$", "en-CA"),
             CurrencyCode.SGD => ("S$", "en-SG"),
-            _ => ($"{_currency} ", "en-US"),
+            _ => ($"{currency} ", "en-US"),
         };
         var digits = amount == Math.Floor(amount) ? "N0" : "N2";
         return symbol + amount.ToString(digits, CultureInfo.GetCultureInfo(culture));
