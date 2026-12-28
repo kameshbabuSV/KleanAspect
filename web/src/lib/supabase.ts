@@ -29,6 +29,7 @@ export function authMessage(error: { message?: string; code?: string; status?: n
   if (code === 'email_not_confirmed') return 'This email was never confirmed. Choose "Create an account" with it to get a new code.'
   if (code === 'user_banned') return 'This account is blocked. Contact support if you think this is a mistake.'
   if (code === 'otp_expired' || /expired|invalid/i.test(msg) && /otp|token/i.test(msg)) return 'That code is wrong or has expired. Check the latest email, or send a new code.'
+  if (code === 'captcha_failed' || /captcha/i.test(msg)) return 'We couldn’t confirm you’re not a robot. Refresh the page and try again.'
   if (code === 'over_email_send_rate_limit') return 'Too many emails sent. Wait a minute and try again.'
   if (code === 'over_request_rate_limit' || error.status === 429) return 'Too many attempts. Wait a few minutes and try again.'
   if (code === 'weak_password') return 'That password is too weak. Use the suggestion or add more characters.'
