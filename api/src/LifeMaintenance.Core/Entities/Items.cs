@@ -353,6 +353,8 @@ public class PlanAmount
     /// <summary>A plan category key from the web app ("groceries", "housing"…).</summary>
     public string Category { get; set; } = "";
     public decimal Amount { get; set; }
+    /// <summary>"year": the amount is for the whole year (fees, insurance), judged over 12 months. Null: per month.</summary>
+    public string? Period { get; set; }
 }
 
 public class SalaryAmount

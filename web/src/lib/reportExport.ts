@@ -2,6 +2,7 @@ import type { AppData, Id, ISODate } from '../types'
 import { formatDateLong, formatMonth } from './dates'
 import { incomeKindLabel, money } from './format'
 import { countsIn } from './income'
+import { findDoubleCounts } from './matching'
 import { categoryMessage, headline, monthReport, planCategory, savedTrend, spendsIn, type SpendSource } from './plan'
 import { downloadXlsx, excelFileName, type Cell, type SheetSpec } from './xlsx'
 
@@ -48,14 +49,33 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     ['Saved % of income', hasIncome && r.income ? `${Math.round((r.saved / r.income) * 100)}%` : '', ''],
     ['Put into savings & SIPs', r.putAside, 'Part of what was saved'],
   ]
-  if (!userId) {
-    const planned = r.categories.filter((c) => c.planned !== undefined)
-    const plannedSpent = planned.reduce((s, c) => s + c.spent, 0)
+  if (r.current && hasIncome)
     summary.push(
-      ['Planned spending', r.planned, `${planned.length} categories planned`],
-      ['Spent in planned categories', plannedSpent, ''],
-      ['Under (+) / over (−) the plan', signed(r.planned - plannedSpent), ''],
-      ['Spent outside the plan', r.spent - plannedSpent, 'Categories with no plan, just tracked'],
+      ['Still due by month end', r.due, 'Unpaid bills, renewals and savings instalments'],
+      [{ v: r.left >= 0 ? 'Left this month' : 'Short this month', tone: 'bold' }, signed(r.left), 'Income − spent − into savings − still due (same as the dashboard)'],
+    )
+  const doubles = findDoubleCounts(data, month).filter((d) => !userId || d.tx.paidByUserId === userId)
+  if (doubles.length)
+    summary.push([
+      { v: 'May be counted twice', tone: 'bad' },
+      doubles.reduce((s, d) => s + d.tx.amount, 0),
+      `${doubles.length} UPI payment${doubles.length > 1 ? 's look' : ' looks'} like a bill already marked paid: see the "Counted twice?" tab`,
+    ])
+  if (!userId) {
+    // Yearly plans are judged over 12 months, so the month's comparison uses the monthly ones.
+    const planned = r.categories.filter((c) => c.planned !== undefined && !c.yearly)
+    const yearly = r.categories.filter((c) => c.yearly)
+    const plannedSpent = planned.reduce((s, c) => s + c.spent, 0)
+    const monthlyPlan = planned.reduce((s, c) => s + (c.planned ?? 0), 0)
+    const yearlySpent = yearly.reduce((s, c) => s + c.spent, 0)
+    summary.push(
+      ['Planned spending (monthly lines)', monthlyPlan, `${planned.length} categories planned by the month`],
+      ['Spent in those categories', plannedSpent, ''],
+      ['Under (+) / over (−) the monthly plan', signed(monthlyPlan - plannedSpent), ''],
+      ...(yearly.length
+        ? [['Spent on yearly-plan categories', yearlySpent, `${yearly.map((c) => planCategory[c.category].label).join(', ')}: judged over 12 months, see Categories`] as Cell[]]
+        : []),
+      ['Spent outside the plan', r.spent - plannedSpent - yearlySpent, 'Categories with no plan, just tracked'],
     )
   }
   summary.push(['Month gone', `${Math.round(r.progress * 100)}%`, r.current ? 'The month is still running' : 'Full month'])
@@ -74,14 +94,18 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     notes,
     columns: [
       { header: 'Category', width: 22 },
-      { header: 'Planned', type: 'money', total: true },
+      { header: 'Planned this month', type: 'money', total: true, width: 18 },
       { header: 'Spent', type: 'money', total: true },
       { header: 'Saved (+) / over (−)', type: 'money', total: true, width: 20 },
       { header: '% of plan used', type: 'percent' },
       { header: 'Share of spending', type: 'percent' },
       { header: 'Last month', type: 'money', total: true },
       { header: 'Change vs last month', type: 'money', total: true, width: 20 },
-      { header: 'Status', width: 16 },
+      { header: 'Plan period', width: 12 },
+      { header: 'Yearly plan', type: 'money' },
+      { header: 'Spent in last 12 months', type: 'money', width: 22 },
+      { header: 'Left in yearly plan', type: 'money', width: 18 },
+      { header: 'Status', width: 18 },
       { header: 'Message', width: 70 },
     ],
     totalLabel: 'Total',
@@ -89,21 +113,48 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       const info = planCategory[c.category]
       const msg = categoryMessage(c, month, r.progress, money)
       const status =
-        c.planned === undefined ? 'Not planned' : c.diff! < 0 ? 'Over plan' : r.current ? 'Within plan so far' : c.diff! > 0 ? 'Saved' : 'Spot on'
+        c.planned === undefined
+          ? 'Not planned'
+          : c.diff! < 0
+            ? c.yearly ? 'Over yearly plan' : 'Over plan'
+            : c.yearly ? 'Within yearly plan' : r.current ? 'Within plan so far' : c.diff! > 0 ? 'Saved' : 'Spot on'
       return [
         info.label,
-        c.planned ?? '',
+        c.planned !== undefined ? Math.round(c.planned) : '',
         c.spent,
-        signed(c.diff),
-        c.planned ? c.spent / c.planned : '',
+        // A yearly line isn't saved or over in one month: see its yearly columns.
+        c.yearly ? '' : signed(c.diff),
+        c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : '',
         pct(c.spent, r.spent),
         c.lastMonth,
         c.spent - c.lastMonth,
-        { v: status, tone: status === 'Over plan' ? 'bad' : status === 'Saved' ? 'good' : undefined },
+        c.planned === undefined ? '' : c.yearly ? 'Year' : 'Month',
+        c.yearly?.plan ?? '',
+        c.yearly?.spent ?? '',
+        c.yearly ? signed(c.yearly.plan - c.yearly.spent) : '',
+        { v: status, tone: status.startsWith('Over') ? 'bad' : status === 'Saved' ? 'good' : undefined },
         msg?.text ?? '',
       ]
     }),
   })
+
+  if (doubles.length)
+    sheets.push({
+      name: 'Counted twice?',
+      title: `May be counted twice · ${monthName} · ${scope}`,
+      notes: [...notes, 'Each UPI payment looks like a bill or subscription payment already recorded by hand. Mark it "Same payment" on the Monthly budget page so it counts once.'],
+      columns: [
+        { header: 'UPI date', type: 'date' },
+        { header: 'UPI payment to', width: 30 },
+        { header: 'UPI amount', type: 'money', total: true },
+        { header: 'Recorded on', width: 26 },
+        { header: 'Paid on', type: 'date' },
+        { header: 'Recorded amount', type: 'money' },
+        { header: 'Why it looks the same', width: 40 },
+      ],
+      totalLabel: 'Total',
+      rows: doubles.map((d) => [d.tx.date, d.tx.merchantNormalised || d.tx.merchantRaw, d.tx.amount, d.name, d.payment.paidOn, d.payment.amount, d.reasons.join(', ')]),
+    })
 
   // Subcategories
   sheets.push({

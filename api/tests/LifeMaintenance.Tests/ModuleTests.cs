@@ -170,7 +170,8 @@ public class ModuleTests : IClassFixture<ApiFactory>
         var c = await _api.Owner();
         await Sync(c, """
         { "monthPlans": { "upsert": [
-            { "id": "2026-12", "amounts": [ { "category": "groceries", "amount": 9000 }, { "category": "food", "amount": -5 }, { "category": "groceries", "amount": 9500 } ],
+            { "id": "2026-12", "amounts": [ { "category": "groceries", "amount": 9000 }, { "category": "food", "amount": -5 }, { "category": "groceries", "amount": 9500 },
+                                                   { "category": "education", "amount": 96000, "period": "year" }, { "category": "insurance", "amount": 2000, "period": "week" } ],
               "salaries": [ { "userId": "u_k", "amount": 120000 }, { "userId": "u_l", "amount": 0 } ], "updatedByUserId": "someone-else", "updatedAt": "2026-12-20T10:00:00Z" },
             { "id": "not-a-month", "amounts": [], "salaries": [], "updatedByUserId": "u_k", "updatedAt": "2026-12-20T10:00:00Z" } ] },
           "subcategories": { "upsert": [ { "id": "sc_pets", "category": "household", "name": "Pet care", "hidden": false, "createdByUserId": "u_k" },
@@ -183,9 +184,14 @@ public class ModuleTests : IClassFixture<ApiFactory>
         var plan = Assert.Single(d["monthPlans"]!.AsArray())!;
         Assert.Equal("2026-12", plan["id"]!.GetValue<string>());
         // One line per category (the last one sent), no negative amounts.
-        var amount = Assert.Single(plan["amounts"]!.AsArray())!;
-        Assert.Equal("groceries", amount["category"]!.GetValue<string>());
+        var amounts = plan["amounts"]!.AsArray();
+        Assert.Equal(3, amounts.Count);
+        var amount = amounts.Single(x => x!["category"]!.GetValue<string>() == "groceries")!;
         Assert.Equal(9500m, amount["amount"]!.GetValue<decimal>());
+        Assert.Null(amount["period"]);
+        // A yearly line keeps its period; anything else is per month.
+        Assert.Equal("year", amounts.Single(x => x!["category"]!.GetValue<string>() == "education")!["period"]!.GetValue<string>());
+        Assert.Null(amounts.Single(x => x!["category"]!.GetValue<string>() == "insurance")!["period"]);
         Assert.Equal(2, plan["salaries"]!.AsArray().Count);
         // Who changed it is the profile that sent it, whatever the device claims.
         Assert.Equal("u_k", plan["updatedByUserId"]!.GetValue<string>());

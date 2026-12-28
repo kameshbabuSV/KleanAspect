@@ -213,7 +213,10 @@ interface Store {
   /** Sets monthly budgets; a limit of 0 removes that budget. No category = all spending. */
   saveBudgets(entries: { category?: UpiCategory; monthlyLimit: number }[]): void
   /** The household's plan from this month on: an amount per plan category (0 or missing: no plan for it). */
-  savePlan(amounts: Partial<Record<PlanCategory, number>>): void
+  /** This month's plan from here on: an amount per category, a month's or (yearly) the whole year's. */
+  savePlan(lines: Partial<Record<PlanCategory, { amount: number; yearly?: boolean }>>): void
+  /** A UPI payment is the same money as a payment already recorded on a bill or subscription: count it once. */
+  linkUpiToPayment(txId: Id, paymentId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
   saveSubcategory(input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }): string
   /** A person's monthly take-home (0: no income of their own; undefined: not set). Your own, or anyone's for the admin. */
@@ -1017,6 +1020,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     })
   }, [setRaw])
 
+  const linkUpiToPayment = useCallback((txId: Id, paymentId: Id) => {
+    setRaw((s) => {
+      if (!s.payments.some((p) => p.id === paymentId) || s.upiTransactions.some((t) => t.linkedPaymentId === paymentId)) return s
+      return {
+        ...s,
+        upiTransactions: s.upiTransactions.map((t) =>
+          t.id === txId && !t.linkedPaymentId
+            ? { ...t, linkedPaymentId: paymentId, category: t.category === 'uncategorized' ? 'bills' : t.category, categorySource: t.category === 'uncategorized' ? 'manual' : t.categorySource }
+            : t,
+        ),
+      }
+    })
+  }, [setRaw])
+
   const dismissUpiMatches = useCallback((ids: Id[]) => {
     const set = new Set(ids)
     setRaw((s) => ({ ...s, upiTransactions: s.upiTransactions.map((t) => (set.has(t.id) ? { ...t, matchDismissed: true } : t)) }))
@@ -1036,12 +1053,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     })
   }, [setRaw])
 
-  const savePlan = useCallback((amounts: Partial<Record<PlanCategory, number>>) => {
+  const savePlan = useCallback((lines: Partial<Record<PlanCategory, { amount: number; yearly?: boolean }>>) => {
     setRaw((s) => {
       const month = monthOf(today)
       const plan: MonthPlan = {
         id: month,
-        amounts: Object.entries(amounts).filter(([, n]) => (n ?? 0) > 0).map(([category, amount]) => ({ category, amount: amount! })),
+        amounts: Object.entries(lines)
+          .filter(([, l]) => (l?.amount ?? 0) > 0)
+          .map(([category, l]) => (l!.yearly ? { category, amount: l!.amount, period: 'year' as const } : { category, amount: l!.amount })),
         salaries: salarySnapshot(s),
         updatedByUserId: s.currentUserId,
         updatedAt: stamp(),
@@ -1237,6 +1256,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     deleteUpiTransactions,
     linkUpiPayment,
     dismissUpiMatches,
+    linkUpiToPayment,
     saveBudgets,
     savePlan,
     saveSubcategory,

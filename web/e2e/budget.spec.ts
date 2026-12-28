@@ -60,3 +60,38 @@ test('settings downloads everything as one Excel workbook', async ({ page }) => 
   expect(download.suggestedFilename()).toMatch(/^KleanAspect - .+ - All data - .+\.xlsx$/)
   if (process.env.EXPORT_DIR) await download.saveAs(`${process.env.EXPORT_DIR}/${download.suggestedFilename()}`)
 })
+
+test('the dashboard and the monthly budget show the same money left this month', async ({ page }) => {
+  await signIn(page)
+  const tile = page.locator('[data-tour="summary"] > div').filter({ hasText: 'Left this month' })
+  const onDashboard = (await tile.locator('p.tabular').innerText()).trim()
+  expect(onDashboard).toMatch(/₹/)
+  await openPage(page, 'Monthly budget')
+  const left = page.getByText('Left this month', { exact: true }).first().locator('xpath=../..').locator('p.tabular')
+  await expect(left).toHaveText(onDashboard!)
+  await expect(page.getByText(/Income − .* spent/).first()).toBeVisible()
+})
+
+test('a UPI payment that repeats a bill already paid is flagged and then counted once', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Monthly budget')
+  const card = page.getByText(/may be counted twice/)
+  await expect(card).toBeVisible()
+  await expect(page.getByText('Water bill').first()).toBeVisible()
+  const spent = page.getByText('Spent so far', { exact: true }).locator('xpath=../..').locator('p.tabular')
+  const before = await spent.innerText()
+  await page.getByRole('button', { name: 'Same payment' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(spent).not.toHaveText(before ?? '')
+})
+
+test('a yearly plan is judged over 12 months, not one', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Monthly budget')
+  await page.getByRole('button', { name: 'Plan & income' }).click()
+  await expect(page.getByRole('group', { name: 'Education: per month or per year' }).getByRole('button', { name: 'a year' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/≈ ₹8,000 a month/)).toBeVisible()
+  await page.getByRole('button', { name: 'Monthly report' }).click()
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(page.getByText(/Within the yearly education plan/)).toBeVisible()
+})

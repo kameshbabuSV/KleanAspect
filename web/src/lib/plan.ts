@@ -1,7 +1,9 @@
 import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
-import { everydaySpending } from './budgets'
+import { endOfMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
-import { countsAsSpending } from './upi'
+import { allOccurrenceViews } from './selectors'
+import { instalmentDates, isInstalment } from './sip'
+import { countsAsSpending, everydaySpending } from './upi'
 
 // The monthly plan: every rupee spent lands in one plan category (and a subcategory within it), from
 // wherever it was recorded: a bill or subscription payment, fuel or servicing, an imported UPI payment
@@ -271,11 +273,23 @@ export function planFor(data: Pick<AppData, 'monthPlans'>, month: string): Month
   return data.monthPlans.filter((p) => p.id <= month).sort((a, b) => b.id.localeCompare(a.id))[0]
 }
 
-/** The planned amount for each category in a month (missing: no plan for it). */
-export function planAmounts(data: Pick<AppData, 'monthPlans'>, month: string): Partial<Record<PlanCategory, number>> {
-  const plan = planFor(data, month)
-  return Object.fromEntries((plan?.amounts ?? []).filter((a) => a.category in planCategory && a.amount > 0).map((a) => [a.category, a.amount]))
+export interface PlanLine {
+  /** As typed: a month's amount, or the whole year's when `yearly`. */
+  amount: number
+  /** Planned for the year (school fees, insurance): judged on the last 12 months, 1/12 of it a month. */
+  yearly: boolean
 }
+
+/** The plan for each category in a month (missing: no plan for it). */
+export function planLines(data: Pick<AppData, 'monthPlans'>, month: string): Partial<Record<PlanCategory, PlanLine>> {
+  const plan = planFor(data, month)
+  return Object.fromEntries(
+    (plan?.amounts ?? []).filter((a) => a.category in planCategory && a.amount > 0).map((a) => [a.category, { amount: a.amount, yearly: a.period === 'year' }]),
+  )
+}
+
+/** A plan line as a monthly amount (a yearly one spread over 12 months). */
+export const monthlyShare = (line: PlanLine) => (line.yearly ? line.amount / 12 : line.amount)
 
 /**
  * Each person's salary in a month. The running month uses everyone's salary as it is now; a past month
@@ -295,8 +309,11 @@ export function salariesIn(data: AppData, month: string, current: boolean): { us
 export interface CategoryResult {
   category: PlanCategory
   spent: number
+  /** The month's share of the plan (a yearly plan / 12). */
   planned?: number
-  /** planned − spent (only with a plan): positive is saved, negative is over. */
+  /** A yearly plan: the year's amount and what went on it in the 12 months up to this one. */
+  yearly?: { plan: number; spent: number }
+  /** planned − spent (only with a plan): positive is saved, negative is over. For a yearly plan: the year's plan − the 12 months' spend. */
   diff?: number
   /** The same person's (or household's) spend on it the month before. */
   lastMonth: number
@@ -323,6 +340,13 @@ export interface MonthReport {
   current: boolean
   /** How far into the month it is (1 for a past month). */
   progress: number
+  /** The running month only: bills, renewals and savings instalments still to pay by the month's end. */
+  due: number
+  /**
+   * The running month only: income − spent − put into savings − still due, what can still be spent.
+   * The dashboard's "Left this month" is this same number.
+   */
+  left: number
 }
 
 export function monthReport(data: AppData, month: string, today: ISODate, userId?: Id): MonthReport {
@@ -330,7 +354,11 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
   const mine = (s: Spend) => !userId || s.userId === userId
   const spends = spendsIn(data, month).filter(mine)
   const previous = spendsIn(data, addMonths(month, -1)).filter(mine)
-  const plans = userId ? {} : planAmounts(data, month)
+  const plans: Partial<Record<PlanCategory, PlanLine>> = userId ? {} : planLines(data, month)
+  // A yearly plan is judged on the 12 months up to this one.
+  const yearSpends = Object.values(plans).some((l) => l?.yearly)
+    ? Array.from({ length: 11 }, (_, i) => spendsIn(data, addMonths(month, -(i + 1))).filter(mine)).flat().concat(spends)
+    : []
 
   // Before the household started there's no salary to count, or every earlier month looks fully saved.
   const started = month >= firstMonth(data, today)
@@ -345,7 +373,9 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
     .map(({ value }): CategoryResult => {
       const list = spends.filter((s) => s.category === value).sort((a, b) => b.date.localeCompare(a.date))
       const spent = list.reduce((s, x) => s + x.amount, 0)
-      const planned = plans[value]
+      const line = plans[value]
+      const planned = line ? monthlyShare(line) : undefined
+      const yearly = line?.yearly ? { plan: line.amount, spent: yearSpends.filter((s) => s.category === value).reduce((t, x) => t + x.amount, 0) } : undefined
       const bySub = new Map<string, { id: string; label: string; spent: number }>()
       for (const s of list) {
         const k = s.subId ?? `label:${s.subLabel}`
@@ -357,7 +387,8 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
         category: value,
         spent,
         planned,
-        diff: planned !== undefined ? planned - spent : undefined,
+        yearly,
+        diff: yearly ? yearly.plan - yearly.spent : planned !== undefined ? planned - spent : undefined,
         lastMonth: previous.filter((s) => s.category === value).reduce((t, x) => t + x.amount, 0),
         subs: [...bySub.values()].sort((a, b) => b.spent - a.spent),
         spends: list,
@@ -367,6 +398,8 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
 
   const spent = spends.reduce((s, x) => s + x.amount, 0)
   const income = salaries + otherIncome
+  const putAside = savedInto(data, month, userId)
+  const due = current ? stillDue(data, today, userId).total : 0
   const [y, m] = month.split('-').map(Number)
   const days = new Date(y, m, 0).getDate()
   return {
@@ -377,13 +410,42 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
     income,
     earners,
     spent,
-    putAside: savedInto(data, month, userId),
+    putAside,
     saved: income - spent,
-    planned: Object.values(plans).reduce((s, n) => s + (n ?? 0), 0),
+    planned: Object.values(plans).reduce((s, l) => s + (l ? monthlyShare(l) : 0), 0),
     categories,
     current,
     progress: current ? Number(today.slice(8, 10)) / days : 1,
+    due,
+    left: current ? income - spent - putAside - due : income - spent - putAside,
   }
+}
+
+/**
+ * What still has to go out by the end of the month of `today`: unpaid bills (overdue included), renewals and
+ * savings instalments. A yearly bill due this month counts in full; one due next month doesn't count at all.
+ * With `userId`: what that person is responsible for.
+ */
+export function stillDue(data: AppData, today: ISODate, userId?: Id) {
+  const month = monthOf(today)
+  const monthStart = startOfMonth(today)
+  const monthEnd = endOfMonth(today)
+  const by = (id: Id | undefined) => !userId || id === userId
+  const sum = <T,>(list: T[], f: (x: T) => number) => list.reduce((s, x) => s + f(x), 0)
+  const bills = sum(
+    allOccurrenceViews(data, today).filter((v) => v.bill.status === 'active' && v.remaining > 0 && v.occurrence.dueDate <= monthEnd && by(v.bill.responsibleUserId)),
+    (v) => v.remaining,
+  )
+  const renewals = sum(data.subscriptions.filter((x) => x.status === 'active' && x.nextRenewalDate <= monthEnd && by(x.responsibleUserId)), (x) => x.price)
+  const instalments = sum(
+    data.savingsGoals.filter((g) => g.status === 'active' && by(g.responsibleUserId)),
+    (g) => {
+      const planned = instalmentDates(g, monthStart, monthEnd).length * g.plannedMonthly
+      const done = sum(data.savingsTransactions.filter((t) => isInstalment(t, g) && t.date.startsWith(month)), (t) => t.amount)
+      return Math.max(0, planned - done)
+    },
+  )
+  return { bills, renewals, instalments, total: bills + renewals + instalments, monthEnd }
 }
 
 /** Saved (income − spent) for the months up to and including `month`, oldest first. */
@@ -418,6 +480,12 @@ export interface CategoryMessage {
 export function categoryMessage(r: CategoryResult, month: string, progress: number, fmt: (n: number) => string): CategoryMessage | null {
   const info = planCategory[r.category]
   const seed = `${month}:${r.category}`
+  if (r.yearly) {
+    const left = r.yearly.plan - r.yearly.spent
+    if (left < 0) return { tone: 'over', text: `${fmt(-left)} over the yearly ${info.noun} plan in the last 12 months. ${info.tip}` }
+    if (!r.spent) return { tone: 'on-track', text: `Nothing on ${info.noun} this month. ${fmt(left)} of the ${fmt(r.yearly.plan)} yearly plan unused over the last 12 months.` }
+    return { tone: 'on-track', text: `Within the yearly ${info.noun} plan: ${fmt(r.yearly.spent)} of ${fmt(r.yearly.plan)} used over the last 12 months.` }
+  }
   if (r.planned !== undefined && r.diff !== undefined) {
     if (progress < 1) {
       if (r.diff < 0) return { tone: 'over', text: `${fmt(-r.diff)} over the ${info.noun} plan already. ${info.tip}` }
@@ -449,7 +517,9 @@ export function headline(r: MonthReport, fmt: (n: number) => string, hasIncome: 
   }
   if (r.current) {
     if (r.saved < 0) return { tone: 'over', text: `Spending is ${fmt(-r.saved)} past this month’s income. Time to slow down.` }
-    return { tone: 'on-track', text: pick([`${fmt(r.saved)} still unspent this month. Keep going!`, `So far so good: ${fmt(r.saved)} not spent yet.`], seed) }
+    if (r.left < 0) return { tone: 'warn', text: `With ${fmt(r.due)} still due, this month is ${fmt(-r.left)} short. Hold back where you can.` }
+    const after = r.due > 0 ? ' after the bills still due' : ''
+    return { tone: 'on-track', text: pick([`${fmt(r.left)} left to spend this month${after}. Keep going!`, `So far so good: ${fmt(r.left)} left this month${after}.`], seed) }
   }
   if (r.saved > 0) {
     const pct = r.income ? Math.round((r.saved / r.income) * 100) : 0

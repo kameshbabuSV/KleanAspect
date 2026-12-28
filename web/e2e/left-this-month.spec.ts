@@ -14,7 +14,7 @@ test('left this month: real cash, unchanged by paying a bill, raised by income',
   await page.screenshot({ path: 'test-results/left-this-month.png' })
   const before = await leftValue(page)
   const tileText = await tile(page).innerText()
-  expect(tileText).toMatch(/more due by \d+ \w+/)
+  expect(tileText).toMatch(/still due by \d+ \w+/)
 
   // The card below spells out the same sum.
   await expect(page.getByText('Already paid (bills, subscriptions, savings, vehicles)')).toBeVisible()

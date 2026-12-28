@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, Link2, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
@@ -14,7 +14,8 @@ import {
   headline,
   monthOf,
   monthReport,
-  planAmounts,
+  monthlyShare,
+  planLines,
   planCategories,
   planCategory,
   planFor,
@@ -27,6 +28,7 @@ import {
   type PlanCategory,
   type Tone,
 } from '../lib/plan'
+import { findDoubleCounts } from '../lib/matching'
 import { exportMonthlyReport } from '../lib/reportExport'
 import { useStore } from '../store/AppStore'
 import type { Id } from '../types'
@@ -124,6 +126,7 @@ function Report() {
       </div>
 
       <MessageBanner message={top} />
+      <DoubleCounts month={month} userId={userId} />
 
       <div className={cx('grid grid-cols-2 gap-3 sm:gap-4', hasIncome && 'sm:grid-cols-3')}>
         {hasIncome && <IncomeTile report={report} className="col-span-2 sm:col-span-1" />}
@@ -131,15 +134,27 @@ function Report() {
           {hasIncome ? `${report.income ? Math.round((report.spent / report.income) * 100) : 0}% of income` : lastMonthLine(report, trend)}
         </Tile>
         {hasIncome ? (
-          <Tile
-            label={report.current ? 'Not spent yet' : report.saved >= 0 ? 'Saved' : 'Short'}
-            value={money(Math.abs(Math.round(report.saved)))}
-            icon={TrendingUp}
-            tone={report.saved >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-            iconTone={report.saved >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}
-          >
-            {report.putAside > 0 ? `${money(Math.round(report.putAside))} of it into savings & SIPs` : report.current ? `Month ${Math.round(report.progress * 100)}% done` : 'Income minus spending'}
-          </Tile>
+          report.current ? (
+            <Tile
+              label={report.left >= 0 ? 'Left this month' : 'Short this month'}
+              value={money(Math.abs(Math.round(report.left)))}
+              icon={TrendingUp}
+              tone={report.left >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+              iconTone={report.left >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}
+            >
+              {leftLine(report)}
+            </Tile>
+          ) : (
+            <Tile
+              label={report.saved >= 0 ? 'Saved' : 'Short'}
+              value={money(Math.abs(Math.round(report.saved)))}
+              icon={TrendingUp}
+              tone={report.saved >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+              iconTone={report.saved >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}
+            >
+              {report.putAside > 0 ? `Income minus spending; ${money(Math.round(report.putAside))} of it into savings & SIPs` : 'Income minus spending'}
+            </Tile>
+          )
         ) : (
           <Tile label="Income" value="None" icon={Wallet} tone="text-slate-500" iconTone="bg-slate-100 text-slate-500">
             {userId ? 'No salary of their own: just tracking spending.' : <Link to="?tab=plan" className="font-medium text-brand-600">Add salaries</Link>}
@@ -191,9 +206,67 @@ function Report() {
 /** Over plan first, then close to it, then the rest by amount. */
 function rank(c: CategoryResult) {
   if (c.diff !== undefined && c.diff < 0) return 0
-  if (c.planned && c.spent / c.planned >= 0.8) return 1
+  if (c.yearly ? c.yearly.spent / c.yearly.plan >= 0.8 : c.planned && c.spent / c.planned >= 0.8) return 1
   if (c.planned) return 2
   return 3
+}
+
+/** What "Left this month" is: the same number as the dashboard's. */
+function leftLine(r: MonthReport) {
+  const parts = [`${money(Math.round(r.spent))} spent`]
+  if (r.putAside > 0) parts.push(`${money(Math.round(r.putAside))} into savings`)
+  if (r.due > 0) parts.push(`${money(Math.round(r.due))} still due`)
+  return `Income − ${parts.join(' − ')}`
+}
+
+/** UPI payments that look like a bill payment already recorded: the same money counted twice. */
+function DoubleCounts({ month, userId }: { month: string; userId?: Id }) {
+  const { data, linkUpiToPayment, dismissUpiMatches } = useStore()
+  const all = useMemo(() => findDoubleCounts(data, month), [data, month])
+  const list = all.filter((d) => !userId || d.tx.paidByUserId === userId)
+  if (!list.length) return null
+  const total = list.reduce((s, d) => s + d.tx.amount, 0)
+  return (
+    <Card className="border-l-4 border-l-amber-400">
+      <CardHeader
+        title={`${money(Math.round(total))} may be counted twice`}
+        subtitle={`${list.length === 1 ? 'This UPI payment looks' : `These ${list.length} UPI payments look`} like a bill already marked paid. Say if it's the same money so it counts once.`}
+        icon={Link2}
+        action={
+          list.length > 1 ? (
+            <Button size="sm" variant="secondary" onClick={() => list.forEach((d) => linkUpiToPayment(d.tx.id, d.payment.id))}>
+              All the same
+            </Button>
+          ) : undefined
+        }
+      />
+      <ul className="divide-y divide-slate-100">
+        {list.map((d) => (
+          <li key={d.tx.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
+              <p className="text-slate-800">
+                <span className="font-semibold">{money(d.tx.amount)}</span> to <span className="font-medium">{d.tx.merchantNormalised || d.tx.merchantRaw}</span>
+                <span className="text-slate-500"> on {formatDate(d.tx.date)} (UPI)</span>
+              </p>
+              <p className="mt-0.5 text-slate-600">
+                and {money(d.payment.amount)} paid on <span className="font-medium">{d.name}</span>
+                <span className="text-slate-500"> on {formatDate(d.payment.paidOn)}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">{d.reasons.join(' · ')}</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" onClick={() => linkUpiToPayment(d.tx.id, d.payment.id)}>
+                Same payment
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => dismissUpiMatches([d.tx.id])}>
+                Not the same
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
 }
 
 /** The later of two "YYYY-MM" months. */
@@ -271,7 +344,15 @@ function SpendBar({ report }: { report: MonthReport }) {
         {parts.map((c) => (
           <div key={c.category} className={cx(planCategory[c.category].color, 'border-r border-white/60 last:border-0')} style={{ width: pct(c.spent) }} title={`${planCategory[c.category].label}: ${money(Math.round(c.spent))}`} />
         ))}
-        {report.saved > 0 && <div className="bg-emerald-300" style={{ width: pct(report.saved) }} title={`Not spent: ${money(Math.round(report.saved))}`} />}
+        {report.current ? (
+          <>
+            {report.putAside > 0 && <div className="bg-emerald-600" style={{ width: pct(Math.min(report.putAside, Math.max(0, report.saved))) }} title={`Into savings: ${money(Math.round(report.putAside))}`} />}
+            {report.due > 0 && <div className="bg-slate-300" style={{ width: pct(Math.min(report.due, Math.max(0, report.saved - report.putAside))) }} title={`Still due: ${money(Math.round(report.due))}`} />}
+            {report.left > 0 && <div className="bg-emerald-300" style={{ width: pct(report.left) }} title={`Left: ${money(Math.round(report.left))}`} />}
+          </>
+        ) : (
+          report.saved > 0 && <div className="bg-emerald-300" style={{ width: pct(report.saved) }} title={`Not spent: ${money(Math.round(report.saved))}`} />
+        )}
       </div>
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
         {parts.slice(0, 7).map((c) => (
@@ -280,10 +361,22 @@ function SpendBar({ report }: { report: MonthReport }) {
             {planCategory[c.category].label}
           </li>
         ))}
-        {report.saved > 0 && (
+        {report.current && report.putAside > 0 && (
+          <li className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-emerald-600" />
+            Into savings
+          </li>
+        )}
+        {report.current && report.due > 0 && (
+          <li className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-slate-300" />
+            Still due
+          </li>
+        )}
+        {(report.current ? report.left : report.saved) > 0 && (
           <li className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-emerald-300" />
-            {report.current ? 'Not spent yet' : 'Saved'}
+            {report.current ? 'Left this month' : 'Saved'}
           </li>
         )}
       </ul>
@@ -295,8 +388,8 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
   const [open, setOpen] = useState(false)
   const info = planCategory[c.category]
   const msg = categoryMessage(c, report.month, report.progress, money)
-  const ratio = c.planned ? c.spent / c.planned : 0
-  const barTone: Tone = c.planned === undefined ? 'even' : c.spent > c.planned ? 'over' : !report.current ? 'saved' : ratio >= 0.8 ? 'warn' : 'on-track'
+  const ratio = c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : 0
+  const barTone: Tone = c.planned === undefined ? 'even' : ratio > 1 ? 'over' : c.yearly ? 'on-track' : !report.current ? 'saved' : ratio >= 0.8 ? 'warn' : 'on-track'
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-slate-50/70 sm:px-5">
@@ -311,13 +404,26 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
             </span>
             <span className="tabular shrink-0 text-sm">
               <span className={cx('font-semibold', barTone === 'over' ? 'text-rose-600' : 'text-slate-900')}>{money(Math.round(c.spent))}</span>
-              {c.planned !== undefined ? <span className="text-slate-500"> / {money(c.planned)} plan</span> : <span className="text-slate-500"> spent</span>}
+              {c.yearly ? (
+                <span className="text-slate-500"> this month</span>
+              ) : c.planned !== undefined ? (
+                <span className="text-slate-500"> / {money(c.planned)} plan</span>
+              ) : (
+                <span className="text-slate-500"> spent</span>
+              )}
             </span>
           </span>
           {c.planned !== undefined ? (
-            <span className="mt-2 block h-2 overflow-hidden rounded-full bg-slate-100">
-              <span className={cx('block h-full rounded-full', toneStyle[barTone].bar)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-            </span>
+            <>
+              <span className="mt-2 block h-2 overflow-hidden rounded-full bg-slate-100">
+                <span className={cx('block h-full rounded-full', toneStyle[barTone].bar)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+              </span>
+              {c.yearly && (
+                <span className="mt-1 block text-xs text-slate-500">
+                  Yearly plan: {money(Math.round(c.yearly.spent))} of {money(c.yearly.plan)} used in the last 12 months
+                </span>
+              )}
+            </>
           ) : (
             <span className="mt-1 block text-xs text-slate-400">{report.scope === 'household' ? 'Not in the plan yet: just tracked' : c.lastMonth ? `${money(Math.round(c.lastMonth))} last month` : 'Nothing the month before'}</span>
           )}
@@ -430,7 +536,7 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
   const last = useMemo(() => byCategory(addMonths(month, -1)), [data, month]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = useMemo(() => byCategory(month), [data, month]) // eslint-disable-line react-hooks/exhaustive-deps
   const [values, setValues] = useState<Record<PlanCategory, number | ''>>(() => {
-    const plan = planAmounts(data, month)
+    const plan = Object.fromEntries(Object.entries(planLines(data, month)).map(([k, l]) => [k, l!.amount])) as Partial<Record<PlanCategory, number>>
     // No plan yet: start from the old UPI budgets, if any were set.
     if (!data.monthPlans.length)
       for (const b of data.budgets) {
@@ -439,25 +545,36 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
       }
     return Object.fromEntries(planCategories.map((c) => [c.value, plan[c.value] ?? ''])) as Record<PlanCategory, number | ''>
   })
+  // Lines planned for the whole year (fees, insurance): judged over 12 months, not one.
+  const [yearly, setYearly] = useState<Partial<Record<PlanCategory, boolean>>>(() =>
+    Object.fromEntries(Object.entries(planLines(data, month)).map(([k, l]) => [k, l!.yearly])),
+  )
   const [saved, setSaved] = useState(false)
   const report = monthReport(data, month, today)
-  const planned = Object.values(values).reduce<number>((s, v) => s + (v === '' ? 0 : v), 0)
+  const planned = planCategories.reduce((s, c) => {
+    const v = values[c.value]
+    return s + (v === '' ? 0 : monthlyShare({ amount: v, yearly: !!yearly[c.value] }))
+  }, 0)
   const unplanned = report.income - planned
   const plan = planFor(data, month)
 
   const save = () => {
-    savePlan(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === '' ? 0 : v])))
+    savePlan(Object.fromEntries(planCategories.map((c) => [c.value, { amount: values[c.value] === '' ? 0 : (values[c.value] as number), yearly: !!yearly[c.value] }])))
     setSaved(true)
     setTimeout(onSaved, 600)
   }
-  const useLastMonth = () => setValues(Object.fromEntries(planCategories.map((c) => [c.value, last[c.value] ? Math.ceil(last[c.value] / 500) * 500 : ''])) as Record<PlanCategory, number | ''>)
+  const useLastMonth = () => {
+    setSaved(false)
+    setYearly({})
+    setValues(Object.fromEntries(planCategories.map((c) => [c.value, last[c.value] ? Math.ceil(last[c.value] / 500) * 500 : ''])) as Record<PlanCategory, number | ''>)
+  }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Card>
         <CardHeader
           title={`Plan from ${formatMonth(today)}`}
-          subtitle="Type what you mean to spend on each. Leave a box empty to just track it."
+          subtitle="Type what you mean to spend on each, a month or (fees, insurance) a year. Leave a box empty to just track it."
           icon={Target}
           action={
             Object.values(last).some(Boolean) ? (
@@ -485,6 +602,12 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
               </span>
               <div className="w-32 sm:w-40">
                 <MoneyInput value={values[c.value]} onChange={(v) => (setSaved(false), setValues((s) => ({ ...s, [c.value]: v })))} placeholder="Not planned" aria-label={`${c.label} plan`} />
+                <PeriodSwitch
+                  label={c.label}
+                  yearly={!!yearly[c.value]}
+                  onChange={(y) => (setSaved(false), setYearly((s) => ({ ...s, [c.value]: y })))}
+                  hint={yearly[c.value] && values[c.value] !== '' ? `≈ ${money(Math.round((values[c.value] as number) / 12))} a month` : undefined}
+                />
               </div>
             </li>
           ))}
@@ -515,6 +638,29 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
           {report.income > 0 && unplanned >= 0 && <p className="mt-2 text-xs text-slate-500">{Math.round((unplanned / report.income) * 100)}% of income kept aside if the plan holds.</p>}
         </Card>
       </div>
+    </div>
+  )
+}
+
+/** "a month · a year" under a plan amount. */
+function PeriodSwitch({ label, yearly, onChange, hint }: { label: string; yearly: boolean; onChange: (yearly: boolean) => void; hint?: string }) {
+  const option = (value: boolean, text: string) => (
+    <button
+      type="button"
+      onClick={() => onChange(value)}
+      aria-pressed={yearly === value}
+      className={cx('rounded px-1.5 py-0.5 font-medium', yearly === value ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-700')}
+    >
+      {text}
+    </button>
+  )
+  return (
+    <div className="mt-1 flex items-center justify-between gap-1 text-[11px]" role="group" aria-label={`${label}: per month or per year`}>
+      <span className="flex gap-0.5">
+        {option(false, 'a month')}
+        {option(true, 'a year')}
+      </span>
+      {hint && <span className="truncate text-slate-400">{hint}</span>}
     </div>
   )
 }
