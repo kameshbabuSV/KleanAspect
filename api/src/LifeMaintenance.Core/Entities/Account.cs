@@ -41,6 +41,8 @@ public class Account
     public bool Configured { get; set; }
     public DateOnly? ConfiguredOn { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>SHA-256 of the calendar subscription link's secret (null: no link). The link itself is never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? CalendarFeedHash { get; set; }
 
     public AccountSettings? Settings { get; set; }
 }
@@ -136,6 +138,8 @@ public class AccountSettings : IAccountScoped
     public string? ReminderTime { get; set; }
     public CurrencyCode Currency { get; set; } = CurrencyCode.INR;
     public DashboardScope? DashboardScope { get; set; }
+    /// <summary>Budget alerts: each morning, categories at or past this % of their plan (0: off).</summary>
+    public int BudgetAlertPercent { get; set; } = 80;
 }
 
 public class NotificationChannels

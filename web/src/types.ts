@@ -432,6 +432,8 @@ export interface Settings {
   reminderTime?: string
   currency: CurrencyCode
   dashboardScope?: DashboardScope
+  /** Budget alerts: each morning, phones hear about categories at or past this % of their plan (0: off; absent: 80). */
+  budgetAlertPercent?: number
 }
 
 // ---- UPI payments (spec: "UPI Expense Tracker — Automatic Categorisation" v1.0) ----

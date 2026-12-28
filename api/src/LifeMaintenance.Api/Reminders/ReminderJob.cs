@@ -134,6 +134,29 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
                 }
                 db.ReminderLogs.Add(new ReminderLog { ProfileId = Household, Key = key, At = now });
             }
+
+            // Budget alerts: every morning while a category is at or past the alert percentage of its plan.
+            var budgetKey = $"{runKey}:budget";
+            if (settings.BudgetAlertPercent > 0 && clock >= householdTime && !done.Contains((Household, budgetKey)))
+            {
+                var alerts = BudgetAlerts.For(await LoadBudgetAsync(db, data, ct), today, settings.BudgetAlertPercent);
+                var withAmounts = BudgetAlerts.Push(alerts, amounts: true, today, settings.Currency);
+                var withoutAmounts = BudgetAlerts.Push(alerts, amounts: false, today, settings.Currency);
+                if (withAmounts is not null && withoutAmounts is not null)
+                {
+                    foreach (var device in devices.ToList())
+                    {
+                        var outcome = await push.SendAsync(device, For(device, device.HideAmounts ? withoutAmounts : withAmounts), ct);
+                        if (outcome == PushOutcome.Sent) pushes++;
+                        else if (outcome == PushOutcome.Gone)
+                        {
+                            db.PushDevices.Remove(device);
+                            devices.Remove(device);
+                        }
+                    }
+                }
+                db.ReminderLogs.Add(new ReminderLog { ProfileId = Household, Key = budgetKey, At = now });
+            }
         }
 
         foreach (var person in due)
@@ -235,7 +258,22 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
         };
     }
 
-    static async Task<HouseholdData> LoadAsync(AppDbContext db, AccountSettings settings, List<Profile> profiles, CancellationToken ct) => new()
+    static async Task<BudgetData> LoadBudgetAsync(AppDbContext db, HouseholdData data, CancellationToken ct)
+    {
+        var since = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-13);
+        return new()
+        {
+            MonthPlans = await db.MonthPlans.AsNoTracking().ToListAsync(ct),
+            Subcategories = await db.Subcategories.AsNoTracking().ToListAsync(ct),
+            Payments = data.Payments,
+            Bills = data.Bills,
+            Maintenance = data.Maintenance,
+            FuelLogs = await db.FuelLogs.AsNoTracking().Where(f => f.Date >= since).ToListAsync(ct),
+            UpiTransactions = await db.UpiTransactions.AsNoTracking().Where(t => t.Date >= since).ToListAsync(ct),
+        };
+    }
+
+    public static async Task<HouseholdData> LoadAsync(AppDbContext db, AccountSettings settings, List<Profile> profiles, CancellationToken ct) => new()
     {
         Settings = settings,
         Profiles = profiles,

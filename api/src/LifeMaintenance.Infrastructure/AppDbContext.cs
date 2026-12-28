@@ -90,6 +90,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
         b.Entity<Account>(e =>
         {
             e.HasIndex(x => x.AuthUserId).IsUnique();
+            e.HasIndex(x => x.CalendarFeedHash).IsUnique();
+            e.Property(x => x.CalendarFeedHash).HasMaxLength(64);
             e.Property(x => x.Email).HasMaxLength(320);
             e.HasOne(x => x.Settings).WithOne().HasForeignKey<AccountSettings>(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
         });

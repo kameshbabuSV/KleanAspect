@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { MessageBanner } from './BudgetTone'
 import { toneStyle } from '../lib/toneStyle'
 import { money } from '../lib/format'
-import { headline, monthOf, monthReport, planCategory, planFor, type Tone } from '../lib/plan'
+import { alertPercent, headline, monthOf, monthReport, planCategory, planFor, type Tone } from '../lib/plan'
 import { useCurrentUser, useStore } from '../store/AppStore'
 import { Button, Card, CardHeader, MoneyInput, cx } from './ui'
 
@@ -85,11 +85,12 @@ export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
   const r = monthReport(data, monthOf(today), today, onlyUserId)
   if (!r.income && !r.spent) return null
   const watch = r.categories
-    .filter((c) => c.planned)
+    .filter((c) => c.planned && !c.yearly)
     .map((c) => ({ c, ratio: c.spent / c.planned! }))
     .sort((a, b) => b.ratio - a.ratio)
     .slice(0, 4)
   const used = r.income ? Math.min(100, (r.spent / r.income) * 100) : 0
+  const close = (alertPercent(data.settings) || 80) / 100
   return (
     <Card>
       <CardHeader title="Monthly budget" subtitle={onlyUserId ? 'Yours, this month' : 'Household, this month'} icon={PieChart} action={<Link to="/budget" className="text-sm font-medium text-brand-600 hover:text-brand-700">Report</Link>} />
@@ -113,7 +114,7 @@ export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
         {watch.length > 0 && (
           <ul className="space-y-2.5">
             {watch.map(({ c, ratio }) => {
-              const tone: Tone = ratio > 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'on-track'
+              const tone: Tone = ratio > 1 ? 'over' : ratio >= close ? 'warn' : 'on-track'
               const info = planCategory[c.category]
               return (
                 <li key={c.category}>

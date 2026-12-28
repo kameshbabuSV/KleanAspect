@@ -33,6 +33,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("auth_user_id");
 
+                    b.Property<string>("CalendarFeedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("calendar_feed_hash");
+
                     b.Property<bool>("Configured")
                         .HasColumnType("boolean")
                         .HasColumnName("configured");
@@ -57,6 +62,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.HasIndex("AuthUserId")
                         .IsUnique()
                         .HasDatabaseName("ix_accounts_auth_user_id");
+
+                    b.HasIndex("CalendarFeedHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_accounts_calendar_feed_hash");
 
                     b.ToTable("accounts", (string)null);
                 });
@@ -109,6 +118,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
+
+                    b.Property<int>("BudgetAlertPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("budget_alert_percent");
 
                     b.Property<string>("Channels")
                         .IsRequired()

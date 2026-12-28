@@ -614,15 +614,29 @@ function OccurrenceEditForm({ view, onClose }: { view: OccurrenceView; onClose: 
 
 // ============================================================== Subscription form
 
-export function SubscriptionFormModal({ open, onClose, sub, onSaved }: { open: boolean; onClose: () => void; sub?: Subscription; onSaved?: (id: Id) => void }) {
+export function SubscriptionFormModal({
+  open,
+  onClose,
+  sub,
+  prefill,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  sub?: Subscription
+  /** A new subscription's starting values (one found in UPI payments). */
+  prefill?: Partial<Pick<Subscription, 'name' | 'category' | 'price' | 'billingCycle' | 'nextRenewalDate' | 'paymentMethod' | 'notes'>>
+  onSaved?: (id: Id) => void
+}) {
   const { raw, today, saveSubscription } = useStore()
   const members = useMembers()
-  const [name, setName] = useState(sub?.name ?? '')
-  const [category, setCategory] = useState<SubscriptionCategory>(sub?.category ?? 'entertainment')
-  const [price, setPrice] = useState<number | ''>(sub?.price ?? '')
-  const [cycle, setCycle] = useState<BillingCycle>(sub?.billingCycle ?? 'monthly')
-  const [next, setNext] = useState<ISODate>(sub?.nextRenewalDate ?? today)
-  const [method, setMethod] = useState<PaymentMethod | ''>(sub?.paymentMethod ?? '')
+  const init = sub ?? prefill
+  const [name, setName] = useState(init?.name ?? '')
+  const [category, setCategory] = useState<SubscriptionCategory>(init?.category ?? 'entertainment')
+  const [price, setPrice] = useState<number | ''>(init?.price ?? '')
+  const [cycle, setCycle] = useState<BillingCycle>(init?.billingCycle ?? 'monthly')
+  const [next, setNext] = useState<ISODate>(init?.nextRenewalDate ?? today)
+  const [method, setMethod] = useState<PaymentMethod | ''>(init?.paymentMethod ?? '')
   const [autoRenew, setAutoRenew] = useState<'yes' | 'no' | 'unknown'>(sub?.autoRenew ?? 'yes')
   const [isTrial, setIsTrial] = useState(!!sub?.trialEndsOn)
   const [responsible, setResponsible] = useState<Id>(sub?.responsibleUserId ?? raw.currentUserId)
@@ -630,7 +644,7 @@ export function SubscriptionFormModal({ open, onClose, sub, onSaved }: { open: b
   const [isPrivate, setIsPrivate] = useState(!!sub?.isPrivate)
   const [reminders, setReminders] = useState<number[]>(sub?.reminderDaysBefore ?? raw.settings.defaultReminderDays)
   const notifyAt = useNotificationTime(sub?.reminderTime)
-  const [notes, setNotes] = useState(sub?.notes ?? '')
+  const [notes, setNotes] = useState(init?.notes ?? '')
   const [error, setError] = useState('')
 
   const submit = () => {

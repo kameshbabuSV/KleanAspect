@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, Link2, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, Share2, Link2, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
@@ -9,6 +9,8 @@ import { formatDate, formatMonth } from '../lib/dates'
 import { money } from '../lib/format'
 import {
   addMonths,
+  alertPercent,
+  planRatio,
   categoryMessage,
   firstMonth,
   headline,
@@ -30,6 +32,7 @@ import {
 } from '../lib/plan'
 import { findDoubleCounts } from '../lib/matching'
 import { exportMonthlyReport } from '../lib/reportExport'
+import { downloadReportPdf, shareReportImage } from '../lib/reportImage'
 import { useStore } from '../store/AppStore'
 import type { Id } from '../types'
 
@@ -84,6 +87,7 @@ function Report() {
   const startMonth = useMemo(() => maxMonth(firstMonth(data, today), addMonths(thisMonth, -24)), [data, today, thisMonth])
   const hasIncome = report.income > 0
   const noPlan = !userId && !planFor(data, month)
+  const close = (alertPercent(data.settings) || 80) / 100
   const top = headline(report, money, hasIncome)
 
   return (
@@ -119,8 +123,14 @@ function Report() {
             ))}
           </div>
         )}
-          <Button variant="secondary" icon={Download} onClick={() => exportMonthlyReport(data, month, today, userId)} title="Download this month's report as an Excel file">
-            Export to Excel
+          <Button variant="secondary" icon={Download} onClick={() => exportMonthlyReport(data, month, today, userId)} title="Download this month's report as an Excel file" aria-label="Export to Excel">
+            <span className="hidden sm:inline">Export to </span>Excel
+          </Button>
+          <Button variant="secondary" icon={Share2} onClick={() => void shareReportImage(data, month, today, userId)} title="Share this month's report as a picture (WhatsApp, email…)" aria-label="Share as picture">
+            <span className="hidden sm:inline">Share as </span><span className="sm:hidden">Picture</span><span className="hidden sm:inline">picture</span>
+          </Button>
+          <Button variant="secondary" icon={FileText} onClick={() => void downloadReportPdf(data, month, today, userId)} title="Download this month's report as a one-page PDF">
+            PDF
           </Button>
         </div>
       </div>
@@ -185,7 +195,7 @@ function Report() {
           <ul className="divide-y divide-slate-100">
             {report.categories
               .slice()
-              .sort((a, b) => rank(a) - rank(b) || b.spent - a.spent)
+              .sort((a, b) => rank(a, close) - rank(b, close) || b.spent - a.spent)
               .map((c) => (
                 <CategoryRow key={c.category} result={c} report={report} onAdd={() => setAddFor(c.category)} />
               ))}
@@ -204,9 +214,9 @@ function Report() {
 }
 
 /** Over plan first, then close to it, then the rest by amount. */
-function rank(c: CategoryResult) {
+function rank(c: CategoryResult, close: number) {
   if (c.diff !== undefined && c.diff < 0) return 0
-  if (c.yearly ? c.yearly.spent / c.yearly.plan >= 0.8 : c.planned && c.spent / c.planned >= 0.8) return 1
+  if (c.planned !== undefined && planRatio(c) >= close) return 1
   if (c.planned) return 2
   return 3
 }
@@ -387,9 +397,12 @@ function SpendBar({ report }: { report: MonthReport }) {
 function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; report: MonthReport; onAdd: () => void }) {
   const [open, setOpen] = useState(false)
   const info = planCategory[c.category]
+  const { data } = useStore()
   const msg = categoryMessage(c, report.month, report.progress, money)
-  const ratio = c.yearly ? c.yearly.spent / c.yearly.plan : c.planned ? c.spent / c.planned : 0
-  const barTone: Tone = c.planned === undefined ? 'even' : ratio > 1 ? 'over' : c.yearly ? 'on-track' : !report.current ? 'saved' : ratio >= 0.8 ? 'warn' : 'on-track'
+  const ratio = planRatio(c)
+  // "Close to the plan" is where the household's budget alerts start (80% when they're off).
+  const close = (alertPercent(data.settings) || 80) / 100
+  const barTone: Tone = c.planned === undefined ? 'even' : ratio > 1 ? 'over' : !report.current && !c.yearly ? 'saved' : ratio >= close ? 'warn' : 'on-track'
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-slate-50/70 sm:px-5">
@@ -613,7 +626,17 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
           ))}
         </ul>
         <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-500">Applies from this month on. Past months keep the plan they had{plan ? `; last changed ${formatDate(plan.updatedAt.slice(0, 10))}` : ''}.</p>
+          <div className="space-y-1 text-xs text-slate-500">
+            <p>Applies from this month on. Past months keep the plan they had{plan ? `; last changed ${formatDate(plan.updatedAt.slice(0, 10))}` : ''}.</p>
+            <p>
+              {alertPercent(data.settings)
+                ? `Phones get a morning alert once a category reaches ${alertPercent(data.settings)}% of its plan.`
+                : 'Budget alerts on phones are off.'}{' '}
+              <Link to="/settings" className="font-medium text-brand-600 hover:text-brand-700">
+                Change
+              </Link>
+            </p>
+          </div>
           <Button onClick={save}>{saved ? 'Saved ✓' : 'Save plan'}</Button>
         </div>
       </Card>
