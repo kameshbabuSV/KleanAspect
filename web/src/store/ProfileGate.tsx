@@ -74,11 +74,22 @@ export function ProfileGate({ children }: { children: ReactNode }) {
   }, [open])
   const navigate = useNavigate()
 
+  // Where to go once the opened profile's pages are on screen (e.g. the invite window). Navigating only after
+  // they have rendered means nothing that runs while the profile opens can send it back to the dashboard.
+  const goTo = useRef<string | null>(null)
+  useEffect(() => {
+    if (!open || !goTo.current) return
+    const to = goTo.current
+    goTo.current = null
+    navigate(to)
+  }, [open, navigate])
+
   const opened = useCallback(
-    (o: Opened, created?: boolean) => {
+    (o: Opened, created?: boolean, to?: string) => {
       // A new profile, or someone else's, starts on the dashboard. The same person coming back after the lock
-      // (or opening from a notification) stays on the page they were on.
-      if (created || (last.current && last.current !== o.profile.id)) navigate('/', { replace: true })
+      // (or opening from a notification) stays on the page they were on. `to` (from the profiles screen) wins.
+      goTo.current = to ?? null
+      if (!to && (created || (last.current && last.current !== o.profile.id))) navigate('/', { replace: true })
       const saved: SavedProfile = { profileId: o.profile.id, role: o.profile.role, token: o.token, at: Date.now() }
       sessionStorage.setItem(sessionKey(accountId), JSON.stringify(saved))
       setProfileToken(o.token ?? null)

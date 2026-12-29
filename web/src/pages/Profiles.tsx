@@ -4,7 +4,7 @@ import { AvatarPicker, AvatarPreview } from '../components/AvatarPicker'
 import { Badge, Button, Card, Field, Input, MoneyInput, Select, cx } from '../components/ui'
 import { avatarColors, currencies, currencyInfo, guessCurrency, timezoneForCurrency } from '../lib/locale'
 import { RelationshipPicker } from '../components/RelationshipPicker'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../store/Auth'
 import { useHouseholds } from '../store/Households'
 import { BiometricCancelled, biometricAvailable, biometricName, enrolledHere, enrollThisDevice, forgetEnrolled, getAssertion, type BiometricChallenge } from '../lib/biometric'
@@ -28,10 +28,9 @@ type Screen =
   | { kind: 'claim'; profile: ProfileCard }
   | { kind: 'offer-biometric'; opened: Opened }
 
-export function ProfileScreens({ backend, remote, onOpened }: { backend: ProfileBackend; remote: boolean; onOpened: (o: Opened, created?: boolean) => void }) {
+export function ProfileScreens({ backend, remote, onOpened }: { backend: ProfileBackend; remote: boolean; onOpened: (o: Opened, created?: boolean, to?: string) => void }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [profiles, setProfiles] = useState<ProfileCard[]>([])
-  const navigate = useNavigate()
   const { reviewer } = useAuth()
 
   const load = useCallback(async () => {
@@ -101,10 +100,7 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
                 ? `Demo PIN: ${REVIEWER.pin}`
                 : undefined
           }
-          onOpened={(o) => {
-            onOpened(o)
-            if (screen.invite) navigate('/household?invite=1')
-          }}
+          onOpened={(o) => onOpened(o, false, screen.invite ? '/household?invite=1' : undefined)}
           onForgot={() => setScreen({ kind: 'set-pin', profile: screen.profile, forgot: true })}
           onNeedsPin={() => setScreen({ kind: 'set-pin', profile: { ...screen.profile, hasPin: false }, forgot: false })}
         />

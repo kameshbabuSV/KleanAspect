@@ -108,9 +108,13 @@ export function Household() {
   const { mode } = useAuth()
   // "Invite a member" on the profiles screen lands here with ?invite=1 once the admin has entered their PIN.
   const [params, setParams] = useSearchParams()
+  // Watched all the time, not only on the first render, so it also works when this page is already open.
   const [inviting, setInviting] = useState(() => params.get('invite') === '1')
   useEffect(() => {
-    if (params.has('invite')) setParams({}, { replace: true })
+    if (!params.has('invite')) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the link that asked for the window
+    if (params.get('invite') === '1') setInviting(true)
+    setParams({}, { replace: true })
   }, [params, setParams])
   const invite = inviting && isAdmin && mode === 'supabase' && <InviteModal open onClose={() => setInviting(false)} />
   const [picking, setPicking] = useState<{ kind: 'responsible' | 'owner'; row: ResponsibilityRow } | null>(null)
