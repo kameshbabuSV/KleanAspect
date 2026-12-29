@@ -106,7 +106,7 @@ public static class ProfileEndpoints
                 Color = input.Color,
                 Avatar = input.Avatar,
                 Salary = input.Salary,
-                Relationship = input.Relationship,
+                Relationship = input.Relationship?.Trim() is { Length: > 0 } r ? r[..Math.Min(r.Length, 40)] : null,
                 Email = first ? account.Email : input.Email?.Trim() ?? "",
             };
             // The first profile a joined login makes in this household is that login's own.
@@ -159,7 +159,7 @@ public static class ProfileEndpoints
                 Name = name,
                 Color = input.Color ?? "bg-sky-600",
                 Avatar = input.Avatar,
-                Relationship = input.Relationship,
+                Relationship = input.Relationship?.Trim() is { Length: > 0 } r ? r[..Math.Min(r.Length, 40)] : null,
                 AwaitingInvite = true,
             };
             if (existing.Any(p => p.Id == profile.Id)) return Error(409, "invalid", "That id is taken.");

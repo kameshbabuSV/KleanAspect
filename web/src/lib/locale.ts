@@ -79,4 +79,5 @@ export const allTimezones = currencies.flatMap((c) => c.timezones).filter((t, i,
 
 export const avatarChoices = ['😀', '😎', '🧑‍💻', '👩', '👨', '👵', '👴', '🧒', '🦁', '🐼', '🦊', '🌻']
 export const avatarColors = ['bg-sky-600', 'bg-rose-500', 'bg-amber-500', 'bg-emerald-600', 'bg-violet-600', 'bg-teal-600', 'bg-orange-500', 'bg-slate-600']
-export const relationships = ['Spouse', 'Partner', 'Parent', 'Child', 'Sibling', 'Roommate', 'Other']
+/** To the admin. Anything else is typed in as custom. */
+export const relationships = ['Spouse', 'Partner', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Grandparent', 'Grandchild', 'In-law', 'Relative', 'Roommate', 'Friend']

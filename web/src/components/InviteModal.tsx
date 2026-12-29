@@ -1,3 +1,4 @@
+import { RelationshipPicker } from './RelationshipPicker'
 import { Check, Copy, MessageCircle, QrCode, Share2, Smartphone, UserPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { newId } from '../lib/format'
@@ -80,7 +81,7 @@ export function InviteModal({ open, onClose, profile }: { open: boolean; onClose
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Meera" autoFocus />
           </Field>
           <Field label="Relationship (optional)">
-            <Input value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="e.g. Wife" />
+            <RelationshipPicker value={relationship} onChange={setRelationship} optional />
           </Field>
           {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
