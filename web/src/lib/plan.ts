@@ -268,9 +268,13 @@ export function firstMonth(data: AppData, today: ISODate): string {
   return monthOf(dates.reduce((m, d) => (d < m ? d : m), today))
 }
 
-/** The plan in force in a month: its own, or the latest one before it. */
+/**
+ * The plan in force in a month: its own, or the latest one before it. A month from before the first plan
+ * (a statement imported for earlier months) is measured against the first plan.
+ */
 export function planFor(data: Pick<AppData, 'monthPlans'>, month: string): MonthPlan | undefined {
-  return data.monthPlans.filter((p) => p.id <= month).sort((a, b) => b.id.localeCompare(a.id))[0]
+  const plans = [...data.monthPlans].sort((a, b) => b.id.localeCompare(a.id))
+  return plans.find((p) => p.id <= month) ?? plans.at(-1)
 }
 
 export interface PlanLine {

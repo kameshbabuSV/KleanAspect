@@ -68,8 +68,15 @@ export function Budget() {
           onChange={(v) => setParams(v === 'report' ? {} : { tab: v }, { replace: true })}
         />
       </div>
-      {tab === 'report' && <Report />}
-      {tab === 'plan' && <PlanEditor onSaved={() => setParams({}, { replace: true })} />}
+      {tab === 'report' && <Report key={params.get('month') ?? ''} initialMonth={params.get('month') ?? undefined} />}
+      {tab === 'plan' && (
+        <PlanEditor
+          key={params.get('month') ?? ''}
+          forMonth={params.get('month') ?? undefined}
+          // Back to the report of the month that was planned.
+          onSaved={(m) => setParams(m ? { month: m } : {}, { replace: true })}
+        />
+      )}
       {tab === 'subcategories' && <Subcategories />}
       {adding && <AddSpendModal onClose={() => setAdding(false)} />}
     </div>
@@ -78,10 +85,10 @@ export function Budget() {
 
 // ---------------------------------------------------------------- Report
 
-function Report() {
+function Report({ initialMonth }: { initialMonth?: string }) {
   const { data, today } = useStore()
   const thisMonth = monthOf(today)
-  const [month, setMonth] = useState(thisMonth)
+  const [month, setMonth] = useState(initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) && initialMonth < thisMonth ? initialMonth : thisMonth)
   const [scope, setScope] = useState<'household' | Id>('household')
   const [addFor, setAddFor] = useState<PlanCategory | null>(null)
   const people = data.users.filter((u) => !data.household || data.household.members.some((m) => m.userId === u.id && m.status === 'active'))
@@ -194,7 +201,18 @@ function Report() {
       )}
 
       <Card>
-        <CardHeader title="By category" subtitle={userId ? 'Compared with the month before' : 'Spent against the plan'} icon={PieChart} />
+        <CardHeader
+          title="By category"
+          subtitle={userId ? 'Compared with the month before' : 'Spent against the plan'}
+          icon={PieChart}
+          action={
+            !userId && month < thisMonth ? (
+              <Link to={`?tab=plan&month=${month}`} className="text-sm font-medium text-brand-600 hover:text-brand-700">
+                Change plan for {formatMonth(`${month}-01`).split(' ')[0]}
+              </Link>
+            ) : undefined
+          }
+        />
         {report.categories.length ? (
           <ul className="divide-y divide-slate-100">
             {report.categories
@@ -543,9 +561,14 @@ function short(n: number) {
 
 // ---------------------------------------------------------------- Plan & income
 
-function PlanEditor({ onSaved }: { onSaved: () => void }) {
+function PlanEditor({ onSaved, forMonth }: { onSaved: (month?: string) => void; forMonth?: string }) {
   const { data, today, savePlan } = useStore()
-  const month = monthOf(today)
+  const thisMonth = monthOf(today)
+  // A past month (from its report's "Change plan" link), or this month.
+  const past = !!forMonth && /^\d{4}-\d{2}$/.test(forMonth) && forMonth < thisMonth
+  const month = past ? forMonth! : thisMonth
+  const monthName = formatMonth(`${month}-01`)
+  const nextPlan = data.monthPlans.filter((p) => p.id > month).sort((a, b) => a.id.localeCompare(b.id))[0]
   const byCategory = (m: string) => {
     const spends = spendsIn(data, m)
     return Object.fromEntries(planCategories.map((c) => [c.value, spends.filter((s) => s.category === c.value).reduce((t, s) => t + s.amount, 0)])) as Record<PlanCategory, number>
@@ -577,9 +600,12 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
   const plan = planFor(data, month)
 
   const save = () => {
-    savePlan(Object.fromEntries(planCategories.map((c) => [c.value, { amount: values[c.value] === '' ? 0 : (values[c.value] as number), every: everyFor(c.value) }])))
+    savePlan(
+      Object.fromEntries(planCategories.map((c) => [c.value, { amount: values[c.value] === '' ? 0 : (values[c.value] as number), every: everyFor(c.value) }])),
+      past ? month : undefined,
+    )
     setSaved(true)
-    setTimeout(onSaved, 600)
+    setTimeout(() => onSaved(past ? month : undefined), 600)
   }
   const useLastMonth = () => {
     setSaved(false)
@@ -591,7 +617,7 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Card>
         <CardHeader
-          title={`Plan from ${formatMonth(today)}`}
+          title={past ? `Plan for ${monthName}` : `Plan from ${formatMonth(today)}`}
           subtitle="Type what you mean to spend on each. For something paid every few months (a bill every 2 months, fees, insurance), type what you pay each time and pick how often. Leave a box empty to just track it."
           icon={Target}
           action={
@@ -614,8 +640,8 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
                   {c.label}
                 </span>
                 <span className="block text-xs text-slate-400">
-                  {now[c.value] ? <span className="text-slate-600">{money(Math.round(now[c.value]))} spent this month</span> : 'Nothing spent this month'}
-                  {last[c.value] ? ` · ${money(Math.round(last[c.value]))} last month` : ''}
+                  {now[c.value] ? <span className="text-slate-600">{money(Math.round(now[c.value]))} spent {past ? `in ${monthName}` : 'this month'}</span> : `Nothing spent ${past ? `in ${monthName}` : 'this month'}`}
+                  {last[c.value] ? ` · ${money(Math.round(last[c.value]))} ${past ? 'the month before' : 'last month'}` : ''}
                 </span>
                 {everyFor(c.value) > 1 && (
                   <Typical
@@ -639,7 +665,16 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
         </ul>
         <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1 text-xs text-slate-500">
-            <p>Applies from this month on. Past months keep the plan they had{plan ? `; last changed ${formatDate(plan.updatedAt.slice(0, 10))}` : ''}.</p>
+            {past ? (
+              <p>
+                {nextPlan ? `Only ${monthName} changes: ${formatMonth(`${nextPlan.id}-01`)} keeps its own plan.` : `Applies from ${monthName} until a later month has its own plan.`}{' '}
+                <Link to="?tab=plan" className="font-medium text-brand-600 hover:text-brand-700">
+                  Plan this month instead
+                </Link>
+              </p>
+            ) : (
+              <p>Applies from this month on. Past months keep the plan they had{plan ? `; last changed ${formatDate(plan.updatedAt.slice(0, 10))}` : ''}.</p>
+            )}
             <p>
               {alertPercent(data.settings)
                 ? `Phones get a morning alert once a category reaches ${alertPercent(data.settings)}% of its plan.`
@@ -654,9 +689,10 @@ function PlanEditor({ onSaved }: { onSaved: () => void }) {
       </Card>
 
       <div className="space-y-6">
-        <Salaries />
+        {/* Salaries are today's; a past month keeps the ones it remembered. */}
+        {!past && <Salaries />}
         <Card className="p-5">
-          <p className="text-sm font-medium text-slate-500">This month</p>
+          <p className="text-sm font-medium text-slate-500">{past ? monthName : 'This month'}</p>
           <dl className="mt-3 space-y-2 text-sm">
             <Row label="Household income" value={money(Math.round(report.income))} strong />
             <Row label="Planned spending" value={`− ${money(planned)}`} />

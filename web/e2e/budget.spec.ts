@@ -116,3 +116,22 @@ test('a bill paid every 2 months is planned per payment and judged over 2 months
   await page.getByRole('button', { name: 'Plan & income' }).click()
   await expect(page.getByLabel('Bills & utilities: how often')).toHaveValue('2')
 })
+
+test('a past month gets its own plan from its report, and this month keeps its plan', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Monthly budget')
+  const thisMonthsGroceries = await page.getByRole('button', { name: /Groceries/ }).first().textContent()
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  const monthName = (await page.getByRole('heading', { level: 2 }).first().textContent())!.split(' ')[0]
+  await page.getByRole('link', { name: `Change plan for ${monthName}` }).click()
+  await expect(page.getByText(new RegExp(`^Plan for ${monthName}`))).toBeVisible()
+  await expect(page.getByText(/Only .* changes: .* keeps its own plan\./)).toBeVisible()
+  await page.getByLabel('Groceries plan').fill('4321')
+  await page.getByRole('button', { name: 'Save plan' }).click()
+
+  // Back on that month's report, with its new plan.
+  await expect(page.getByRole('heading', { level: 2, name: new RegExp(monthName) })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Groceries/ }).first()).toContainText('₹4,321')
+  await page.getByRole('button', { name: 'This month', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Groceries/ }).first()).toHaveText(thisMonthsGroceries!)
+})

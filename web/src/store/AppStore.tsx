@@ -6,7 +6,7 @@ import { autoInstalmentId, autoInstalments } from '../lib/sip'
 import { newId } from '../lib/format'
 import { timezoneForCurrency } from '../lib/locale'
 import { nextRenewal } from '../lib/recurrence'
-import { syncOccurrences } from '../lib/selectors'
+import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
 import { useAuth } from './Auth'
@@ -189,11 +189,13 @@ interface Store {
   setDashboardScope(scope: DashboardScope): void
   /** Changes the open profile's own PIN. Throws PinError("wrong-pin") if the current PIN is wrong. */
   changeMyPin(currentPin: string, pin: string): Promise<void>
-  saveBill(input: BillInput, id?: Id): Id
+  /** `paidPast`: record every due date before today as paid on that date (a new user catching up on last month). */
+  saveBill(input: BillInput, id?: Id, opts?: { paidPast?: boolean }): Id
   setBillStatus(id: Id, status: BillStatus): void
   recordPayment(input: PaymentInput): void
   updateOccurrence(occurrenceId: Id, change: { amountDue?: number; dueDate?: ISODate; minimumDue?: number }): void
-  saveSubscription(input: SubscriptionInput, id?: Id): Id
+  /** `paidPast` (new ones): renewals before today recorded as paid on their dates. */
+  saveSubscription(input: SubscriptionInput, id?: Id, opts?: { paidPast?: boolean }): Id
   setSubscriptionStatus(id: Id, status: SubscriptionStatus): void
   /** Permanently removes a subscription and its renewal history. */
   deleteSubscription(id: Id): void
@@ -215,7 +217,8 @@ interface Store {
   saveBudgets(entries: { category?: UpiCategory; monthlyLimit: number }[]): void
   /** The household's plan from this month on: an amount per plan category (0 or missing: no plan for it). */
   /** This month's plan from here on: an amount per category, for `every` months (1 when missing). */
-  savePlan(lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>): void
+  /** `month` ("2026-11"): a past month's own plan; this month's by default. */
+  savePlan(lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>, month?: string): void
   /** A UPI payment is the same money as a payment already recorded on a bill or subscription: count it once. */
   linkUpiToPayment(txId: Id, paymentId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
@@ -249,7 +252,8 @@ interface Store {
   /** Removes one entry, e.g. an automatic instalment whose debit failed. */
   deleteSavingsTransaction(id: Id): void
   /** Creates or edits a goal. `initialSaved` (new goals only) is recorded as an opening contribution. */
-  saveSavingsGoal(input: SavingsGoalInput, id?: Id, initialSaved?: number): Id
+  /** `paidInstalments` (new SIPs): past instalment dates to record as paid. */
+  saveSavingsGoal(input: SavingsGoalInput, id?: Id, initialSaved?: number, paidInstalments?: ISODate[]): Id
   /** Records a SIP's latest market value. */
   updateSipValue(id: Id, value: number): void
   saveVehicle(input: VehicleInput, id?: Id): Id
@@ -480,7 +484,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   )
 
   const saveBill = useCallback(
-    (input: BillInput, id?: Id) => {
+    (input: BillInput, id?: Id, opts?: { paidPast?: boolean }) => {
       const billId = id ?? newId('b')
       setRaw((s) => {
         const existing = s.bills.find((b) => b.id === billId)
@@ -491,10 +495,30 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         )
         const others = s.occurrences.filter((o) => o.billId !== billId)
         const mine = s.occurrences.filter((o) => o.billId === billId)
+        const occurrences = syncOccurrences(bill, mine, s.payments, today, !existing, existing?.recurrence.startDate)
+        const paidAlready = new Set(s.payments.filter((p) => p.itemId === billId).map((p) => p.occurrenceId))
+        // Only the past due dates this save added (the same ones the form listed), never older overdue ones.
+        const added = new Set(pastDueDates(bill.recurrence, today, existing?.recurrence.startDate))
+        const caughtUp: Payment[] = opts?.paidPast
+          ? occurrences
+              .filter((o) => added.has(o.dueDate) && !paidAlready.has(o.id))
+              .map((o) => ({
+                id: newId('p'),
+                itemKind: 'bill',
+                itemId: billId,
+                occurrenceId: o.id,
+                amount: o.amountDue,
+                paidOn: o.dueDate,
+                method: bill.paymentMethod,
+                paidByUserId: bill.responsibleUserId ?? s.currentUserId,
+                recordedAt: stamp(),
+              }))
+          : []
         return {
           ...s,
           bills: existing ? s.bills.map((b) => (b.id === billId ? bill : b)) : [...s.bills, bill],
-          occurrences: [...others, ...syncOccurrences(bill, mine, s.payments, today, !existing)],
+          occurrences: [...others, ...occurrences],
+          payments: caughtUp.length ? [...s.payments, ...caughtUp] : s.payments,
         }
       })
       return billId
@@ -557,7 +581,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [setRaw])
 
   const saveSubscription = useCallback(
-    (input: SubscriptionInput, id?: Id) => {
+    (input: SubscriptionInput, id?: Id, opts?: { paidPast?: boolean }) => {
       const subId = id ?? newId('s')
       setRaw((s) => {
         const existing = s.subscriptions.find((x) => x.id === subId)
@@ -571,12 +595,32 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             subscriptions: s.subscriptions.map((x) => (x.id === subId ? own({ ...existing, ...input, priceHistory }, existing, s.currentUserId) : x)),
           }
         }
+        // Catching up: renewals before today recorded as paid on their dates; the next renewal moves past today.
+        const past = opts?.paidPast && !input.trialEndsOn ? pastRenewals(input.nextRenewalDate, input.billingCycle, today) : null
+        const since = past?.dates[0] && past.dates[0] < today ? past.dates[0] : today
         const sub: Subscription = own(
-          { ...input, id: subId, createdOn: today, createdByUserId: s.currentUserId, priceHistory: [{ effectiveOn: today, price: input.price }] },
+          {
+            ...input,
+            ...(past ? { nextRenewalDate: past.next } : {}),
+            id: subId,
+            createdOn: today,
+            createdByUserId: s.currentUserId,
+            priceHistory: [{ effectiveOn: since, price: input.price }],
+          },
           undefined,
           s.currentUserId,
         )
-        return { ...s, subscriptions: [...s.subscriptions, sub] }
+        const paid: Payment[] = (past?.dates ?? []).map((d) => ({
+          id: newId('p'),
+          itemKind: 'subscription',
+          itemId: subId,
+          amount: input.price,
+          paidOn: d,
+          method: input.paymentMethod,
+          paidByUserId: input.responsibleUserId ?? s.currentUserId,
+          recordedAt: stamp(),
+        }))
+        return { ...s, subscriptions: [...s.subscriptions, sub], payments: paid.length ? [...s.payments, ...paid] : s.payments }
       })
       return subId
     },
@@ -643,7 +687,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [setRaw])
 
   const saveSavingsGoal = useCallback(
-    (input: SavingsGoalInput, id?: Id, initialSaved?: number) => {
+    (input: SavingsGoalInput, id?: Id, initialSaved?: number, paidInstalments?: ISODate[]) => {
       const goalId = id ?? newId('g')
       setRaw((s) => {
         const existing = s.savingsGoals.find((g) => g.id === goalId)
@@ -654,6 +698,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         const opening: SavingsTransaction[] = initialSaved
           ? [{ id: newId('t'), goalId, type: 'contribution', amount: initialSaved, date: today, byUserId: s.currentUserId, note: 'Already saved when the goal was created' }]
           : []
+        // Catching up on a SIP that began before today: its past instalments, each on its own date.
+        for (const d of paidInstalments ?? [])
+          if (d < today) opening.push({ id: autoInstalmentId(goalId, d), goalId, type: 'contribution', amount: input.plannedMonthly, date: d, byUserId: input.responsibleUserId ?? s.currentUserId })
         if (initialSaved && goal.targetAmount > 0 && initialSaved >= goal.targetAmount) goal.status = 'completed'
         return { ...s, savingsGoals: [...s.savingsGoals, goal], savingsTransactions: [...s.savingsTransactions, ...opening] }
       })
@@ -1054,9 +1101,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     })
   }, [setRaw])
 
-  const savePlan = useCallback((lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>) => {
+  const savePlan = useCallback((lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>, forMonth?: string) => {
     setRaw((s) => {
-      const month = monthOf(today)
+      const current = monthOf(today)
+      const month = forMonth && forMonth < current ? forMonth : current
+      // A past month keeps the salaries it already remembered; this month notes today's.
+      const remembered = month < current ? s.monthPlans.find((p) => p.id === month)?.salaries : undefined
       const plan: MonthPlan = {
         id: month,
         amounts: Object.entries(lines)
@@ -1066,7 +1116,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             // Every 12 months is also saved the way older versions read a yearly line.
             return every === 1 ? { category, amount: l!.amount } : { category, amount: l!.amount, every, ...(every === 12 && { period: 'year' as const }) }
           }),
-        salaries: salarySnapshot(s),
+        salaries: remembered?.length ? remembered : salarySnapshot(s),
         updatedByUserId: s.currentUserId,
         updatedAt: stamp(),
       }
