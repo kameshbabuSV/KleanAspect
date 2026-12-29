@@ -186,7 +186,7 @@ public static class DataEndpoints
                 }
             }
 
-            var see = await Visibility.LoadAsync(db, me);
+            var see = await Visibility.LoadAsync(db, me, admin);
             // A device's first upload of older data would flood the history: summarise it instead.
             var log = new ActivityLog(me, DateTimeOffset.UtcNow, await ItemNames.LoadAsync(db, changes), detailed: Count(changes) <= 200);
 
@@ -404,12 +404,15 @@ public static class DataEndpoints
 public class Visibility
 {
     public required string Me { get; init; }
+    /// <summary>The household's admin: may delete and hand over any shared bill, subscription, vehicle or goal.</summary>
+    public bool Admin { get; init; }
     HashSet<string> _bills = [], _subscriptions = [], _vehicles = [], _goals = [];
 
     /// <summary>Reads the ids of the parent records hidden from <paramref name="me"/> (as stored before this request's changes).</summary>
-    public static async Task<Visibility> LoadAsync(AppDbContext db, string me) => new()
+    public static async Task<Visibility> LoadAsync(AppDbContext db, string me, bool admin = false) => new()
     {
         Me = me,
+        Admin = admin,
         _bills = (await db.Bills.Where(x => x.IsPrivate && x.OwnerUserId != me).Select(x => x.Id).ToListAsync()).ToHashSet(),
         _subscriptions = (await db.Subscriptions.Where(x => x.IsPrivate && x.OwnerUserId != me).Select(x => x.Id).ToListAsync()).ToHashSet(),
         _vehicles = (await db.Vehicles.Where(x => x.IsPrivate && x.OwnerUserId != me).Select(x => x.Id).ToListAsync()).ToHashSet(),
@@ -434,14 +437,21 @@ public class Visibility
 
     public List<T> Filter<T>(List<T> records) where T : IRecord => records.Where(r => CanSee(r)).ToList();
 
+    /// <summary>Who may delete an owned item or hand it to someone else: its owner, or the admin.</summary>
+    public bool CanManage(OwnedItem item) => item.OwnerUserId == Me || Admin;
+
     /// <summary>
     /// Sync rules: hidden records are untouchable, and only a record's owner may turn it private
-    /// (so nobody can hide someone else's bill from the rest of the household).
+    /// (so nobody can hide someone else's bill from the rest of the household). A bill, subscription,
+    /// vehicle or goal is deleted, or given a new owner, only by its owner or the admin.
     /// </summary>
     public DataEndpoints.Rules<T> Rules<T>(Action<T, T>? updateExisting = null, Action<T?, T>? prepare = null) where T : class, IRecord => new()
     {
         CanSee = r => CanSee(r),
-        CanWrite = (saved, sent) => !(sent is IPrivatable { IsPrivate: true } && saved is IPrivatable { IsPrivate: false } before && before.PrivateTo != Me),
+        CanWrite = (saved, sent) =>
+            !(sent is IPrivatable { IsPrivate: true } && saved is IPrivatable { IsPrivate: false } before && before.PrivateTo != Me)
+            && !(saved is OwnedItem was && sent is OwnedItem now && was.OwnerUserId != now.OwnerUserId && !CanManage(was)),
+        CanDelete = saved => saved is not OwnedItem item || CanManage(item),
         UpdateExisting = updateExisting,
         Prepare = prepare,
     };

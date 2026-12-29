@@ -34,13 +34,13 @@ test('an item can be edited, reassigned and handed over from wherever it shows',
   await expect(page.getByRole('dialog', { name: 'Who’s responsible?' }).getByRole('button', { name: /Lekhaa/ }).locator('svg.lucide-check')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  // Hand it over: once Lekhaa owns it, Kamesh can't transfer it any more.
+  // Hand it over: once Lekhaa owns it, Kamesh can still transfer it, because he is the admin.
   await menuFor(page, 'Broadband').click()
   await page.getByRole('menuitem', { name: 'Transfer ownership…' }).click()
   await page.getByRole('dialog', { name: 'Transfer ownership to…' }).getByRole('button', { name: /Lekhaa/ }).click()
   await page.getByRole('button', { name: 'Transfer ownership' }).click()
   await menuFor(page, 'Broadband').click()
-  await expect(page.getByRole('menuitem', { name: 'Transfer ownership…' })).toBeDisabled()
+  await expect(page.getByRole('menuitem', { name: 'Transfer ownership…' })).toBeEnabled()
   await page.keyboard.press('Escape')
 
   // The Household list can edit too.

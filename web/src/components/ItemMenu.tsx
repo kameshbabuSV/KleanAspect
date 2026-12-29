@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ArrowRightLeft, Check, ExternalLink, Pencil, UserCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -54,7 +55,7 @@ export function targetOf(item: DueItem, data: ReturnType<typeof useStore>['data'
 
 /** The menu items for an item, and the popups they open. Use `items` inside an existing ⋯ menu, or `<ItemMenu>`. */
 export function useItemActions() {
-  const { data, setResponsible, setOwner } = useStore()
+  const { data, setResponsible, setOwner, isAdmin } = useStore()
   const members = useMembers()
   const navigate = useNavigate()
   const location = useLocation()
@@ -91,8 +92,8 @@ export function useItemActions() {
       shared && owned && {
         label: 'Transfer ownership…',
         icon: ArrowRightLeft,
-        disabled: owned.ownerUserId !== me,
-        title: owned.ownerUserId === me ? undefined : `Owned by ${firstName(owned.ownerUserId)} — only they can transfer it`,
+        disabled: !canManage(owned.ownerUserId, me, isAdmin),
+        title: canManage(owned.ownerUserId, me, isAdmin) ? undefined : `Owned by ${firstName(owned.ownerUserId)} — only they or the admin can transfer it`,
         onClick: () => setPicking({ target: t, what: 'owner' }),
       },
       open && t.href && location.pathname + location.search !== t.href && { label: 'Open details', icon: ExternalLink, separated: true, onClick: () => navigate(t.href!) },

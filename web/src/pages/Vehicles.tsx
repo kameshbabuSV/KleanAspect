@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportFuelLogs, exportMaintenance, exportVehicleDocuments, exportVehicles } from '../lib/export'
 import { Bike, Car, FileCheck2, Fuel, Gauge, Pencil, Plus, RefreshCw, Trash2, Wrench } from 'lucide-react'
@@ -20,7 +21,7 @@ type Dialog =
   | null
 
 export function Vehicles() {
-  const { data, today, deleteVehicle, deleteFuelLog, deleteMaintenance, deleteVehicleDocument } = useStore()
+  const { data, today, deleteVehicle, deleteFuelLog, deleteMaintenance, deleteVehicleDocument, isAdmin } = useStore()
   const [params, setParams] = useSearchParams()
   const [confirm, confirmDialog] = useConfirm()
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -72,7 +73,7 @@ export function Vehicles() {
   const latestPrice = priced?.litres ? priced.totalCost / priced.litres : undefined
   const nextRenewal = docs.find((d) => d.expiresOn >= today)
   const perUnit = unit === 'L' ? 'l' : 'kWh'
-  const isOwner = vehicle.ownerUserId === data.currentUserId
+  const isOwner = canManage(vehicle.ownerUserId, data.currentUserId, isAdmin)
 
   const confirmDeleteVehicle = () =>
     confirm({
@@ -142,7 +143,7 @@ export function Vehicles() {
               danger: true,
               separated: true,
               disabled: !isOwner,
-              title: isOwner ? undefined : 'Only the owner can delete this',
+              title: isOwner ? undefined : 'Only the owner or the admin can delete this',
               onClick: confirmDeleteVehicle,
             },
           ]}
@@ -331,7 +332,7 @@ export function Vehicles() {
                               danger: true,
                               separated: true,
                               disabled: !isOwner,
-                              title: isOwner ? undefined : 'Only the owner can delete this',
+                              title: isOwner ? undefined : 'Only the owner or the admin can delete this',
                               onClick: () =>
                                 confirm({
                                   title: `Delete ${documentTypeLabel[d.type].toLowerCase()} record?`,

@@ -1,3 +1,4 @@
+import { canManage, ownerOf } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportBills, exportPayments } from '../lib/export'
 import { PaymentReceipt } from '../components/Receipts'
@@ -26,6 +27,7 @@ export function billDeleteConfirm(bill: Bill, data: AppData, onDelete: () => voi
     onConfirm: onDelete,
     message: (
       <div className="space-y-2">
+        {ownerOf(data, bill.ownerUserId) && <p className="font-medium text-slate-800">This is {ownerOf(data, bill.ownerUserId)} bill. Deleting it removes it for everyone in the household.</p>}
         <p>
           This removes the bill, its schedule{pays.length ? ` and ${pays.length} recorded payment${pays.length > 1 ? 's' : ''} (${money(total)})` : ''}. This can't be undone.
         </p>
@@ -269,7 +271,7 @@ function BillTable({
   onStatus: (id: string, s: Bill['status']) => void
   onDelete: (b: Bill) => void
 }) {
-  const { today, data } = useStore()
+  const { today, data, isAdmin } = useStore()
   const currentUserId = data.currentUserId
   if (!rows.length) return <EmptyState icon={Receipt} title="No bills here" />
   return (
@@ -344,8 +346,8 @@ function BillTable({
                           icon: Trash2,
                           danger: true,
                           separated: b.status !== 'archived',
-                          disabled: b.ownerUserId !== currentUserId,
-                          title: b.ownerUserId === currentUserId ? undefined : 'Only the owner can delete this',
+                          disabled: !canManage(b.ownerUserId, currentUserId, isAdmin),
+                          title: canManage(b.ownerUserId, currentUserId, isAdmin) ? undefined : 'Only the owner or the admin can delete this',
                           onClick: () => onDelete(b),
                         },
                       ]}
