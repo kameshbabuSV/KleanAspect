@@ -41,12 +41,12 @@ Two public pages, `/privacy` and `/terms`, readable without signing in, like `/d
 - [x] Tighten Supabase Auth: sign-in limit 60, codes 15, sign-ups 15 per 5 minutes; passwords of 12+ characters with all four kinds; codes expire after 15 minutes. (Done 24 Dec.)
 - [x] Limit requests on our API: PIN, sensitive actions, uploads and a general limit. (Branch feature/api-rate-limits.)
 - [ ] CAPTCHA (Cloudflare Turnstile) on sign-in, sign-up and forgot password. Turn it on in Supabase only after the app sends the token.
-- [ ] Make the API turn RLS on for every table at start-up, so new tables can't be missed.
+- [x] Make the API turn RLS on for every table at start-up, so new tables can't be missed. (Branch feature/launch-readiness.)
 - [ ] Add error tracking (Sentry, free tier).
 
 ## Setup
 - [ ] Set up Resend: domain `send.kleanaspect.app`, then `Reminders__ResendApiKey` and `Reminders__EmailFrom` in Render.
-- [ ] Change the Supabase email templates to say KleanAspect.
+- [ ] Paste the KleanAspect email templates into Supabase (`supabase/email-templates/`, see the README there).
 - [ ] Register kleanaspect.com and kleanaspect.app (Cloudflare), and point the custom domain at Render.
 
 ## Product

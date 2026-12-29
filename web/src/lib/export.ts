@@ -667,7 +667,7 @@ export function exportDocuments(data: AppData, today: string) {
   downloadCsv(
     "documents",
     today,
-    ["Title", "Kind", "Number", "Belongs to", "Issued on", "Expires on", "Remind (days before)", "File attached", "Notes", "Added by"],
+    ["Title", "Kind", "Number (IDs: last 4 only)", "Belongs to", "Issued on", "Expires on", "Remind (days before)", "File attached", "Notes", "Added by"],
     [...data.documents]
       .sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999"))
       .map((d) => [

@@ -95,6 +95,18 @@ if (!string.IsNullOrEmpty(connectionString) && app.Configuration.GetValue<bool>(
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
+// Every table, including any a migration just added, stays unreachable through Supabase's public Data API.
+if (!string.IsNullOrEmpty(connectionString))
+{
+    using var scope = app.Services.CreateScope();
+    try
+    {
+        var changed = await DatabaseSecurity.EnableRowLevelSecurityAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        if (changed.Count > 0) app.Logger.LogWarning("Row-level security was off for {Tables}; turned it on", string.Join(", ", changed));
+    }
+    catch (Exception e) { app.Logger.LogError(e, "Couldn't check row-level security on the tables"); }
+}
+
 // Create the private receipts bucket if storage is configured (no-op otherwise).
 using (var scope = app.Services.CreateScope())
 {

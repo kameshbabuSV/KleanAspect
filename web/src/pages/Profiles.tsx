@@ -11,6 +11,7 @@ import { BiometricCancelled, biometricAvailable, biometricName, enrolledHere, en
 import { setProfileToken } from '../lib/api'
 import { isPin, PinError, type Opened, type ProfileBackend, type ProfileCard } from '../store/profiles'
 import { BrandMark, Wordmark } from '../components/Brand'
+import { REVIEWER } from '../lib/reviewer'
 import type { CurrencyCode } from '../types'
 
 // What people see after signing in: pick your profile and enter its PIN, add yourself as a new
@@ -31,6 +32,7 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [profiles, setProfiles] = useState<ProfileCard[]>([])
   const navigate = useNavigate()
+  const { reviewer } = useAuth()
 
   const load = useCallback(async () => {
     setScreen({ kind: 'loading' })
@@ -92,7 +94,13 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
           profile={screen.profile}
           backend={backend}
           onBack={back}
-          note={screen.invite ? `Only ${screen.profile.name}, the admin, can invite someone. Enter ${screen.profile.name}'s PIN to make the link.` : undefined}
+          note={
+            screen.invite
+              ? `Only ${screen.profile.name}, the admin, can invite someone. Enter ${screen.profile.name}'s PIN to make the link.`
+              : reviewer
+                ? `Demo PIN: ${REVIEWER.pin}`
+                : undefined
+          }
           onOpened={(o) => {
             onOpened(o)
             if (screen.invite) navigate('/household?invite=1')

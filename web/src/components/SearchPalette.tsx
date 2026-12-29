@@ -1,3 +1,4 @@
+import { documentNumberText } from '../lib/documents'
 import { Car, CreditCard, FileText, PiggyBank, Repeat, Search, Smartphone, StickyNote, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -63,7 +64,7 @@ function Palette({ onClose, pages }: { onClose: () => void; pages: PageLink[] })
       add({ key: `v:${v.id}`, icon: Car, title: v.name, detail: v.registration, href: `/vehicles?v=${v.id}`, group: 'Vehicles' }, score(v.name, v.registration))
     for (const g of data.savingsGoals) add({ key: `g:${g.id}`, icon: PiggyBank, title: g.name, detail: 'Savings', href: `/savings?g=${g.id}`, group: 'Savings' }, score(g.name))
     for (const d of data.documents)
-      add({ key: `d:${d.id}`, icon: FileText, title: d.title, detail: [householdDocumentKindLabel[d.kind], d.number, d.expiresOn && `expires ${formatDate(d.expiresOn)}`].filter(Boolean).join(' · '), href: `/documents?d=${d.id}`, group: 'Documents' }, score(d.title, d.number, d.notes, householdDocumentKindLabel[d.kind]))
+      add({ key: `d:${d.id}`, icon: FileText, title: d.title, detail: [householdDocumentKindLabel[d.kind], d.number && documentNumberText(d.kind, d.number), d.expiresOn && `expires ${formatDate(d.expiresOn)}`].filter(Boolean).join(' · '), href: `/documents?d=${d.id}`, group: 'Documents' }, score(d.title, d.number, d.notes, householdDocumentKindLabel[d.kind]))
     for (const c of data.customReminders) add({ key: `r:${c.id}`, icon: StickyNote, title: c.title, detail: `Reminder · ${formatDate(c.date)}`, href: '/reminders', group: 'Reminders' }, score(c.title, c.notes))
     // UPI payments: newest few per merchant only.
     const upi = [...data.upiTransactions].sort((a, b) => b.date.localeCompare(a.date))

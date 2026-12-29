@@ -257,7 +257,7 @@ public static class DataEndpoints
                 },
             }, log.For<MonthPlan>("monthPlans", p => ($"plan for {p.Id}", p.Amounts.Sum(a => a.Amount), null)));
             await Apply(db, db.Subcategories, changes.Subcategories, accountId, activity: log.For<Subcategory>("subcategories", x => (x.Name, null, null)));
-            await Apply(db, db.Documents, changes.Documents, accountId, see.Rules<HouseholdDocument>(), log.For<HouseholdDocument>("documents", d => (d.Title, null, d.IsPrivate ? d.OwnerUserId : null)));
+            await Apply(db, db.Documents, changes.Documents, accountId, see.Rules<HouseholdDocument>(prepare: (_, d) => d.Number = HouseholdDocument.SafeNumber(d.Kind, d.Number)), log.For<HouseholdDocument>("documents", d => (d.Title, null, d.IsPrivate ? d.OwnerUserId : null)));
             await Apply(db, db.SettleEntries, changes.SettleEntries, accountId, activity: log.For<SettleEntry>("settleEntries",
                 e => (e.Kind == SettleKind.Settlement ? $"settle-up payment from {n.Profile(e.PaidByUserId)} to {n.Profile(e.ForUserId)}" : $"{e.Title} · paid by {n.Profile(e.PaidByUserId)} for {n.Profile(e.ForUserId)}", e.Amount, null)));
             log.Summarise(Count(changes));
@@ -438,11 +438,12 @@ public class Visibility
     /// Sync rules: hidden records are untouchable, and only a record's owner may turn it private
     /// (so nobody can hide someone else's bill from the rest of the household).
     /// </summary>
-    public DataEndpoints.Rules<T> Rules<T>(Action<T, T>? updateExisting = null) where T : class, IRecord => new()
+    public DataEndpoints.Rules<T> Rules<T>(Action<T, T>? updateExisting = null, Action<T?, T>? prepare = null) where T : class, IRecord => new()
     {
         CanSee = r => CanSee(r),
         CanWrite = (saved, sent) => !(sent is IPrivatable { IsPrivate: true } && saved is IPrivatable { IsPrivate: false } before && before.PrivateTo != Me),
         UpdateExisting = updateExisting,
+        Prepare = prepare,
     };
 }
 
