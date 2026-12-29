@@ -7,6 +7,9 @@ import type { Id } from '../types'
 import { captchaFailed, captchaOptions } from '../lib/captcha'
 import { chosenHousehold } from '../lib/households'
 import { setHouseholdHeader } from '../lib/api'
+import { isReviewerSignIn, REVIEWER, startReviewer, wipeReviewer } from '../lib/reviewer'
+import { hashPin } from './profiles'
+import { todayISO } from '../lib/dates'
 
 // Authentication. With Supabase configured (web/.env.local) sign-up, email codes,
 // password resets and password changes all go through Supabase Auth; the C# API only
@@ -26,6 +29,8 @@ type Result = Promise<string | null>
 
 interface Auth {
   mode: 'supabase' | 'mock'
+  /** The app-store reviewers' login: the sample household in this browser only (mode is 'mock'). */
+  reviewer: boolean
   /** False until the saved Supabase session has been read on start-up. */
   ready: boolean
   session: Session | null
@@ -39,7 +44,7 @@ interface Auth {
   needsPassword: boolean
   signIn(email: string, password: string): Result
   logout(): Promise<void>
-  /** Sign-up step 1: email a code. */
+  /** Sign-up step 1: email a code (once the person confirmed they are 18 or older, recorded on the new login). */
   sendSignupCode(email: string): Result
   /** Sign-up step 2: check the code (signs the user in). */
   verifySignupCode(email: string, code: string): Result
@@ -77,6 +82,22 @@ function readMockSession(): Session | null {
   }
 }
 
+// The reviewer login lives in this tab only, so closing the app ends it and leaves nothing behind.
+const REVIEWER_SESSION_KEY = `life-maintenance:session:${REVIEWER.accountId}`
+
+function readReviewerSession(): Session | null {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(REVIEWER_SESSION_KEY) ?? 'null') as Session | null
+    if (parsed?.accountId === REVIEWER.accountId) return parsed
+  } catch {
+    /* fall through */
+  }
+  wipeReviewer() // the app was closed during a review: clear what it left
+  return null
+}
+
+const noDemo = async () => 'Not available in the demo. Sign up with your own email to use this.'
+
 const noSupabase = async () => 'Sign-up and password reset need Supabase. Add its URL and key to web/.env.local.'
 
 function toSession(s: SupabaseSession): Session {
@@ -109,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sbSession, setSbSession] = useState<SupabaseSession | null>(null)
   const [ready, setReady] = useState(!sb)
   const [mockSession, setMockSession] = useState<Session | null>(() => (sb ? null : readMockSession()))
+  const [reviewerSession, setReviewerSession] = useState<Session | null>(readReviewerSession)
   const userId = sbSession?.user.id ?? null
   // The household this device is looking at, remembered per login. Set while rendering (not in an effect)
   // so the very first request of a household already carries its header.
@@ -144,6 +166,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string): Result => {
+      if (isReviewerSignIn(email, password)) {
+        // Fresh sample data on every sign-in: User A (admin) and User B, both with the demo PIN.
+        const pinHashes = { u_kamesh: await hashPin(REVIEWER.accountId, 'u_kamesh', REVIEWER.pin), u_lekhaa: await hashPin(REVIEWER.accountId, 'u_lekhaa', REVIEWER.pin) }
+        forgetOpenProfiles()
+        startReviewer(todayISO(), pinHashes)
+        const next: Session = { accountId: REVIEWER.accountId, username: 'reviewer', email: REVIEWER.email, seed: 'demo', signedInAt: new Date().toISOString() }
+        sessionStorage.setItem(REVIEWER_SESSION_KEY, JSON.stringify(next))
+        setReviewerSession(next)
+        return null
+      }
       if (!sb) {
         const a = MOCK_ACCOUNTS.find((m) => m.username === email.trim().toLowerCase() && m.password === password)
         if (!a) return 'Username or password is incorrect.'
@@ -162,18 +194,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     forgetOpenProfiles()
+    if (reviewerSession) {
+      wipeReviewer() // nothing from the review stays in this browser
+      setReviewerSession(null)
+      return
+    }
     if (!sb) {
       localStorage.removeItem(SESSION_KEY)
       setMockSession(null)
       return
     }
     await sb.auth.signOut()
-  }, [sb])
+  }, [sb, reviewerSession])
 
   const value = useMemo<Auth>(() => {
+    if (reviewerSession)
+      return {
+        mode: 'mock',
+        reviewer: true,
+        ready: true,
+        session: reviewerSession,
+        userId: null,
+        household: null,
+        switchHousehold: () => undefined,
+        needsPassword: false,
+        signIn,
+        logout,
+        sendSignupCode: noDemo,
+        verifySignupCode: noDemo,
+        createPassword: noDemo,
+        sendResetCode: noDemo,
+        verifyResetCode: noDemo,
+        resetPassword: noDemo,
+        changePassword: noDemo,
+        async confirmPassword(password) {
+          return password === REVIEWER.password ? null : 'That password is incorrect.'
+        },
+      }
     if (!sb)
       return {
         mode: 'mock',
+        reviewer: false,
         ready,
         session: mockSession,
         userId: null,
@@ -196,6 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     return {
       mode: 'supabase',
+      reviewer: false,
       ready,
       // Each household gets its own key, so saved data, the open profile and the picker stay apart.
       // The login's own household keeps the plain user id, as before.
@@ -209,7 +271,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async sendSignupCode(email) {
         const captcha = await captchaOrError()
         if (typeof captcha === 'string') return captcha
-        const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, ...captcha } })
+        // Recorded on the login when it is created: when this person confirmed they are 18 or older.
+        const data = { adult_confirmed_at: new Date().toISOString() }
+        const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data, ...captcha } })
         return error ? authMessage(error) : null
       },
       async verifySignupCode(email, code) {
@@ -264,7 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       },
     }
-  }, [sb, ready, mockSession, sbSession, signIn, logout, userId, household, switchHousehold])
+  }, [sb, ready, mockSession, reviewerSession, sbSession, signIn, logout, userId, household, switchHousehold])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

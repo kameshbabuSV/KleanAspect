@@ -16,6 +16,7 @@ export function Signup() {
   // Coming from a failed sign-in keeps the email that was typed there.
   const prefill = (useLocation().state as { email?: string } | null)?.email ?? ''
   const [email, setEmail] = useState(prefill)
+  const [adult, setAdult] = useState(false)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -40,6 +41,7 @@ export function Signup() {
   const sendCode = (e?: FormEvent) => {
     e?.preventDefault()
     if (!isEmail(email)) return setError('Enter a valid email address.')
+    if (!adult) return setError('KleanAspect is for adults. Tick the box to confirm you are 18 or older.')
     run(
       () => auth.sendSignupCode(email),
       () => {
@@ -107,6 +109,10 @@ export function Signup() {
         <Field label="Email">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus />
         </Field>
+        <label className="flex items-start gap-2.5 text-sm text-slate-600">
+          <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} className="mt-0.5 size-4 shrink-0 rounded border-slate-300" />
+          <span>I am 18 or older.</span>
+        </label>
         <FormError>{error}</FormError>
         <Button type="submit" icon={Mail} className="w-full" disabled={busy}>
           {busy ? 'Sending…' : 'Send verification code'}

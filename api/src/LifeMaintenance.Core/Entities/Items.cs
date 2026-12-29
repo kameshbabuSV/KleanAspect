@@ -389,6 +389,7 @@ public class HouseholdDocument : Record, IPrivatable
 {
     public string Title { get; set; } = "";
     public DocumentKind Kind { get; set; }
+    /// <summary>Passports and ID cards: only the last 4 characters (see <see cref="SafeNumber"/>). Others: in full.</summary>
     public string? Number { get; set; }
     /// <summary>Whose document it is (a profile), if it belongs to one person.</summary>
     public string? HolderUserId { get; set; }
@@ -403,6 +404,22 @@ public class HouseholdDocument : Record, IPrivatable
     public bool IsPrivate { get; set; }
     string IPrivatable.PrivateTo => OwnerUserId;
     public DateOnly CreatedOn { get; set; }
+
+    /// <summary>Government IDs (passport, Aadhaar, PAN, voter ID, licence): never stored in full.</summary>
+    public static bool IsIdentity(DocumentKind kind) => kind is DocumentKind.Passport or DocumentKind.IdCard;
+
+    /// <summary>
+    /// What may be stored as a document's number: for a passport or ID card only its last 4 letters or digits, so a
+    /// leak can never expose the full number; for anything else (policy, warranty, serial numbers) the number as typed.
+    /// </summary>
+    public static string? SafeNumber(DocumentKind kind, string? number)
+    {
+        if (string.IsNullOrWhiteSpace(number)) return null;
+        var n = number.Trim();
+        if (!IsIdentity(kind)) return n.Length > 200 ? n[..200] : n;
+        var chars = new string(n.Where(char.IsLetterOrDigit).ToArray());
+        return chars.Length == 0 ? null : chars[^Math.Min(4, chars.Length)..];
+    }
 }
 
 /// <summary>One line of the household's activity history ("Lekhaa paid Rent"). Written by the server.</summary>

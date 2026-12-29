@@ -1,3 +1,4 @@
+import { documentNumberText, isIdentityDocument, safeDocumentNumber } from '../lib/documents'
 import { AlertTriangle, FileText, FolderLock, Paperclip, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ExportMenu } from '../components/ExportMenu'
@@ -154,7 +155,7 @@ function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocum
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
           <Badge>{householdDocumentKindLabel[doc.kind]}</Badge>
-          {doc.number && <span className="tabular">No. {doc.number}</span>}
+          {doc.number && <span className="tabular">{documentNumberText(doc.kind, doc.number)}</span>}
           {doc.holderUserId && <Person userId={doc.holderUserId} />}
         </div>
         {doc.notes && <p className="mt-1 text-sm text-slate-600">{doc.notes}</p>}
@@ -226,7 +227,7 @@ export function DocumentFormModal({ doc, onClose }: { doc?: HouseholdDocument; o
       {
         title: title.trim(),
         kind,
-        number: number.trim() || undefined,
+        number: safeDocumentNumber(kind, number),
         holderUserId: holder || undefined,
         issuedOn: issuedOn || undefined,
         expiresOn: expiresOn || undefined,
@@ -273,9 +274,15 @@ export function DocumentFormModal({ doc, onClose }: { doc?: HouseholdDocument; o
             ))}
           </Select>
         </Field>
-        <Field label="Number (optional)" hint="Policy, passport or serial number.">
-          <Input value={number} onChange={(e) => setNumber(e.target.value)} />
-        </Field>
+        {isIdentityDocument(kind) ? (
+          <Field label="Last 4 characters (optional)" hint="For passports and ID cards only the last 4 are kept, so the full number is never stored. Keep it out of the notes too.">
+            <Input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="e.g. 4567" aria-label="Last 4 characters" />
+          </Field>
+        ) : (
+          <Field label="Number (optional)" hint="Policy, warranty or serial number.">
+            <Input value={number} onChange={(e) => setNumber(e.target.value)} aria-label="Number" />
+          </Field>
+        )}
         {members.length > 1 && (
           <Field label="Whose is it?">
             <Select value={holder} onChange={(e) => setHolder(e.target.value)}>

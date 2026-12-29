@@ -70,6 +70,25 @@ public class ModuleTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Passport_and_ID_card_numbers_keep_only_their_last_4_characters()
+    {
+        var c = await _api.Owner();
+        await Sync(c, """
+        { "documents": { "upsert": [
+            { "id": "d_pp", "title": "Passport", "kind": "passport", "number": "Z1234567", "reminderDaysBefore": [], "ownerUserId": "u_k", "createdOn": "2026-12-20" },
+            { "id": "d_aadhaar", "title": "Aadhaar", "kind": "id-card", "number": "1234 5678 9012", "reminderDaysBefore": [], "ownerUserId": "u_k", "createdOn": "2026-12-20" },
+            { "id": "d_policy", "title": "Health policy", "kind": "health-insurance", "number": "HLT/2025/88231", "reminderDaysBefore": [], "ownerUserId": "u_k", "createdOn": "2026-12-20" } ] } }
+        """);
+        var d = await Data(c);
+        string? Number(string id) => d["documents"]!.AsArray().Single(x => x!["id"]!.GetValue<string>() == id)!["number"]?.GetValue<string>();
+
+        // Government IDs: the full number never reaches the database. Policy numbers are needed in full for a claim.
+        Assert.Equal("4567", Number("d_pp"));
+        Assert.Equal("9012", Number("d_aadhaar"));
+        Assert.Equal("HLT/2025/88231", Number("d_policy"));
+    }
+
+    [Fact]
     public async Task Private_documents_are_only_seen_by_their_owner()
     {
         var user = Guid.NewGuid();

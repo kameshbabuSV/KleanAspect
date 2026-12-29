@@ -50,7 +50,19 @@ The free API instance sleeps after 15 minutes without traffic, and the first req
 - **Authentication → Emails → SMTP Settings:** turn on custom SMTP. The built-in sender is for testing only: it is heavily rate-limited and may only send to your own team's addresses. Options:
   - Resend (free tier, needs a domain you own)
   - Gmail with an app password (`smtp.gmail.com`, port 465; fine for a small circle)
-- **Email templates:** change the wording to say KleanAspect.
+- **Email templates:** paste the KleanAspect templates from `supabase/email-templates/` (Confirm signup, Magic Link, Reset Password). The README there lists each subject.
+
+### Login for app-store reviewers
+
+Google's reviewers need a working login with data in it. The app has one built in, so there is nothing to set up:
+
+- **Email:** `kleanaspectreviewer@gmail.com`
+- **Password:** `kleanaspect-reviewer@123`
+- **Profile:** User A (admin) or User B, **PIN** `1234` (shown on the PIN screen)
+
+It never reaches Supabase or the API. It opens a sample household (bills, subscriptions, UPI payments, a budget, vehicles, documents) in that browser only, starts fresh on every sign-in and is wiped on log out or when the app is closed. Features that need the server (invites, push notifications, the calendar link, sign-up and reset codes) say they aren't available in the demo. It is set in `web/src/lib/reviewer.ts`.
+
+In the Play Console, under **App content → App access**, choose "All or some functionality is restricted", add the email and password, and the steps: sign in, tap **User A**, enter PIN 1234.
 
 ## 3. Android APK
 

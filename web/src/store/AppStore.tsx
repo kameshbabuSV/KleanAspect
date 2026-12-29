@@ -1,3 +1,4 @@
+import { reviewerData } from '../lib/reviewer'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createEmptyData, createMockData } from '../data/mock'
 import { addDays, todayISO } from '../lib/dates'
@@ -309,7 +310,7 @@ function adoptOldCopy(accountId: Id, profileId: Id) {
 
 /** Holds the opened profile's data. Re-mount it (via `key`) when the login or profile changes. */
 export function AppStoreProvider({ children }: { children: ReactNode }) {
-  const { session, mode } = useAuth()
+  const { session, mode, reviewer } = useAuth()
   const profile = useProfileSession()
   const profileId = profile.profileId
   const accountId = session?.accountId ?? 'signed-out'
@@ -1207,7 +1208,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setRaw((s) => ({ ...s, merchantMappings: s.merchantMappings.filter((m) => m.id !== id) }))
   }, [setRaw])
 
-  const resetDemo = useCallback(() => setRaw(seed === 'demo' ? createMockData(today) : createEmptyData(email)), [setRaw, today, seed, email])
+  const resetDemo = useCallback(
+    () =>
+      setRaw((s) =>
+        // The reviewer login keeps User A / User B and their PINs.
+        reviewer ? reviewerData(today, Object.fromEntries(s.users.flatMap((u) => (u.pinHash ? [[u.id, u.pinHash]] : [])))) : seed === 'demo' ? createMockData(today) : createEmptyData(email),
+      ),
+    [setRaw, today, seed, email, reviewer],
+  )
 
   // The running month remembers everyone's salary (once a plan or a salary exists), so a later raise doesn't
   // rewrite what an earlier month saved.
