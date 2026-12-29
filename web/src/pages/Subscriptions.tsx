@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { RenewModal, SubscriptionFormModal } from '../components/forms'
 import { SubscriptionSuggestions } from '../components/SubscriptionSuggestions'
 import { RowMenu } from '../components/RowMenu'
+import { useRemovePayments } from '../components/RemovePayment'
 import { Badge, Button, Card, CardHeader, Chips, ConfirmDialog, DeleteButton, EmptyState, PageHeader, Person, PersonName, StatCard, Tabs, cx, PrivateMark } from '../components/ui'
 import { addDays, formatDate, formatDateLong, relativeDay } from '../lib/dates'
 import { cycleLabel, money, paymentMethodLabel, subscriptionCategoryLabel } from '../lib/format'
@@ -288,6 +289,7 @@ export function SubscriptionDetail() {
   const sub = data.subscriptions.find((s) => s.id === id)
   const [editing, setEditing] = useState(false)
   const [renewing, setRenewing] = useState(false)
+  const [askRemove, removeDialog] = useRemovePayments()
   const [confirming, setConfirming] = useState<PendingAction | null>(null)
 
   if (!sub)
@@ -377,6 +379,7 @@ export function SubscriptionDetail() {
                   <span className="flex items-center gap-4">
                     <span className="tabular font-semibold text-slate-900">{money(p.amount)}</span>
                     <PaymentReceipt payment={p} />
+                    <RowMenu label="Payment actions" items={[{ label: 'Remove payment', icon: Trash2, danger: true, onClick: () => askRemove([p], sub.name) }]} />
                   </span>
                 </li>
               ))}
@@ -384,6 +387,7 @@ export function SubscriptionDetail() {
           ) : (
             <EmptyState icon={History} title="No charges recorded yet" />
           )}
+          {removeDialog}
         </Card>
         <div className="space-y-6">
           <Card>

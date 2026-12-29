@@ -44,8 +44,8 @@ function useSteps(): Step[] {
       title: 'What’s coming up',
       body: (
         <>
-          Every bill, renewal, expiry and reminder in date order. Tap <b>Pay</b> when you’ve paid something. If a bill has the payee’s UPI ID,
-          Pay can open your UPI app with the amount filled in.
+          Every bill, renewal, expiry and reminder in date order. Tap <b>Mark as paid</b> when you’ve paid something. A bill with the payee’s
+          UPI ID says <b>Pay</b> instead, and opens your UPI app with the amount filled in.
         </>
       ),
     },

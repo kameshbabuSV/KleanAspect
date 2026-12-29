@@ -10,6 +10,7 @@ import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel } from '..
 import { allOccurrenceViews, billMonthlyEquivalent, nextDueFor, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import { billDeleteConfirm, OccurrenceTable, PaymentHistory } from './Bills'
+import { payLabel } from '../lib/payLabel'
 
 export function BillDetail() {
   const { id } = useParams()
@@ -103,7 +104,7 @@ export function BillDetail() {
               <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
                 Edit
               </Button>
-              {next && <Button onClick={() => setPaying(next)}>{next.isPartial ? 'Pay remaining' : 'Mark paid'}</Button>}
+              {next && <Button onClick={() => setPaying(next)}>{payLabel(bill, next.isPartial)}</Button>}
             </>
           )}
         </div>
@@ -152,7 +153,7 @@ export function BillDetail() {
           ) : (
             <>
               <PaymentHistory billId={bill.id} />
-              <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Every payment is kept as its own record. Corrections are added as new entries, so history stays traceable.</p>
+              <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Every payment is kept as its own record. One recorded by mistake can be removed from its ⋯ menu; the due date is then unpaid again.</p>
             </>
           )}
         </Card>
@@ -172,7 +173,7 @@ export function BillDetail() {
           )}
           {bill.payeeUpiId && (
             <Card>
-              <CardHeader title="Pay with UPI" icon={Smartphone} subtitle="“Mark paid” offers to open your UPI app" />
+              <CardHeader title="Pay with UPI" icon={Smartphone} subtitle="“Pay” opens your UPI app with the amount filled in" />
               <p className="px-5 pb-4 text-sm text-slate-700">{bill.payeeUpiId}</p>
             </Card>
           )}

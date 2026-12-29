@@ -1,7 +1,9 @@
 import { ExportMenu } from '../components/ExportMenu'
 import { exportBills, exportPayments } from '../lib/export'
 import { PaymentReceipt } from '../components/Receipts'
-import { Archive, CalendarCog, CheckCircle2, Pause, Pencil, Play, Plus, Receipt, Search, Trash2 } from 'lucide-react'
+import { Archive, CalendarCog, CheckCircle2, Pause, Pencil, Play, Plus, Receipt, Search, Trash2, Undo2 } from 'lucide-react'
+import { useRemovePayments } from '../components/RemovePayment'
+import { payLabel } from '../lib/payLabel'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BillFormModal, OccurrenceEditModal, PaymentModal } from '../components/forms'
@@ -181,8 +183,10 @@ export function OccurrenceTable({
   onEdit: (v: OccurrenceView) => void
   hideName?: boolean
 }) {
-  const { today } = useStore()
+  const { today, data } = useStore()
+  const [askRemove, removeDialog] = useRemovePayments()
   if (!rows.length) return <EmptyState icon={CheckCircle2} title={empty} />
+  const paymentsOf = (v: OccurrenceView) => data.payments.filter((p) => p.itemKind === 'bill' && p.occurrenceId === v.occurrence.id)
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
@@ -237,11 +241,17 @@ export function OccurrenceTable({
               </td>
               <td className="px-3 sm:px-5 py-3">
                 <div className="flex justify-end gap-1">
+                  {v.status === 'paid' && v.paid > 0 && (
+                    // Marked paid by mistake: take the payment back (the period is unpaid again).
+                    <Button size="sm" variant="ghost" icon={Undo2} onClick={() => askRemove(paymentsOf(v), v.bill.name)} title="Undo this payment" aria-label="Undo payment">
+                      <span className="max-sm:hidden">Undo</span>
+                    </Button>
+                  )}
                   {v.status !== 'paid' && (
                     <>
                       <Button size="sm" variant="ghost" icon={CalendarCog} onClick={() => onEdit(v)} title="Change this period only" aria-label="Change this period only" className="max-sm:hidden" />
                       <Button size="sm" variant="secondary" onClick={() => onPay(v)}>
-                        {v.isPartial ? 'Pay rest' : 'Pay'}
+                        {payLabel(v.bill, v.isPartial)}
                       </Button>
                     </>
                   )}
@@ -252,6 +262,7 @@ export function OccurrenceTable({
           ))}
         </tbody>
       </table>
+      {removeDialog}
     </div>
   )
 }
@@ -363,6 +374,8 @@ function BillTable({
 
 export function PaymentHistory({ billId }: { billId: string }) {
   const { data } = useStore()
+  const [askRemove, removeDialog] = useRemovePayments()
+  const billName = data.bills.find((b) => b.id === billId)?.name ?? 'this bill'
   const occ = new Map(data.occurrences.map((o) => [o.id, o]))
   const rows = data.payments
     .filter((p) => p.itemKind === 'bill' && p.itemId === billId)
@@ -379,6 +392,7 @@ export function PaymentHistory({ billId }: { billId: string }) {
             <th className="hidden px-5 py-2.5 sm:table-cell">Method</th>
             <th className="px-5 py-2.5">Paid by</th>
             <th className="px-5 py-2.5 text-right">Receipt</th>
+            <th className="w-10 px-2 py-2.5" />
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -408,11 +422,15 @@ export function PaymentHistory({ billId }: { billId: string }) {
                 <td className="px-5 py-3 text-right">
                   <PaymentReceipt payment={p} />
                 </td>
+                <td className="px-2 py-3 text-right">
+                  <RowMenu label="Payment actions" items={[{ label: 'Remove payment', icon: Trash2, danger: true, onClick: () => askRemove([p], billName) }]} />
+                </td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      {removeDialog}
     </div>
   )
 }

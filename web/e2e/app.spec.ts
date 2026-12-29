@@ -32,7 +32,7 @@ test('loan bill shows what is still owed', async ({ page }) => {
 test('paying a bill with a payee UPI ID offers the UPI app link', async ({ page }) => {
   await openPage(page, 'Bills & Payments')
   await page.getByRole('link', { name: 'House rent' }).first().click()
-  await page.getByRole('button', { name: /Mark paid|Pay remaining/ }).first().click()
+  await page.getByRole('button', { name: /^(Mark as paid|Pay|Pay rest|Mark rest paid)$/ }).first().click()
   const link = page.getByRole('link', { name: /Pay ₹/ })
   await expect(link).toHaveAttribute('href', /^upi:\/\/pay\?pa=sharma\.landlord%40okhdfc&pn=House\+rent&am=15000\.00&cu=INR/)
 })

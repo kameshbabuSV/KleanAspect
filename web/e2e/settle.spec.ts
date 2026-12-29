@@ -13,7 +13,7 @@ const row = (scope: Page | Locator, text: string) => scope.getByRole('listitem')
 test('paying a bill another member is responsible for records that they owe the payer', async ({ page }) => {
   await openPage(page, 'Bills & Payments')
   await page.getByRole('link', { name: 'Electricity' }).first().click()
-  await page.getByRole('button', { name: /Mark paid|Pay remaining/ }).first().click()
+  await page.getByRole('button', { name: /^(Mark as paid|Pay|Pay rest|Mark rest paid)$/ }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Amount paid').fill('2300')
   // Kamesh is paying, Lekhaa is responsible: she is pre-filled as owing him.
@@ -31,7 +31,7 @@ test('paying a bill another member is responsible for records that they owe the 
 test('paying your own bill owes nobody', async ({ page }) => {
   await openPage(page, 'Bills & Payments')
   await page.getByRole('link', { name: 'House rent' }).first().click()
-  await page.getByRole('button', { name: /Mark paid|Pay remaining/ }).first().click()
+  await page.getByRole('button', { name: /^(Mark as paid|Pay|Pay rest|Mark rest paid)$/ }).first().click()
   await expect(page.getByRole('dialog').getByRole('combobox', { name: 'On behalf of' })).toHaveValue('')
 })
 

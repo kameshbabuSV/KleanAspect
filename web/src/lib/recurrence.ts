@@ -57,3 +57,9 @@ export function nextRenewal(date: ISODate, cycle: BillingCycle): ISODate {
   const months = { monthly: 1, quarterly: 3, 'half-yearly': 6, yearly: 12 }[cycle]
   return addMonths(date, months)
 }
+
+/** The renewal before `date` (undoing a renewal marked by mistake). */
+export function previousRenewal(date: ISODate, cycle: BillingCycle): ISODate {
+  const months = { monthly: 1, quarterly: 3, 'half-yearly': 6, yearly: 12 }[cycle]
+  return addMonths(date, -months)
+}
