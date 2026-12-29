@@ -107,7 +107,7 @@ test('a new household adds its bills one by one from a simple list', async ({ pa
   await expect(page.getByRole('dialog', { name: 'Product tour' })).toHaveCount(0)
 
   await starter.getByRole('button', { name: 'Add Rent' }).click()
-  await expect(starter.getByLabel('Rent due day')).toHaveValue('5')
+  await expect(starter.getByLabel('Rent first due date')).toHaveValue(/-05$/)
   await starter.getByLabel('Rent amount').fill('18000')
   await page.screenshot({ path: `e2e/screenshots/starter-${test.info().project.name}.png` })
   await starter.getByRole('button', { name: 'Save' }).click()

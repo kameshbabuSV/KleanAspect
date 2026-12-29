@@ -24,7 +24,12 @@ export async function openPage(page: Page, name: string) {
   const menu = page.getByRole('button', { name: 'Open menu' })
   if (await menu.isVisible()) await menu.click()
   const label = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
-  await page.getByRole('navigation').getByRole('link', { name: label }).first().click()
+  const link = page.getByRole('navigation').getByRole('link', { name: label }).first()
+  const href = await link.getAttribute('href')
+  await link.click()
+  // Wait until the page has really opened: until then the old page (and its buttons) is still on screen.
+  // The desktop sidebar stays in the page on phones (just hidden), and marks the open page's link.
+  if (href) await expect(page.locator(`aside a[href="${href}"][aria-current="page"]`).first()).toBeAttached()
 }
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) < 1024

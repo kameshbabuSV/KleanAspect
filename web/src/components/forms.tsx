@@ -2,10 +2,10 @@ import { ReceiptPicker, uploadIfPicked } from './Receipts'
 import { OnBehalfField } from './settleForms'
 import { defaultOnBehalf } from '../lib/settle'
 import { useState, type ReactNode } from 'react'
-import { formatDateLong } from '../lib/dates'
+import { formatDate, formatDateLong } from '../lib/dates'
 import { dateRange, missedInstalments } from '../lib/sip'
 import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel, subscriptionCategoryLabel } from '../lib/format'
-import { goalSaved, type OccurrenceView } from '../lib/selectors'
+import { goalSaved, pastDueDates, pastRenewals, PAST_MONTHS, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import type {
   Bill,
@@ -56,6 +56,47 @@ export function OwnerField({ value, onChange, savedOwner, isPrivate, className }
         ))}
       </Select>
     </Field>
+  )
+}
+
+/**
+ * Under a first date in the past: says which past dates will be added (at most 12 months back) and offers to
+ * record them as already paid, each on its own date, so last month's spending shows at once.
+ */
+export function PastDuesField({
+  dates,
+  paid,
+  onPaid,
+  what = 'This bill gets',
+  noun = 'due date',
+  unpaid,
+  className,
+}: {
+  dates: string[]
+  paid: boolean
+  onPaid: (v: boolean) => void
+  /** Starts the sentence: "This bill gets", "These bills get"… */
+  what?: string
+  noun?: string
+  /** What happens when it isn't ticked. */
+  unpaid?: string
+  className?: string
+}) {
+  if (!dates.length) return null
+  const n = dates.length
+  const list = n <= 3 ? dates.map((d) => formatDate(d)).join(', ') : `${formatDate(dates[0])} to ${formatDate(dates[n - 1])}`
+  return (
+    <label className={cx('flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5', paid ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200', className)}>
+      <input type="checkbox" checked={paid} onChange={(e) => onPaid(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-emerald-600" />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-slate-800">Already paid the {n === 1 ? `${noun} before today` : `${n} ${noun}s before today`}</span>
+        <span className="block text-xs text-slate-500">
+          {what} {n === 1 ? `a past ${noun}` : `${n} past ${noun}s`} ({list}). Tick to record {n === 1 ? 'it' : 'them'} as paid on {n === 1 ? 'that date' : 'each date'}
+          {'; '}
+          {unpaid ?? `leave it to see ${n === 1 ? 'it' : 'them'} as overdue`}. Past dates go back at most {PAST_MONTHS} months.
+        </span>
+      </span>
+    </label>
   )
 }
 
@@ -169,6 +210,8 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
   const [last4, setLast4] = useState(bill?.card?.last4 ?? '')
   const [limit, setLimit] = useState<number | ''>(bill?.card?.creditLimit ?? '')
   const [error, setError] = useState('')
+  const [paidPast, setPaidPast] = useState(false)
+  const pastDates = bill?.status === 'archived' || bill?.status === 'paused' ? [] : pastDueDates({ frequency, startDate, intervalDays: frequency === 'custom' ? Number(intervalDays) || 1 : undefined }, today, bill?.recurrence.startDate)
 
   const isLoan = category === 'loan'
   const isCard = category === 'credit-card'
@@ -211,6 +254,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
           : undefined,
       },
       bill?.id,
+      { paidPast: paidPast && pastDates.length > 0 },
     )
     onSaved?.(id)
     onClose()
@@ -266,6 +310,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
         <Field label={frequency === 'one-time' ? 'Due date' : 'First due date'} hint={frequency !== 'one-time' && frequency !== 'weekly' && frequency !== 'custom' ? 'Repeats on this day of the month.' : undefined}>
           <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </Field>
+        <PastDuesField dates={pastDates} paid={paidPast} onPaid={setPaidPast} className="sm:col-span-2" />
         {frequency === 'custom' ? (
           <Field label="Repeat every (days)">
             <Input type="number" min={1} value={intervalDays} onChange={(e) => setIntervalDays(e.target.value === '' ? '' : Number(e.target.value))} />
@@ -391,7 +436,9 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const due = needsActual ? (actual === '' ? 0 : actual) : occurrence.amountDue
   const remaining = Math.max(due - view.paid, 0)
   const [amount, setAmount] = useState<number | ''>(needsActual ? '' : view.remaining)
-  const [paidOn, setPaidOn] = useState<ISODate>(today)
+  // A due date from before the bill was added (catching up on last month) was most likely paid on that day.
+  // Anything else defaults to today, so a late payment shows as late. Either can be changed.
+  const [paidOn, setPaidOn] = useState<ISODate>(occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
   const [method, setMethod] = useState<PaymentMethod | ''>(bill.paymentMethod ?? '')
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   // Settle up: someone paying a bill another member is responsible for is owed by them (changeable).
@@ -646,6 +693,9 @@ export function SubscriptionFormModal({
   const notifyAt = useNotificationTime(sub?.reminderTime)
   const [notes, setNotes] = useState(init?.notes ?? '')
   const [error, setError] = useState('')
+  const [paidPast, setPaidPast] = useState(false)
+  // A new one with a renewal date in the past: the renewals since then can be recorded as paid.
+  const pastDates = !sub && !isTrial && next < today ? pastRenewals(next, cycle, today).dates : []
 
   const submit = () => {
     if (!name.trim()) return setError('Give the subscription a name.')
@@ -669,6 +719,7 @@ export function SubscriptionFormModal({
         isPrivate,
       },
       sub?.id,
+      { paidPast: paidPast && pastDates.length > 0 },
     )
     onSaved?.(id)
     onClose()
@@ -717,6 +768,15 @@ export function SubscriptionFormModal({
         <Field label={isTrial ? 'Trial ends on' : 'Next renewal date'}>
           <Input type="date" value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>
+        <PastDuesField
+          className="sm:col-span-2"
+          dates={pastDates}
+          paid={paidPast}
+          onPaid={setPaidPast}
+          what="This subscription has"
+          noun="renewal"
+          unpaid={`leave it and the ${formatDate(next)} renewal shows as due`}
+        />
         <Field label="Payment method">
           <MethodSelect value={method} onChange={setMethod} />
         </Field>

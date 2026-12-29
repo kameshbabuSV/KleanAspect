@@ -7,7 +7,8 @@ import { currencyInfo } from '../lib/locale'
 import { useStore } from '../store/AppStore'
 import { useAuth } from '../store/Auth'
 import type { BillCategory, BillingCycle, Frequency, ISODate, SubscriptionCategory } from '../types'
-import { AddMemberModal } from './forms'
+import { AddMemberModal, PastDuesField } from './forms'
+import { pastDueDates, pastRenewals } from '../lib/selectors'
 import { Button, Card, Input, Modal, MoneyInput, Select, cx } from './ui'
 import { VehicleFormModal } from './vehicleForms'
 
@@ -222,8 +223,8 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [amount, setAmount] = useState<number | ''>('')
-  const [day, setDay] = useState(1)
   const [nextDate, setNextDate] = useState<ISODate>(today)
+  const [paidPast, setPaidPast] = useState(false)
   const [error, setError] = useState('')
   const added = new Map(data.bills.map((b) => [b.name, b]))
   const rows = billTemplates.filter((t) => t.common || more)
@@ -231,8 +232,8 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
   const start = (t: BillTemplate) => {
     setEditing(t.key)
     setAmount('')
-    setDay(t.day)
     setNextDate(nextOnDay(today, t.day))
+    setPaidPast(false)
     setError('')
   }
   const save = (t: BillTemplate) => {
@@ -242,14 +243,14 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
       category: t.category,
       amountType: t.variable ? 'variable' : 'fixed',
       amount,
-      recurrence: { frequency: t.frequency, startDate: t.frequency === 'monthly' ? nextOnDay(today, day) : nextDate },
+      recurrence: { frequency: t.frequency, startDate: nextDate },
       paymentMethod: t.category === 'loan' ? 'auto-debit' : undefined,
       reminderDaysBefore: data.settings.defaultReminderDays,
       priority: t.category === 'housing' || t.category === 'loan' || t.category === 'credit-card' ? 'high' : 'normal',
       status: 'active',
       ownerUserId: data.currentUserId,
       responsibleUserId: data.currentUserId,
-    })
+    }, undefined, { paidPast })
     onAdded()
     setEditing(null)
   }
@@ -296,20 +297,14 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
                         <MoneyInput symbol={symbol} value={amount} onChange={setAmount} autoFocus aria-label={`${t.name} amount`} placeholder="0" onKeyDown={(e) => e.key === 'Enter' && save(t)} />
                       </label>
                       <label className="block">
-                        <span className="mb-1 block text-xs font-medium text-slate-600">Due on</span>
-                        {t.frequency === 'monthly' ? (
-                          <Select value={day} onChange={(e) => setDay(Number(e.target.value))} aria-label={`${t.name} due day`}>
-                            {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
-                              <option key={n} value={n}>
-                                {ordinal(n)} of the month
-                              </option>
-                            ))}
-                          </Select>
-                        ) : (
-                          <Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} aria-label={`${t.name} next due date`} />
-                        )}
+                        <span className="mb-1 block text-xs font-medium text-slate-600">First due date</span>
+                        <Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} aria-label={`${t.name} first due date`} />
                       </label>
                     </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      {t.frequency === 'monthly' ? `Repeats on the ${ordinal(dayOfMonth(nextDate))} of every month.` : t.frequency === 'quarterly' ? 'Repeats every 3 months.' : 'Repeats every year.'} Pick an earlier date to add past months too.
+                    </p>
+                    <PastDuesField className="mt-2" dates={pastDueDates({ frequency: t.frequency, startDate: nextDate }, today)} paid={paidPast} onPaid={setPaidPast} />
                     {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
                     <div className="mt-3 flex gap-2">
                       <Button className="flex-1 sm:flex-none" icon={Check} onClick={() => save(t)}>
@@ -349,7 +344,8 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
 
 interface BillDraft {
   amount: number | ''
-  day: number
+  /** First due date: today by default; earlier to add past months. */
+  start: ISODate
 }
 
 /** Pick several common bills at once; each needs only an amount and a due day. */
@@ -365,10 +361,12 @@ export function QuickBillsModal({ onClose }: { onClose: () => void }) {
     setPicked((p) => {
       const next = { ...p }
       if (next[key]) delete next[key]
-      else next[key] = { amount: '', day: dayOfMonth(today) }
+      else next[key] = { amount: '', start: today }
       return next
     })
   const chosen = billTemplates.filter((t) => picked[t.key])
+  const [paidPast, setPaidPast] = useState(false)
+  const pastDates = chosen.flatMap((t) => pastDueDates({ frequency: t.frequency, startDate: picked[t.key].start }, today)).sort()
 
   const save = () => {
     if (!chosen.length) return setError('Pick at least one bill.')
@@ -382,14 +380,14 @@ export function QuickBillsModal({ onClose }: { onClose: () => void }) {
         category: t.category,
         amountType: t.variable ? 'variable' : 'fixed',
         amount: Number(d.amount),
-        recurrence: { frequency: t.frequency, startDate: nextOnDay(today, d.day) },
+        recurrence: { frequency: t.frequency, startDate: d.start },
         paymentMethod: t.category === 'loan' ? 'auto-debit' : undefined,
         reminderDaysBefore: data.settings.defaultReminderDays,
         priority: t.category === 'housing' || t.category === 'loan' || t.category === 'credit-card' ? 'high' : 'normal',
         status: 'active',
         ownerUserId: data.currentUserId,
         responsibleUserId: data.currentUserId,
-      })
+      }, undefined, { paidPast })
     }
     onClose()
   }
@@ -400,7 +398,7 @@ export function QuickBillsModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       size="lg"
       title="Add your regular bills"
-      description="Tick the ones you pay, then fill in the amount and the day of the month it's due. You can fine-tune each bill later."
+      description="Tick the ones you pay, then fill in the amount and when it's due. Pick an earlier date to add past months too. You can fine-tune each bill later."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -443,19 +441,14 @@ export function QuickBillsModal({ onClose }: { onClose: () => void }) {
                     placeholder={t.variable ? 'Usual amount' : 'Amount'}
                     aria-label={`${t.name} amount`}
                   />
-                  <Select value={d.day} onChange={(e) => setPicked((p) => ({ ...p, [t.key]: { ...p[t.key], day: Number(e.target.value) } }))} aria-label={`${t.name} due day`}>
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        Due on day {n}
-                      </option>
-                    ))}
-                  </Select>
+                  <Input type="date" value={d.start} onChange={(e) => setPicked((p) => ({ ...p, [t.key]: { ...p[t.key], start: e.target.value } }))} aria-label={`${t.name} first due date`} title="First due date" />
                 </div>
               )}
             </li>
           )
         })}
       </ul>
+      <PastDuesField className="mt-3" what="These bills get" dates={pastDates} paid={paidPast} onPaid={setPaidPast} />
       {error && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
     </Modal>
   )
@@ -478,6 +471,8 @@ export function QuickSubscriptionsModal({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<Record<string, SubDraft>>({})
   const [error, setError] = useState('')
   const chosen = subscriptionTemplates.filter((t) => picked[t.key])
+  const [paidPast, setPaidPast] = useState(false)
+  const pastDates = chosen.flatMap((t) => pastRenewals(picked[t.key].next, picked[t.key].cycle, today).dates).sort()
   const toggle = (t: SubTemplate) =>
     setPicked((p) => {
       const next = { ...p }
@@ -504,7 +499,7 @@ export function QuickSubscriptionsModal({ onClose }: { onClose: () => void }) {
         reminderDaysBefore: data.settings.defaultReminderDays,
         ownerUserId: data.currentUserId,
         responsibleUserId: data.currentUserId,
-      })
+      }, undefined, { paidPast })
     }
     onClose()
   }
@@ -515,7 +510,7 @@ export function QuickSubscriptionsModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       size="lg"
       title="Add subscriptions"
-      description="Tick what you pay for. Prices are typical ones — change them to what you actually pay, and set the next renewal date."
+      description="Tick what you pay for. Prices are typical ones — change them to what you actually pay, and set the next renewal date (or an earlier one to add past renewals)."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -552,13 +547,14 @@ export function QuickSubscriptionsModal({ onClose }: { onClose: () => void }) {
                     <option value="half-yearly">Every 6 months</option>
                     <option value="yearly">Yearly</option>
                   </Select>
-                  <Input type="date" value={d.next} min={today} onChange={(e) => patch(t.key, { next: e.target.value })} aria-label={`${t.name} next renewal`} title="Next renewal" />
+                  <Input type="date" value={d.next} onChange={(e) => patch(t.key, { next: e.target.value })} aria-label={`${t.name} next renewal`} title="Next renewal" />
                 </div>
               )}
             </li>
           )
         })}
       </ul>
+      <PastDuesField className="mt-3" what="These subscriptions have" noun="renewal" unpaid="leave it and the earliest renewal of each shows as due" dates={pastDates} paid={paidPast} onPaid={setPaidPast} />
       {error && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
     </Modal>
   )
