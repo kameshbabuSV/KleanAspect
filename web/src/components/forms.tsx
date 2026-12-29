@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ReceiptPicker, uploadIfPicked } from './Receipts'
 import { OnBehalfField } from './settleForms'
 import { defaultOnBehalf } from '../lib/settle'
@@ -43,11 +44,11 @@ export function useMembers() {
  * and only for shared items in a household with more than one person.
  */
 export function OwnerField({ value, onChange, savedOwner, isPrivate, className }: { value: Id; onChange: (v: Id) => void; savedOwner?: Id; isPrivate: boolean; className?: string }) {
-  const { raw } = useStore()
+  const { raw, isAdmin } = useStore()
   const members = useMembers()
-  if (!savedOwner || savedOwner !== raw.currentUserId || members.length < 2 || isPrivate) return null
+  if (!savedOwner || !canManage(savedOwner, raw.currentUserId, isAdmin) || members.length < 2 || isPrivate) return null
   return (
-    <Field label="Owner" hint="Only the owner can delete it or hand it over. Saving with someone else makes them the owner." className={className}>
+    <Field label="Owner" hint="Only the owner (or the admin) can delete it or hand it over. Saving with someone else makes them the owner." className={className}>
       <Select value={value} onChange={(e) => onChange(e.target.value)}>
         {members.map((u) => (
           <option key={u.id} value={u.id}>

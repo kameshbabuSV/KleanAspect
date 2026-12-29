@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { CalendarClock, Car, CreditCard, FileText, PiggyBank, Repeat, Lock, Trash2, Users, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
@@ -504,12 +505,12 @@ export function useConfirm() {
   return [setOpts, dialog] as const
 }
 
-/** Only a record's owner may delete it; everyone else sees a disabled button explaining why. */
+/** A record's owner, or the admin, may delete it; everyone else sees a disabled button explaining why. */
 export function useDeletePermission(ownerUserId: Id | undefined) {
-  const { raw } = useStore()
-  const allowed = ownerUserId === raw.currentUserId
+  const { raw, isAdmin } = useStore()
+  const allowed = canManage(ownerUserId, raw.currentUserId, isAdmin)
   const owner = raw.users.find((u) => u.id === ownerUserId)
-  return { allowed, reason: allowed ? undefined : `Only ${owner?.name ?? 'the owner'} can delete this` }
+  return { allowed, reason: allowed ? undefined : `Only ${owner?.name ?? 'the owner'} or the admin can delete this` }
 }
 
 export function DeleteButton({

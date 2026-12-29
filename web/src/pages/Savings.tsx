@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportSavingsGoals, exportSavingsTransactions } from '../lib/export'
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, LineChart, Pause, Pencil, PiggyBank, Play, Plus, RotateCcw, Square, Target, Trash2 } from 'lucide-react'
@@ -262,7 +263,7 @@ function GoalDetail({
   onStatus: (s: SavingsGoal['status']) => void
   onDelete: () => void
 }) {
-  const { data, today, deleteSavingsTransaction } = useStore()
+  const { data, today, deleteSavingsTransaction, isAdmin } = useStore()
   const [confirm, confirmDialog] = useConfirm()
   const sip = isSip(goal)
   const removeEntry = (t: SavingsTransaction) =>
@@ -280,7 +281,7 @@ function GoalDetail({
   const p = goalProgress(goal, data.savingsTransactions, today)
   const x = sipSummary(goal, data.savingsTransactions)
   const txs = data.savingsTransactions.filter((t) => t.goalId === goal.id).sort((a, b) => b.date.localeCompare(a.date))
-  const canDelete = goal.ownerUserId === data.currentUserId
+  const canDelete = canManage(goal.ownerUserId, data.currentUserId, isAdmin)
   const nextDate = nextInstalment(goal, data.savingsTransactions, today)
   const perMonth = frequencyOf(goal) !== 'monthly' ? ` · about ${money(Math.round(goalMonthly(goal)))} a month` : ''
 
@@ -358,7 +359,7 @@ function GoalDetail({
                   danger: true,
                   separated: true,
                   disabled: !canDelete,
-                  title: canDelete ? undefined : 'Only the owner can delete this',
+                  title: canDelete ? undefined : 'Only the owner or the admin can delete this',
                   onClick: onDelete,
                 },
               ]}

@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportPayments, exportSubscriptions } from '../lib/export'
 import { PaymentReceipt } from '../components/Receipts'
@@ -206,7 +207,7 @@ function SubscriptionRow({
   onCancel: () => void
   onDelete: () => void
 }) {
-  const { today, data } = useStore()
+  const { today, data, isAdmin } = useStore()
   const soon = sub.status === 'active' && sub.nextRenewalDate <= addDays(today, 7)
   return (
     <li className={cx('flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center', sub.status !== 'active' && 'opacity-70')}>
@@ -270,8 +271,8 @@ function SubscriptionRow({
                 icon: Trash2,
                 danger: true,
                 separated: true,
-                disabled: sub.ownerUserId !== data.currentUserId,
-                title: sub.ownerUserId === data.currentUserId ? undefined : 'Only the owner can delete this',
+                disabled: !canManage(sub.ownerUserId, data.currentUserId, isAdmin),
+                title: canManage(sub.ownerUserId, data.currentUserId, isAdmin) ? undefined : 'Only the owner or the admin can delete this',
                 onClick: onDelete,
               },
             ]}

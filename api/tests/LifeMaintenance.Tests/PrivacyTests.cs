@@ -117,6 +117,29 @@ public class PrivacyTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Only_the_owner_or_the_admin_can_delete_a_shared_bill_or_give_it_a_new_owner()
+    {
+        var (admin, member, _) = await Household();
+        await Sync(member, $$"""{ "bills": { "upsert": [ {{Bill("b_l_second", "u_l", false)}} ] } }""");
+
+        // Lekhaa can edit Kamesh's shared bill, but not delete it or make it hers.
+        await Sync(member, $$"""{ "bills": { "upsert": [ {{Bill("b_k_shared", "u_l", false, "Renamed")}} ] } }""");
+        await Sync(member, """{ "bills": { "delete": [ "b_k_shared" ] } }""");
+        var shared = (await Data(admin))["bills"]!.AsArray().Single(b => b!["id"]!.GetValue<string>() == "b_k_shared")!;
+        Assert.Equal("u_k", shared["ownerUserId"]!.GetValue<string>());
+
+        // The admin can delete a member's shared bill, and hand another one to themselves.
+        await Sync(admin, $$"""{ "bills": { "delete": [ "b_l_shared" ], "upsert": [ {{Bill("b_l_second", "u_k", false)}} ] } }""");
+        var bills = (await Data(member))["bills"]!.AsArray();
+        Assert.DoesNotContain(bills, b => b!["id"]!.GetValue<string>() == "b_l_shared");
+        Assert.Equal("u_k", bills.Single(b => b!["id"]!.GetValue<string>() == "b_l_second")!["ownerUserId"]!.GetValue<string>());
+
+        // An owner still deletes their own.
+        await Sync(member, """{ "bills": { "delete": [ "b_l_private" ] } }""");
+        Assert.DoesNotContain("b_l_private", Ids(await Data(member), "bills"));
+    }
+
+    [Fact]
     public async Task Members_cannot_change_settings_the_household_roles_or_other_people()
     {
         var (admin, member, user) = await Household();

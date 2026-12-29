@@ -1,3 +1,4 @@
+import { canManage } from '../lib/ownership'
 import { ArrowRightLeft, CheckCircle2, Clock, ExternalLink, Eye, House, Lock, Pencil, Send, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -407,13 +408,13 @@ export function Household() {
                                 onClick: () => setResponsible(moduleKind[r.module], r.id, others(r.responsibleUserId)[0]),
                               }
                             : { label: 'Change responsible…', icon: UserCheck, separated: true, onClick: () => setPicking({ kind: 'responsible', row: r }) },
-                          // Only an item's owner can hand it over, since ownership also decides who may delete it.
+                          // Only an item's owner (or the admin) can hand it over, since ownership also decides who may delete it.
                           active.length >= 2 && !r.isPrivate && {
                             label: others(r.ownerUserId).length === 1 ? `Transfer ownership to ${others(r.ownerUserId)[0] === data.currentUserId ? 'me' : firstName(others(r.ownerUserId)[0])}` : 'Transfer ownership…',
                             icon: ArrowRightLeft,
                             separated: true,
-                            disabled: r.ownerUserId !== data.currentUserId,
-                            title: r.ownerUserId === data.currentUserId ? undefined : `Owned by ${firstName(r.ownerUserId)} — only they can transfer it`,
+                            disabled: !canManage(r.ownerUserId, data.currentUserId, isAdmin),
+                            title: canManage(r.ownerUserId, data.currentUserId, isAdmin) ? undefined : `Owned by ${firstName(r.ownerUserId)} — only they or the admin can transfer it`,
                             onClick: () =>
                               others(r.ownerUserId).length === 1 ? transferConfirm(r, others(r.ownerUserId)[0]) : setPicking({ kind: 'owner', row: r }),
                           },
