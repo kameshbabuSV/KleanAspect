@@ -3,18 +3,20 @@ import type {
   AppData,
   Bill,
   BillOccurrence,
+  BillingCycle,
   FuelLog,
   Id,
   ISODate,
   Payment,
+  Recurrence,
   ReminderResolution,
   SavingsGoal,
   SavingsTransaction,
   Subscription,
 } from '../types'
-import { addDays, diffDays, formatDate } from './dates'
+import { addDays, addMonths, diffDays, formatDate } from './dates'
 import { billCategoryLabel, documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
-import { datesBetween, monthlyEquivalent } from './recurrence'
+import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
 import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly } from './sip'
 
 // ---------------------------------------------------------------------------
@@ -75,10 +77,45 @@ export function nextDueFor(billId: Id, views: OccurrenceView[]): OccurrenceView 
   return views.find((v) => v.bill.id === billId && v.status !== 'paid')
 }
 
+/** How far back a bill's past due dates go when it is added (or its first due date is moved earlier). */
+export const PAST_MONTHS = 12
+
+/** The earliest past due date a bill can be given: 12 months before today. */
+export const pastLimit = (today: ISODate) => addMonths(today, -PAST_MONTHS)
+
+/**
+ * The due dates before today that a bill gets when it is added, or (with `previousStart`) when its first
+ * due date is moved earlier: from the first due date, at most 12 months back, and for a move only those
+ * before the old first due date.
+ */
+export function pastDueDates(rule: Recurrence, today: ISODate, previousStart?: ISODate): ISODate[] {
+  if (previousStart !== undefined && rule.startDate >= previousStart) return []
+  const before = previousStart !== undefined && previousStart < today ? previousStart : today
+  return datesBetween(rule, pastLimit(today), addDays(before, -1))
+}
+
+/**
+ * A new subscription whose renewal date is in the past: the renewals before today (at most 12 months back)
+ * and the first one from today on, which becomes its next renewal once the past ones are recorded as paid.
+ */
+export function pastRenewals(first: ISODate, cycle: BillingCycle, today: ISODate): { dates: ISODate[]; next: ISODate } {
+  const limit = pastLimit(today)
+  const dates: ISODate[] = []
+  let d = first
+  for (let i = 0; d < today && i < 400; i++) {
+    if (d >= limit) dates.push(d)
+    d = nextRenewal(d, cycle)
+  }
+  return { dates, next: d }
+}
+
 /**
  * Re-materialises a bill's occurrences after it is created or edited.
  * History is never rewritten: past occurrences, anything with a payment and
  * one-off exceptions are kept; future unpaid occurrences follow the new rule.
+ * Past due dates: a new bill gets every one from its first due date (at most 12 months back), so a
+ * new user can record last month's bills. An edit that moves the first due date earlier adds the
+ * past ones before the old first due date (never between, where the old history already is).
  */
 export function syncOccurrences(
   bill: Bill,
@@ -86,13 +123,14 @@ export function syncOccurrences(
   payments: Payment[],
   today: ISODate,
   isNew: boolean,
+  previousStart?: ISODate,
 ): BillOccurrence[] {
   const paidOcc = new Set(payments.filter((p) => p.itemId === bill.id).map((p) => p.occurrenceId))
   const keep = existing.filter((o) => o.dueDate < today || paidOcc.has(o.id) || o.isException)
   if (bill.status !== 'active') return keep
 
-  const from = isNew ? addDays(today, -31) : today
-  const dates = datesBetween(bill.recurrence, from, addDays(today, OCCURRENCE_WINDOW.futureDays))
+  const past = isNew ? pastDueDates(bill.recurrence, today) : previousStart ? pastDueDates(bill.recurrence, today, previousStart) : []
+  const dates = [...past, ...datesBetween(bill.recurrence, today, addDays(today, OCCURRENCE_WINDOW.futureDays))]
   const taken = new Set(keep.map((o) => o.id))
   const fresh: BillOccurrence[] = dates
     .filter((d) => !taken.has(`${bill.id}_${d}`))
