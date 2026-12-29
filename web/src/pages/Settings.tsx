@@ -11,7 +11,8 @@ import { NewPasswordFields, PasswordInput, newPasswordError } from '../component
 import { Button, Card, CardHeader, Chips, Field, Input, Modal, MoneyInput, PageHeader, ReminderDaysPicker, Select, Toggle, cx, useConfirm } from '../components/ui'
 import { addDays, formatDate } from '../lib/dates'
 import { money } from '../lib/format'
-import { currencies, currencyInfo, relationships, timezoneForCurrency } from '../lib/locale'
+import { currencies, currencyInfo, timezoneForCurrency } from '../lib/locale'
+import { RelationshipPicker } from '../components/RelationshipPicker'
 import { isUpiId } from '../lib/upiPay'
 import { useCurrentUser, useStore } from '../store/AppStore'
 import { useAuth } from '../store/Auth'
@@ -66,7 +67,7 @@ function ProfileCard() {
         color: draft.color,
         salary: salary === '' ? undefined : salary,
         upiId: upiId.trim() || undefined,
-        ...(isMember ? { relationship, email: email.trim() } : {}),
+        ...(isMember ? { relationship: relationship.trim() || undefined, email: email.trim() } : {}),
       },
       currency,
     })
@@ -104,11 +105,7 @@ function ProfileCard() {
             {isMember && (
               <>
                 <Field label="Relationship">
-                  <Select value={relationship} onChange={(e) => edit(() => setRelationship(e.target.value))}>
-                    {relationships.map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </Select>
+                  <RelationshipPicker value={relationship} onChange={(v) => edit(() => setRelationship(v))} />
                 </Field>
                 <Field label="Email" hint="Optional. For reminders only — it isn’t a login.">
                   <Input type="email" value={email} onChange={(e) => edit(() => setEmail(e.target.value))} placeholder="name@example.com" />

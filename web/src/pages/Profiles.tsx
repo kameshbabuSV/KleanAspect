@@ -1,9 +1,10 @@
-import { ArrowLeft, Check, Crown, Delete, Fingerprint, Globe, Home, KeyRound, Lock, LogOut, UserPlus } from 'lucide-react'
+import { ArrowLeft, Check, Crown, Delete, Fingerprint, Globe, Home, KeyRound, Lock, LogOut, Send, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AvatarPicker, AvatarPreview } from '../components/AvatarPicker'
 import { Badge, Button, Card, Field, Input, MoneyInput, Select, cx } from '../components/ui'
-import { avatarColors, currencies, currencyInfo, guessCurrency, relationships, timezoneForCurrency } from '../lib/locale'
-import { Link } from 'react-router-dom'
+import { avatarColors, currencies, currencyInfo, guessCurrency, timezoneForCurrency } from '../lib/locale'
+import { RelationshipPicker } from '../components/RelationshipPicker'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../store/Auth'
 import { useHouseholds } from '../store/Households'
 import { BiometricCancelled, biometricAvailable, biometricName, enrolledHere, enrollThisDevice, forgetEnrolled, getAssertion, type BiometricChallenge } from '../lib/biometric'
@@ -20,7 +21,8 @@ type Screen =
   | { kind: 'error'; message: string }
   | { kind: 'list' }
   | { kind: 'create'; owner: boolean }
-  | { kind: 'pin'; profile: ProfileCard }
+  /** `invite`: the admin opens their profile to send an invite link. */
+  | { kind: 'pin'; profile: ProfileCard; invite?: boolean }
   | { kind: 'set-pin'; profile: ProfileCard; forgot: boolean }
   | { kind: 'claim'; profile: ProfileCard }
   | { kind: 'offer-biometric'; opened: Opened }
@@ -28,6 +30,7 @@ type Screen =
 export function ProfileScreens({ backend, remote, onOpened }: { backend: ProfileBackend; remote: boolean; onOpened: (o: Opened, created?: boolean) => void }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [profiles, setProfiles] = useState<ProfileCard[]>([])
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     setScreen({ kind: 'loading' })
@@ -70,6 +73,7 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
             setScreen(p.forYou ? { kind: 'claim', profile: p } : p.hasPin ? { kind: 'pin', profile: p } : { kind: 'set-pin', profile: p, forgot: false })
           }
           onAdd={() => setScreen({ kind: 'create', owner: false })}
+          onInvite={(admin) => setScreen({ kind: 'pin', profile: admin, invite: true })}
         />
       )}
       {screen.kind === 'create' && (
@@ -88,7 +92,11 @@ export function ProfileScreens({ backend, remote, onOpened }: { backend: Profile
           profile={screen.profile}
           backend={backend}
           onBack={back}
-          onOpened={onOpened}
+          note={screen.invite ? `Only ${screen.profile.name}, the admin, can invite someone. Enter ${screen.profile.name}'s PIN to make the link.` : undefined}
+          onOpened={(o) => {
+            onOpened(o)
+            if (screen.invite) navigate('/household?invite=1')
+          }}
           onForgot={() => setScreen({ kind: 'set-pin', profile: screen.profile, forgot: true })}
           onNeedsPin={() => setScreen({ kind: 'set-pin', profile: { ...screen.profile, hasPin: false }, forgot: false })}
         />
@@ -162,8 +170,10 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 
 // ---------------------------------------------------------------- Picker
 
-function Picker({ profiles, remote, onPick, onAdd }: { profiles: ProfileCard[]; remote: boolean; onPick: (p: ProfileCard) => void; onAdd: () => void }) {
+function Picker({ profiles, remote, onPick, onAdd, onInvite }: { profiles: ProfileCard[]; remote: boolean; onPick: (p: ProfileCard) => void; onAdd: () => void; onInvite: (admin: ProfileCard) => void }) {
   const mine = profiles.find((p) => p.forYou)
+  // Invite links need a real account and the admin's PIN.
+  const admin = remote ? profiles.find((p) => p.role === 'admin' && p.hasPin && !p.invited) : undefined
   return (
     <div>
       <h1 className="text-center text-2xl font-semibold tracking-tight text-slate-900">{mine ? `Welcome, ${mine.name}!` : "Who's using KleanAspect?"}</h1>
@@ -209,13 +219,34 @@ function Picker({ profiles, remote, onPick, onAdd }: { profiles: ProfileCard[]; 
           >
             <UserPlus className="size-7" />
             <span className="text-sm font-medium">Add member</span>
+            <span className="text-xs text-slate-400">on this login</span>
           </button>
         </li>
+        {admin && !mine && (
+          <li>
+            <button
+              type="button"
+              onClick={() => onInvite(admin)}
+              className="flex size-full min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-300 bg-brand-50/40 px-3 py-5 text-brand-700 hover:border-brand-500"
+            >
+              <Send className="size-7" />
+              <span className="text-sm font-medium">Invite a member</span>
+              <span className="text-xs text-brand-600/80">to their own phone</span>
+            </button>
+          </li>
+        )}
       </ul>
-      <p className="mx-auto mt-6 max-w-md text-center text-xs leading-relaxed text-slate-500">
-        New to this home? Tap <span className="font-medium">Add member</span> to create your own profile and PIN with this same login.
-        {!remote && ' (Demo sign-in: profiles and PINs are kept in this browser only.)'}
-      </p>
+      <div className="mx-auto mt-6 max-w-md space-y-1 text-center text-xs leading-relaxed text-slate-500">
+        <p>
+          <span className="font-medium text-slate-700">Add member:</span> a new profile with its own PIN on this same login. Good for a shared phone.
+        </p>
+        {admin && !mine && (
+          <p>
+            <span className="font-medium text-slate-700">Invite a member:</span> send a link. They join from their own phone with their own email and PIN.
+          </p>
+        )}
+        {!remote && <p>Demo sign-in: profiles and PINs are kept in this browser only.</p>}
+      </div>
     </div>
   )
 }
@@ -303,9 +334,12 @@ function EnterPin({
   onOpened,
   onForgot,
   onNeedsPin,
+  note,
 }: {
   profile: ProfileCard
   backend: ProfileBackend
+  /** Why this PIN is asked for, when it isn't simply to open the profile. */
+  note?: string
   onBack: () => void
   onOpened: (o: Opened) => void
   onForgot: () => void
@@ -399,6 +433,7 @@ function EnterPin({
       <div className="flex flex-col items-center text-center">
         <AvatarPreview draft={profile} />
         <h1 className="mt-3 text-xl font-semibold text-slate-900">Hi, {profile.name}</h1>
+        {note && <p className="mt-2 max-w-xs rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">{note}</p>}
         <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
           <Lock className="size-3.5" /> {biometric ? `Use ${biometric}, or enter your PIN` : 'Enter your 4-digit PIN'}
         </p>
@@ -540,7 +575,7 @@ function CreateProfile({
           avatar: look.avatar,
           color: look.color,
           salary: noIncome ? 0 : salary === '' ? undefined : salary,
-          relationship: owner ? undefined : relationship,
+          relationship: owner ? undefined : relationship.trim() || undefined,
           pin,
           ...(owner ? { currency, timezone } : {}),
         }),
@@ -571,11 +606,7 @@ function CreateProfile({
               </Field>
               {!owner && (
                 <Field label="Relationship" hint="To the admin.">
-                  <Select value={relationship} onChange={(e) => setRelationship(e.target.value)}>
-                    {relationships.map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </Select>
+                  <RelationshipPicker value={relationship} onChange={setRelationship} />
                 </Field>
               )}
               <Field label="Monthly take-home salary" hint="Each spend is taken off it, so you see what’s saved each month. Partners add their own.">

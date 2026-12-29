@@ -1,6 +1,6 @@
 import { ArrowRightLeft, CheckCircle2, Clock, ExternalLink, Eye, House, Lock, Pencil, Send, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AddMemberModal } from '../components/forms'
 import { InviteModal } from '../components/InviteModal'
 import { LoginsCard } from '../components/LoginsCard'
@@ -106,6 +106,13 @@ export function Household() {
   const [renaming, setRenaming] = useState(false)
   const [reinvite, setReinvite] = useState<{ id: string; name: string } | null>(null)
   const { mode } = useAuth()
+  // "Invite a member" on the profiles screen lands here with ?invite=1 once the admin has entered their PIN.
+  const [params, setParams] = useSearchParams()
+  const [inviting, setInviting] = useState(() => params.get('invite') === '1')
+  useEffect(() => {
+    if (params.has('invite')) setParams({}, { replace: true })
+  }, [params, setParams])
+  const invite = inviting && isAdmin && mode === 'supabase' && <InviteModal open onClose={() => setInviting(false)} />
   const [picking, setPicking] = useState<{ kind: 'responsible' | 'owner'; row: ResponsibilityRow } | null>(null)
   const [confirm, confirmDialog] = useConfirm()
   const navigate = useNavigate()
@@ -129,6 +136,7 @@ export function Household() {
           </EmptyState>
         </Card>
         <AddMemberModal open={adding} onClose={() => setAdding(false)} />
+        {invite}
       </>
     )
 
@@ -505,6 +513,7 @@ export function Household() {
 
       <AddMemberModal open={adding} onClose={() => setAdding(false)} />
       {reinvite && <InviteModal open profile={reinvite} onClose={() => setReinvite(null)} />}
+      {invite}
       {renaming && <RenameModal open current={hh.name} onClose={() => setRenaming(false)} onSave={renameHousehold} />}
       {picking && (
         <PersonPicker

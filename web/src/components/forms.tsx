@@ -21,7 +21,7 @@ import type {
   SubscriptionCategory,
 } from '../types'
 import { Button, Field, Input, Modal, MoneyInput, ReminderDaysPicker, Select, Textarea, Toggle, cx } from './ui'
-import { Lock, Send, Smartphone } from 'lucide-react'
+import { Lock, Send, Smartphone, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../store/Auth'
 import { InviteModal } from './InviteModal'
 import { emiFor } from '../lib/loans'
@@ -1012,39 +1012,48 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
   const [ownPhone, setOwnPhone] = useState(false)
   // Real logins: the admin can invite someone to join from their own phone instead.
   if (ownPhone) return <InviteModal open={open} onClose={() => (setOwnPhone(false), onClose())} />
+  const canInvite = mode === 'supabase' && isAdmin
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Add a member"
-      description="Each person creates their own profile and PIN, using this same login."
+      description="Choose how they will use KleanAspect. Either way they join this household and get their own PIN."
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-          <Button onClick={switchProfile}>Go to profiles</Button>
-        </>
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
       }
     >
-      <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-600">
-        <li>
-          Tap <span className="font-medium text-slate-800">Go to profiles</span> (or <span className="font-medium text-slate-800">Switch profile</span> in the menu), or let them sign in on their own phone with this login.
-        </li>
-        <li>
-          They tap <span className="font-medium text-slate-800">Add member</span>, enter their details and choose a 4-digit PIN.
-        </li>
-        <li>They join the household as a member. Anything they mark private stays visible only to them.</li>
-      </ol>
-      {mode === 'supabase' && isAdmin && (
-        <div className="mt-5 rounded-xl border border-brand-200 bg-brand-50/60 p-4">
-          <p className="text-sm font-medium text-slate-800">Joining from their own phone?</p>
-          <p className="mt-0.5 text-sm text-slate-600">Send them a link instead. They sign in with their own email and choose their own PIN.</p>
-          <Button className="mt-3" size="sm" icon={Send} onClick={() => setOwnPhone(true)}>
-            Invite with a link
+      <div className="space-y-3">
+        <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Smartphone className="size-4 text-brand-600" /> On their own phone
+          </p>
+          <p className="mt-1 text-sm text-slate-600">You send them a link. They sign in with their own email and choose their own PIN. Your password stays yours.</p>
+          {canInvite ? (
+            <Button className="mt-3" size="sm" icon={Send} onClick={() => setOwnPhone(true)}>
+              Invite with a link
+            </Button>
+          ) : (
+            <p className="mt-2 text-xs text-slate-500">
+              {mode === 'supabase' ? 'Only the admin can send invite links.' : 'Available once you sign in with your own account (not the demo).'}
+            </p>
+          )}
+        </div>
+        <div className="rounded-xl border border-slate-200 p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Users className="size-4 text-slate-500" /> On this same login
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            For a shared phone, or someone without their own email. They open the profiles screen, tap <span className="font-medium text-slate-800">Add member</span> and choose a PIN.
+          </p>
+          <Button className="mt-3" size="sm" variant="secondary" icon={UserPlus} onClick={switchProfile}>
+            Go to profiles
           </Button>
         </div>
-      )}
+      </div>
+      <p className="mt-4 text-xs text-slate-500">Anything a person marks private stays visible only to them.</p>
     </Modal>
   )
 }
