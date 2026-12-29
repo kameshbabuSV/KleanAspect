@@ -1018,7 +1018,7 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
       open={open}
       onClose={onClose}
       title="Add a member"
-      description="Choose how they will use KleanAspect. Either way they join this household and get their own PIN."
+      description="Choose which email they will sign in with. Either way they join this household, on any phone, with their own profile and PIN."
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -1028,9 +1028,9 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
       <div className="space-y-3">
         <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Smartphone className="size-4 text-brand-600" /> On their own phone
+            <Smartphone className="size-4 text-brand-600" /> With their own email
           </p>
-          <p className="mt-1 text-sm text-slate-600">You send them a link. They sign in with their own email and choose their own PIN. Your password stays yours.</p>
+          <p className="mt-1 text-sm text-slate-600">You send them a link. They sign in with their own email and password, so you don't share yours.</p>
           {canInvite ? (
             <Button className="mt-3" size="sm" icon={Send} onClick={() => setOwnPhone(true)}>
               Invite with a link
@@ -1043,10 +1043,10 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
         </div>
         <div className="rounded-xl border border-slate-200 p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Users className="size-4 text-slate-500" /> On this same login
+            <Users className="size-4 text-slate-500" /> With this household's email
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            For a shared phone, or someone without their own email. They open the profiles screen, tap <span className="font-medium text-slate-800">Add member</span> and choose a PIN.
+            They sign in with the same email and password as you, on this phone or their own, then tap <span className="font-medium text-slate-800">Add member</span> on the profiles screen and choose a PIN. Good for someone without an email of their own.
           </p>
           <Button className="mt-3" size="sm" variant="secondary" icon={UserPlus} onClick={switchProfile}>
             Go to profiles
