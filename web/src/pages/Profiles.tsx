@@ -231,18 +231,18 @@ function Picker({ profiles, remote, onPick, onAdd, onInvite }: { profiles: Profi
             >
               <Send className="size-7" />
               <span className="text-sm font-medium">Invite a member</span>
-              <span className="text-xs text-brand-600/80">to their own phone</span>
+              <span className="text-xs text-brand-600/80">with their own email</span>
             </button>
           </li>
         )}
       </ul>
       <div className="mx-auto mt-6 max-w-md space-y-1 text-center text-xs leading-relaxed text-slate-500">
         <p>
-          <span className="font-medium text-slate-700">Add member:</span> a new profile with its own PIN on this same login. Good for a shared phone.
+          <span className="font-medium text-slate-700">Add member:</span> a new profile with its own PIN on this login. They sign in with this same email on any phone, then pick their profile.
         </p>
         {admin && !mine && (
           <p>
-            <span className="font-medium text-slate-700">Invite a member:</span> send a link. They join from their own phone with their own email and PIN.
+            <span className="font-medium text-slate-700">Invite a member:</span> send a link so they join with their own email and password instead, and never need yours.
           </p>
         )}
         {!remote && <p>Demo sign-in: profiles and PINs are kept in this browser only.</p>}

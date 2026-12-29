@@ -6,15 +6,15 @@ test('add member explains both ways to join: own phone or this same login', asyn
   await openPage(page, 'Household')
   await page.getByRole('button', { name: 'Add member' }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Add a member' })
-  await expect(dialog.getByText('On their own phone')).toBeVisible()
-  await expect(dialog.getByText('On this same login')).toBeVisible()
+  await expect(dialog.getByText('With their own email', { exact: true })).toBeVisible()
+  await expect(dialog.getByText("With this household's email", { exact: true })).toBeVisible()
   // The demo can't send invite links.
   await expect(dialog.getByText(/Available once you sign in with your own account/)).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Invite with a link' })).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Go to profiles' }).click()
   await expect(page.getByRole('button', { name: /Add member/ })).toBeVisible()
-  await expect(page.getByText(/a new profile with its own PIN on this same login/)).toBeVisible()
+  await expect(page.getByText(/They sign in with this same email on any phone/)).toBeVisible()
   // Invite links need a real account, so the demo shows no invite tile.
   await expect(page.getByRole('button', { name: /Invite a member/ })).toHaveCount(0)
 })
