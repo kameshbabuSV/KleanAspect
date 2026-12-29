@@ -28,7 +28,7 @@ test('left this month: real cash, unchanged by paying a bill, raised by income',
   await openPage(page, 'Bills & Payments')
   // The electricity bill is overdue in the demo, so it's in "still due".
   await page.getByRole('link', { name: 'Electricity' }).first().click()
-  await page.getByRole('button', { name: /Mark paid|Pay remaining/ }).first().click()
+  await page.getByRole('button', { name: /^(Mark as paid|Pay|Pay rest|Mark rest paid)$/ }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Mark as paid' }).click()
   await expect(dialog).toHaveCount(0)

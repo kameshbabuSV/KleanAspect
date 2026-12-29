@@ -26,6 +26,7 @@ import {
 } from '../lib/selectors'
 import { useCurrentUser, useStore } from '../store/AppStore'
 import type { DashboardScope, Ownership, Subscription } from '../types'
+import { payLabel } from '../lib/payLabel'
 
 function greeting() {
   const h = new Date().getHours()
@@ -160,7 +161,7 @@ export function Dashboard() {
     if (i.module === 'bills' && i.occurrence)
       return (
         <Button size="sm" variant="secondary" onClick={() => setPaying(i.occurrence!)}>
-          Pay
+          {payLabel(i.occurrence.bill, i.occurrence.isPartial)}
         </Button>
       )
     if (i.module === 'subscriptions' && i.subscription && !i.subscription.trialEndsOn)

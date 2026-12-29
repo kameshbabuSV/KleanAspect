@@ -5,7 +5,7 @@ import { addDays, todayISO } from '../lib/dates'
 import { autoInstalmentId, autoInstalments } from '../lib/sip'
 import { newId } from '../lib/format'
 import { timezoneForCurrency } from '../lib/locale'
-import { nextRenewal } from '../lib/recurrence'
+import { nextRenewal, previousRenewal } from '../lib/recurrence'
 import { syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
@@ -192,6 +192,12 @@ interface Store {
   saveBill(input: BillInput, id?: Id): Id
   setBillStatus(id: Id, status: BillStatus): void
   recordPayment(input: PaymentInput): void
+  /**
+   * Takes back payments recorded by mistake: the bill period is unpaid again, a subscription's next renewal
+   * goes back one cycle (for its latest renewal), a UPI payment it was matched to counts as UPI spending again,
+   * and its receipt file is deleted.
+   */
+  removePayments(ids: Id[]): void
   updateOccurrence(occurrenceId: Id, change: { amountDue?: number; dueDate?: ISODate; minimumDue?: number }): void
   saveSubscription(input: SubscriptionInput, id?: Id): Id
   setSubscriptionStatus(id: Id, status: SubscriptionStatus): void
@@ -544,6 +550,33 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       return { ...s, occurrences, payments: [...s.payments, payment] }
     })
   }, [setRaw])
+
+  const removePayments = useCallback(
+    (ids: Id[]) => {
+      const gone = new Set(ids)
+      deleteReceiptsOf((p) => !gone.has(p.id))
+      setRaw((s) => {
+        const removed = s.payments.filter((p) => gone.has(p.id))
+        if (!removed.length) return s
+        const payments = s.payments.filter((p) => !gone.has(p.id))
+        // Each renewal taken back moves the next renewal back a cycle, but only while it was the latest one.
+        const subscriptions = s.subscriptions.map((sub) => {
+          const mine = removed.filter((p) => p.itemKind === 'subscription' && p.itemId === sub.id)
+          if (!mine.length) return sub
+          const kept = payments.filter((p) => p.itemKind === 'subscription' && p.itemId === sub.id).map((p) => p.paidOn).sort().at(-1)
+          const back = mine.filter((p) => !kept || p.paidOn >= kept).length
+          let next = sub.nextRenewalDate
+          for (let i = 0; i < back; i++) next = previousRenewal(next, sub.billingCycle)
+          return back ? { ...sub, nextRenewalDate: next } : sub
+        })
+        const upiTransactions = s.upiTransactions.some((t) => t.linkedPaymentId && gone.has(t.linkedPaymentId))
+          ? s.upiTransactions.map((t) => (t.linkedPaymentId && gone.has(t.linkedPaymentId) ? { ...t, linkedPaymentId: undefined } : t))
+          : s.upiTransactions
+        return { ...s, payments, subscriptions, upiTransactions }
+      })
+    },
+    [setRaw, deleteReceiptsOf],
+  )
 
   const updateOccurrence = useCallback((occurrenceId: Id, change: { amountDue?: number; dueDate?: ISODate; minimumDue?: number }) => {
     setRaw((s) => ({
@@ -1256,6 +1289,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     saveBill,
     setBillStatus,
     recordPayment,
+    removePayments,
     updateOccurrence,
     saveSubscription,
     setSubscriptionStatus,
