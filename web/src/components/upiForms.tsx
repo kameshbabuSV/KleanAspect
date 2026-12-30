@@ -1,8 +1,8 @@
-import { AlertTriangle, CheckCircle2, Copy, FileSpreadsheet, Lock } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, Copy, FileSpreadsheet, Lock } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
-import { categorise, categorySourceLabel, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, type ParsedRow, type ParseResult } from '../lib/upi'
+import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
@@ -47,15 +47,518 @@ interface RowState {
   note: string
 }
 
+const categoryEmoji: Partial<Record<UpiCategory, string>> = {
+  food: '🍔',
+  groceries: '🛒',
+  pharmacy: '💊',
+  fuel: '⛽',
+  shopping: '🛍️',
+  bills: '💡',
+  healthcare: '🩺',
+  entertainment: '🎬',
+  household: '🏠',
+  personal: '👤',
+  sip: '📈',
+  transfers: '🔁',
+}
+
+/**
+ * Phones: review an import one payment at a time. Everything about the payment is on one screen with
+ * big category buttons; tapping one moves to the next. Afterwards, a short list to check or change any row.
+ */
+function ReviewOneByOne({
+  rows,
+  state,
+  set,
+  needsReview,
+  members,
+  shared,
+  paidBy,
+  forOf,
+}: {
+  rows: ParsedRow[]
+  state: Record<string, RowState>
+  set: (key: string, patch: Partial<RowState>) => void
+  needsReview: (r: ParsedRow) => boolean
+  members: ReturnType<typeof useMembers>
+  shared: boolean
+  paidBy: Id
+  forOf: (key: string) => Id
+}) {
+  const { raw } = useStore()
+  // The payments to sort, fixed when the review starts so the list doesn't shift while sorting.
+  const [queue, setQueue] = useState<string[]>(() => rows.filter(needsReview).map((r) => r.key))
+  const [step, setStep] = useState(0)
+  const [sorting, setSorting] = useState(queue.length > 0)
+  const byKey = useMemo(() => new Map(rows.map((r) => [r.key, r])), [rows])
+  const current = sorting ? byKey.get(queue[step]) : undefined
+  const next = () => (step + 1 < queue.length ? setStep(step + 1) : setSorting(false))
+  const left = rows.filter((r) => state[r.key] && needsReview(r)).length
+  const name = (id: Id) => (id === raw.currentUserId ? 'Me' : (members.find((m) => m.id === id)?.name ?? 'Someone'))
+
+  if (current) {
+    const st = state[current.key]
+    const canFor = shared && canSetUpiFor(current)
+    const forUser = forOf(current.key)
+    const usual = canFor && forUser === paidBy ? usualFor(raw, current.merchantNormalised, paidBy) : undefined
+    const choose = (category: UpiCategory) => {
+      set(current.key, { category, changed: true, include: true })
+      // "Always use": the same merchant's other payments in the queue get it too, and are skipped.
+      if (st.remember) {
+        const same = queue.filter((k, i) => i > step && byKey.get(k)?.merchantNormalised === current.merchantNormalised)
+        for (const k of same) set(k, { category, changed: true })
+        if (same.length) {
+          const rest = queue.filter((k) => !same.includes(k))
+          setQueue(rest)
+          if (step + 1 >= rest.length) return setSorting(false)
+          return setStep(step + 1)
+        }
+      }
+      next()
+    }
+    return (
+      <div data-testid="review-step">
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" icon={ChevronLeft} onClick={() => setStep(step - 1)} disabled={step === 0} aria-label="Previous payment" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-slate-800">
+              {step + 1} of {queue.length} to sort
+            </p>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${((step + 1) / queue.length) * 100}%` }} />
+            </div>
+          </div>
+          <Button size="sm" variant="ghost" onClick={() => setSorting(false)}>
+            See all
+          </Button>
+        </div>
+
+        <div className="mt-3 rounded-xl border border-slate-200 p-3 text-center">
+          <p className="text-base font-semibold break-words text-slate-900">{current.merchantNormalised}</p>
+          <p className="tabular mt-0.5 text-2xl font-semibold text-slate-900">{money(current.amount)}</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {formatDate(current.date)}
+            {current.time ? ` · ${current.time}` : ''}
+          </p>
+          <p className="mt-2 text-xs break-all text-slate-400">{current.merchantRaw}</p>
+          {!st.changed && <p className="mt-2 text-xs font-medium text-amber-700">{current.suggestion.reason}</p>}
+        </div>
+
+        {canFor && (
+          <div className="mt-3 flex items-center gap-2 text-sm">
+            <span className="text-slate-600">For</span>
+            <Select
+              value={forUser}
+              onChange={(e) => set(current.key, { forUserId: e.target.value })}
+              aria-label="For"
+              className={cx('!w-auto', forUser !== paidBy && '!bg-sky-50 !text-sky-800 ring-sky-300')}
+            >
+              {members.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {name(u.id)}
+                </option>
+              ))}
+            </Select>
+            {usual && (
+              <button type="button" className="text-xs font-medium text-brand-700" onClick={() => set(current.key, { forUserId: usual })}>
+                Usually {name(usual)}
+              </button>
+            )}
+          </div>
+        )}
+        <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" className="size-4 rounded border-slate-300" checked={st.remember} onChange={(e) => set(current.key, { remember: e.target.checked })} />
+          Always use for {current.merchantNormalised}
+        </label>
+
+        <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">Tap a category</p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {upiCategories
+            .filter((c) => c.value !== 'uncategorized')
+            .map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => choose(c.value)}
+                className={cx(
+                  'flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center text-xs font-medium leading-tight transition active:scale-95',
+                  st.changed && st.category === c.value ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-700 hover:border-brand-300',
+                )}
+              >
+                <span className="text-lg" aria-hidden>
+                  {categoryEmoji[c.value]}
+                </span>
+                {c.label}
+              </button>
+            ))}
+        </div>
+
+        <Input value={st.note} onChange={(e) => set(current.key, { note: e.target.value })} placeholder="Not sure? Note what it was for" aria-label="What was this for?" className="mt-3" />
+        <div className="mt-3 flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={next}>
+            Skip for now
+          </Button>
+          <Button
+            variant="ghost"
+            className="flex-1 text-rose-600"
+            onClick={() => {
+              set(current.key, { include: false })
+              next()
+            }}
+          >
+            Don’t save
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  // The short list: every payment, tap one to sort or change it.
+  return (
+    <div data-testid="review-list">
+      {left > 0 ? (
+        <Button
+          className="w-full"
+          onClick={() => {
+            setQueue(rows.filter(needsReview).map((r) => r.key))
+            setStep(0)
+            setSorting(true)
+          }}
+        >
+          Sort the {left} left, one at a time
+        </Button>
+      ) : (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">All sorted. Check the list, then save.</p>
+      )}
+      <ul className="-mx-5 mt-3 divide-y divide-slate-100 border-y border-slate-100">
+        {rows.map((r) => {
+          const st = state[r.key]
+          const unsorted = st.include && needsReview(r)
+          return (
+            <li key={r.key} className={cx('flex items-center gap-3 px-5 py-2.5', !st.include && 'opacity-50')}>
+              <input
+                type="checkbox"
+                aria-label={`Save ${r.merchantNormalised}`}
+                className="size-4 shrink-0 rounded border-slate-300 accent-brand-600"
+                checked={st.include}
+                onChange={(e) => set(r.key, { include: e.target.checked })}
+              />
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                disabled={r.direction === 'credit'}
+                onClick={() => {
+                  setQueue([r.key])
+                  setStep(0)
+                  setSorting(true)
+                }}
+              >
+                <span className="block truncate text-sm font-medium text-slate-900">{r.merchantNormalised}</span>
+                <span className={cx('block truncate text-xs', unsorted ? 'font-medium text-amber-700' : 'text-slate-500')}>
+                  {formatDate(r.date)} ·{' '}
+                  {r.duplicate
+                    ? 'Already imported'
+                    : r.direction === 'credit'
+                      ? 'Money received'
+                      : unsorted
+                        ? 'Needs a category'
+                        : `${categoryEmoji[st.category] ?? ''} ${upiCategoryLabel[st.category]}`}
+                  {shared && forOf(r.key) !== paidBy ? ` · for ${name(forOf(r.key))}` : ''}
+                </span>
+              </button>
+              <span className={cx('tabular shrink-0 text-sm font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
+                {r.direction === 'credit' ? '+' : ''}
+                {money(r.amount)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** Categories offered as quick chips on a card, after the card's own suggestion. */
+const quickCategories: UpiCategory[] = ['food', 'groceries', 'shopping', 'personal', 'transfers']
+
+/**
+ * Phones and tablets: the whole statement as cards, scrolled up and down only. Payments to the same
+ * merchant share one card, so one tap sets all of them. Cards that need a category come first; the
+ * recognised ones are one line each, with "Change" to open them.
+ */
+function ReviewCards({
+  rows,
+  state,
+  set,
+  needsReview,
+  members,
+  shared,
+  paidBy,
+  forOf,
+}: {
+  rows: ParsedRow[]
+  state: Record<string, RowState>
+  set: (key: string, patch: Partial<RowState>) => void
+  needsReview: (r: ParsedRow) => boolean
+  members: ReturnType<typeof useMembers>
+  shared: boolean
+  paidBy: Id
+  forOf: (key: string) => Id
+}) {
+  const { raw } = useStore()
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (set: Set<string>, key: string) => {
+    const n = new Set(set)
+    if (n.has(key)) n.delete(key)
+    else n.add(key)
+    return n
+  }
+  const name = (id: Id) => (id === raw.currentUserId ? 'Me' : (members.find((m) => m.id === id)?.name ?? 'Someone'))
+
+  // Spending payments grouped by merchant; money received and already-imported rows are listed apart.
+  const spending = rows.filter((r) => r.direction === 'debit' && !r.duplicate)
+  const byMerchant = new Map<string, ParsedRow[]>()
+  for (const r of spending) byMerchant.set(r.merchantNormalised, [...(byMerchant.get(r.merchantNormalised) ?? []), r])
+  const groups = [...byMerchant.entries()].map(([merchant, list]) => ({
+    merchant,
+    list,
+  }))
+  const unsorted = (g: { list: ParsedRow[] }) => g.list.some((r) => state[r.key]?.include && needsReview(r))
+  // Fixed once the review starts, so a card doesn't jump away the moment it's sorted.
+  const [firstUnsorted] = useState(() => new Set(groups.filter(unsorted).map((g) => g.merchant)))
+  const toSort = groups.filter((g) => firstUnsorted.has(g.merchant))
+  const sorted = groups.filter((g) => !firstUnsorted.has(g.merchant))
+  const others = rows.filter((r) => r.direction === 'credit' || r.duplicate)
+  const left = rows.filter((r) => state[r.key] && needsReview(r)).length
+
+  const card = (g: { merchant: string; list: ParsedRow[] }) => {
+    const first = g.list[0]
+    const sts = g.list.map((r) => state[r.key])
+    const included = sts.filter((x) => x.include).length
+    const total = g.list.reduce((n, r) => n + r.amount, 0)
+    const cats = new Set(sts.map((x) => x.category))
+    const category = cats.size === 1 ? sts[0].category : undefined
+    const chosen = sts.some((x) => x.changed)
+    const needs = unsorted(g)
+    const dates = g.list.map((r) => r.date).sort()
+    const canFor = shared && g.list.some((r) => canSetUpiFor(r))
+    const forUser = forOf(first.key)
+    const suggestion = first.suggestion.category !== 'uncategorized' ? [first.suggestion.category] : []
+    const chips = [...new Set([...(category && category !== 'uncategorized' ? [category] : []), ...suggestion, ...quickCategories])].slice(0, 5)
+    const setAll = (patch: Partial<RowState>) => g.list.forEach((r) => set(r.key, patch))
+    return (
+      <li key={g.merchant} className={cx('rounded-xl border p-3', needs ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200', !included && 'opacity-60')} data-testid="review-card">
+        <div className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            aria-label={`Save ${g.merchant}`}
+            className="mt-1 size-4 shrink-0 rounded border-slate-300 accent-brand-600"
+            checked={included > 0}
+            onChange={(e) => setAll({ include: e.target.checked })}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="min-w-0 font-semibold break-words text-slate-900">
+                {g.merchant}
+                {g.list.length > 1 && <span className="font-normal text-slate-500"> · {g.list.length} payments</span>}
+              </p>
+              <span className="tabular shrink-0 font-semibold text-slate-900">{money(total)}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {g.list.length > 1 ? `${formatDate(dates[0])} – ${formatDate(dates.at(-1)!)}` : formatDate(first.date)}
+              {!chosen && ` · `}
+              {!chosen && <span className={needs ? 'font-medium text-amber-700' : ''}>{first.suggestion.reason}</span>}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {chips.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setAll({ category: c, changed: true })}
+              aria-pressed={category === c}
+              className={cx(
+                'inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] transition active:scale-95',
+                category === c ? 'border-brand-500 bg-brand-600 font-medium text-white' : 'border-slate-200 bg-white text-slate-700',
+              )}
+            >
+              <span aria-hidden>{categoryEmoji[c]}</span>
+              {upiCategoryLabel[c]}
+            </button>
+          ))}
+          <Select
+            value=""
+            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true })}
+            aria-label={`More categories for ${g.merchant}`}
+            className="!w-auto !rounded-full !py-1 !text-[13px]"
+          >
+            <option value="">{category && !chips.includes(category) && category !== 'uncategorized' ? upiCategoryLabel[category] : 'More…'}</option>
+            {upiCategories
+              .filter((c) => c.value !== 'uncategorized')
+              .map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+          </Select>
+        </div>
+
+        {(chosen || canFor || (category === 'uncategorized' && g.list.length === 1)) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {chosen && category && category !== 'uncategorized' && (
+              <label className="flex items-center gap-2 text-slate-700">
+                <input type="checkbox" className="size-4 rounded border-slate-300" checked={sts.every((x) => x.remember)} onChange={(e) => setAll({ remember: e.target.checked })} />
+                Remember for {g.merchant}
+              </label>
+            )}
+            {canFor && (
+              <label className="flex items-center gap-2 text-slate-600">
+                For
+                <Select
+                  value={forUser}
+                  onChange={(e) => setAll({ forUserId: e.target.value })}
+                  aria-label={`For whom: ${g.merchant}`}
+                  className={cx('!w-auto !py-1', forUser !== paidBy && '!bg-sky-50 !text-sky-800 ring-sky-300')}
+                >
+                  {members.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {name(u.id)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            {category === 'uncategorized' && g.list.length === 1 && (
+              <Input
+                value={sts[0].note}
+                onChange={(e) => set(first.key, { note: e.target.value })}
+                placeholder="Not sure? Note what it was for"
+                aria-label="What was this for?"
+                className="!py-1.5"
+              />
+            )}
+          </div>
+        )}
+
+        {g.list.length > 1 && (
+          <>
+            <button type="button" className="mt-2 text-xs font-medium text-brand-700" onClick={() => setExpanded((x) => toggle(x, g.merchant))} aria-expanded={expanded.has(g.merchant)}>
+              {expanded.has(g.merchant) ? 'Hide the payments' : `See the ${g.list.length} payments`}
+              {cats.size > 1 ? ' · different categories' : ''}
+            </button>
+            {expanded.has(g.merchant) && (
+              <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-100">
+                {g.list.map((r) => (
+                  <li key={r.key} className="flex items-center gap-2 px-2.5 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      aria-label={`Save ${g.merchant} on ${formatDate(r.date)}`}
+                      className="size-4 rounded border-slate-300 accent-brand-600"
+                      checked={state[r.key].include}
+                      onChange={(e) => set(r.key, { include: e.target.checked })}
+                    />
+                    <span className="flex-1 text-slate-600">{formatDate(r.date)}</span>
+                    <span className="tabular font-medium text-slate-900">{money(r.amount)}</span>
+                    <CategorySelect value={state[r.key].category} onChange={(c) => set(r.key, { category: c, changed: true })} compact className="!w-36" />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </li>
+    )
+  }
+
+  return (
+    <div data-testid="review-cards">
+      <p className={cx('rounded-lg px-3 py-2 text-sm font-medium', left ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800')}>
+        {left ? `${left} payment${left === 1 ? '' : 's'} still need${left === 1 ? 's' : ''} a category` : 'All sorted. Check the cards, then save.'}
+      </p>
+      {toSort.length > 0 && <ul className="mt-3 space-y-2.5">{toSort.map(card)}</ul>}
+
+      {sorted.length > 0 && (
+        <>
+          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Recognised ({sorted.reduce((n, g) => n + g.list.length, 0)})</p>
+          <ul className="mt-2 space-y-2">
+            {sorted.map((g) => {
+              if (open.has(g.merchant)) return card(g)
+              const st = state[g.list[0].key]
+              const included = g.list.some((r) => state[r.key].include)
+              return (
+                <li key={g.merchant} className={cx('flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5', !included && 'opacity-60')}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Save ${g.merchant}`}
+                    className="size-4 shrink-0 rounded border-slate-300 accent-brand-600"
+                    checked={included}
+                    onChange={(e) => g.list.forEach((r) => set(r.key, { include: e.target.checked }))}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {g.merchant}
+                      {g.list.length > 1 && <span className="font-normal text-slate-500"> ×{g.list.length}</span>}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {categoryEmoji[st.category]} {upiCategoryLabel[st.category]}
+                      {shared && forOf(g.list[0].key) !== paidBy ? ` · for ${name(forOf(g.list[0].key))}` : ''}
+                    </p>
+                  </div>
+                  <span className="tabular shrink-0 text-sm font-semibold text-slate-900">{money(g.list.reduce((n, r) => n + r.amount, 0))}</span>
+                  <Button size="sm" variant="ghost" onClick={() => setOpen((x) => toggle(x, g.merchant))} aria-label={`Change ${g.merchant}`}>
+                    Change
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+
+      {others.length > 0 && (
+        <>
+          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Not counted as spending ({others.length})</p>
+          <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {others.map((r) => (
+              <li key={r.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  aria-label={`Save ${r.merchantNormalised}`}
+                  className="size-4 shrink-0 rounded border-slate-300 accent-brand-600"
+                  checked={state[r.key].include}
+                  onChange={(e) => set(r.key, { include: e.target.checked })}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-slate-900">{r.merchantNormalised}</span>
+                  <span className="block text-xs text-slate-500">
+                    {formatDate(r.date)} · {r.duplicate ? 'Already imported' : 'Money received'}
+                  </span>
+                </span>
+                <span className={cx('tabular font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
+                  {r.direction === 'credit' ? '+' : ''}
+                  {money(r.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const { raw, importUpiTransactions, rememberMerchant } = useStore()
   const members = useMembers()
+  // Cards (the whole statement, grouped by merchant) or one payment at a time.
+  const [reviewMode, setReviewMode] = useState<'cards' | 'steps'>('cards')
   const input = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
   const [result, setResult] = useState<ParseResult | null>(null)
   const [state, setState] = useState<Record<string, RowState>>({})
-  const [onlyReview, setOnlyReview] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [paidBy, setPaidBy] = useState(raw.currentUserId)
   const [isPrivate, setIsPrivate] = useState(false)
   const [error, setError] = useState('')
@@ -63,7 +566,10 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const [sourceType, setSourceType] = useState<'csv' | 'pdf'>('csv')
   const [source, setSource] = useState<string>()
   // A password-protected PDF waiting for its password.
-  const [locked, setLocked] = useState<{ name: string; bytes: ArrayBuffer } | null>(null)
+  const [locked, setLocked] = useState<{
+    name: string
+    bytes: ArrayBuffer
+  } | null>(null)
   const [password, setPassword] = useState('')
 
   const show = (name: string, parsed: ParseResult, type: 'csv' | 'pdf') => {
@@ -72,7 +578,20 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
     setFileName(name)
     setSourceType(type)
     setResult(parsed)
-    setState(Object.fromEntries(parsed.rows.map((r) => [r.key, { include: !r.duplicate, category: r.suggestion.category, changed: false, remember: false, note: '' }])))
+    setState(
+      Object.fromEntries(
+        parsed.rows.map((r) => [
+          r.key,
+          {
+            include: !r.duplicate,
+            category: r.suggestion.category,
+            changed: false,
+            remember: false,
+            note: '',
+          },
+        ]),
+      ),
+    )
   }
 
   const readPdf = async (name: string, bytes: ArrayBuffer, pdfPassword?: string) => {
@@ -115,7 +634,6 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
     const st = state[r.key]
     return st.include && r.direction === 'debit' && (st.category === 'uncategorized' || (!st.changed && r.suggestion.reviewStatus === 'needs-review' && r.suggestion.source === 'unresolved'))
   }
-  const visible = onlyReview ? rows.filter(needsReview) : rows
   const included = rows.filter((r) => state[r.key]?.include)
   const counts = useMemo(
     () => ({
@@ -129,15 +647,6 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
 
   const shared = members.length > 1 && !isPrivate
   const forOf = (key: string) => state[key]?.forUserId ?? paidBy
-  const bulkFor = (userId: Id) => {
-    for (const key of selected) if (rows.find((r) => r.key === key)?.direction === 'debit') set(key, { forUserId: userId })
-    setSelected(new Set())
-  }
-
-  const bulk = (category: UpiCategory) => {
-    for (const key of selected) set(key, { category, changed: true })
-    setSelected(new Set())
-  }
 
   const save = () => {
     const toSave: UpiImportRow[] = included.map((r) => {
@@ -287,144 +796,27 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
           </Field>
         )}
         <PrivateField checked={isPrivate} onChange={setIsPrivate} what="these payments" className="w-full sm:w-auto" />
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
-          <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} className="size-4 rounded border-slate-300" />
-          Only rows that need a category
-        </label>
-        {selected.size > 0 && (
-          <div className="flex items-center gap-2 pb-1 text-sm">
-            <span className="text-slate-600">{selected.size} selected →</span>
-            <CategorySelect value="uncategorized" onChange={bulk} compact className="w-44" />
-            {shared && (
-              <Select value="" onChange={(e) => e.target.value && bulkFor(e.target.value)} aria-label="Set For" className="!w-auto !py-1 !text-xs">
-                <option value="">Set For…</option>
-                {members.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.id === raw.currentUserId ? 'Me' : u.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
-        )}
       </div>
 
-      <div className="-mx-5 mt-3 max-h-[50vh] overflow-auto border-y border-slate-100">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="w-8 px-3 py-2">
-                <input
-                  type="checkbox"
-                  aria-label="Select all shown"
-                  className="size-4 rounded border-slate-300"
-                  checked={visible.length > 0 && visible.every((r) => selected.has(r.key))}
-                  onChange={(e) => setSelected(e.target.checked ? new Set(visible.map((r) => r.key)) : new Set())}
-                />
-              </th>
-              <th className="px-2 py-2">Save</th>
-              <th className="px-2 py-2">Payment</th>
-              <th className="px-2 py-2 text-right">Amount</th>
-              <th className="px-2 py-2">Category</th>
-              {shared && <th className="px-2 py-2">For</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {visible.map((r) => {
-              const st = state[r.key]
-              const ambiguous = r.suggestion.source === 'unresolved'
-              const canFor = shared && canSetUpiFor(r)
-              const forUser = forOf(r.key)
-              const usual = canFor && forUser === paidBy ? usualFor(raw, r.merchantNormalised, paidBy) : undefined
-              return (
-                <tr key={r.key} className={cx(!st.include && 'bg-slate-50/70 text-slate-400')}>
-                  <td className="px-3 py-2 align-top">
-                    <input
-                      type="checkbox"
-                      aria-label="Select row"
-                      className="mt-1 size-4 rounded border-slate-300"
-                      checked={selected.has(r.key)}
-                      onChange={(e) => setSelected((s) => {
-                        const n = new Set(s)
-                        if (e.target.checked) n.add(r.key)
-                        else n.delete(r.key)
-                        return n
-                      })}
-                    />
-                  </td>
-                  <td className="px-2 py-2 align-top">
-                    <input type="checkbox" aria-label="Include when saving" className="mt-1 size-4 rounded border-slate-300 accent-brand-600" checked={st.include} onChange={(e) => set(r.key, { include: e.target.checked })} />
-                  </td>
-                  <td className="min-w-[12rem] px-2 py-2 align-top">
-                    <div className="font-medium text-slate-900">{r.merchantNormalised}</div>
-                    <div className="max-w-[18rem] truncate text-xs text-slate-500" title={r.merchantRaw}>
-                      {formatDate(r.date)}
-                      {r.time ? ` ${r.time}` : ''} · {r.merchantRaw}
-                    </div>
-                    {r.duplicate && <div className="text-xs text-slate-500">Already imported — left out</div>}
-                  </td>
-                  <td className={cx('tabular whitespace-nowrap px-2 py-2 text-right align-top font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
-                    {r.direction === 'credit' ? '+' : ''}
-                    {money(r.amount)}
-                  </td>
-                  <td className="min-w-[11rem] px-2 py-2 align-top">
-                    <CategorySelect value={st.category} onChange={(c) => set(r.key, { category: c, changed: true, remember: c !== 'uncategorized' && st.remember })} compact />
-                    <div className={cx('mt-1 text-xs', st.changed ? 'text-slate-500' : ambiguous ? 'text-amber-700' : 'text-slate-500')}>
-                      {st.changed ? categorySourceLabel.manual : r.suggestion.reason}
-                    </div>
-                    {st.changed && st.category !== 'uncategorized' && r.direction === 'debit' && (
-                      <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
-                        <input type="checkbox" className="size-3.5 rounded border-slate-300" checked={st.remember} onChange={(e) => set(r.key, { remember: e.target.checked })} />
-                        Always use for this merchant
-                      </label>
-                    )}
-                    {st.category === 'uncategorized' && (
-                      <Input
-                        value={st.note}
-                        onChange={(e) => set(r.key, { note: e.target.value })}
-                        placeholder="What was this for?"
-                        aria-label="What was this for?"
-                        className="mt-1 !py-1 !text-xs"
-                      />
-                    )}
-                  </td>
-                  {shared && (
-                    <td className="min-w-[8rem] px-2 py-2 align-top">
-                      {canFor && (
-                        <>
-                          <Select
-                            value={forUser}
-                            onChange={(e) => set(r.key, { forUserId: e.target.value })}
-                            aria-label="For"
-                            className={cx('!py-1 !text-xs', forUser !== paidBy && '!bg-sky-50 !text-sky-800 ring-sky-300')}
-                          >
-                            {members.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.id === raw.currentUserId ? 'Me' : u.name}
-                              </option>
-                            ))}
-                          </Select>
-                          {usual && (
-                            <button type="button" className="mt-1 text-left text-xs font-medium text-brand-700 hover:underline" onClick={() => set(r.key, { forUserId: usual })}>
-                              Usually for {members.find((m) => m.id === usual)?.name ?? 'someone'} — apply
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              )
-            })}
-            {!visible.length && (
-              <tr>
-                <td colSpan={shared ? 6 : 5} className="px-5 py-8 text-center text-sm text-slate-500">
-                  Nothing needs a category. 🎉
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 sm:max-w-sm" role="group" aria-label="How to review">
+        {([['cards', 'All as cards'], ['steps', 'One at a time']] as const).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={reviewMode === mode}
+            onClick={() => setReviewMode(mode)}
+            className={cx('min-h-9 rounded-md text-sm font-medium transition', reviewMode === mode ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3">
+          {reviewMode === 'cards' ? (
+            <ReviewCards rows={rows} state={state} set={set} needsReview={needsReview} members={members} shared={shared} paidBy={paidBy} forOf={forOf} />
+          ) : (
+            <ReviewOneByOne rows={rows} state={state} set={set} needsReview={needsReview} members={members} shared={shared} paidBy={paidBy} forOf={forOf} />
+          )}
       </div>
       {result.skipped.length > 0 && (
         <details className="mt-3 text-xs text-slate-500">
