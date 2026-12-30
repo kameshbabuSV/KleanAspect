@@ -32,3 +32,11 @@ test('the dashboard doesn’t offer phone reminders in demo mode, which can’t 
   await expect(page.getByRole('region', { name: 'Phone reminders' })).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Get reminders on this phone?' })).toHaveCount(0)
 })
+
+test('the Reminders tab for reminders that have gone off is called Due soon, not Today', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Reminders')
+  await expect(page.getByRole('button', { name: /^Due soon/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Today/ })).toHaveCount(0)
+  await expect(page.getByText('Due today or in the next few days. Their reminder has gone off and they’re still open.')).toBeVisible()
+})

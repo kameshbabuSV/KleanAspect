@@ -11,7 +11,7 @@ import { dueItems, reminderItems, type ReminderItem, type ReminderView } from '.
 import { useStore } from '../store/AppStore'
 
 const viewCopy: Record<ReminderView, { empty: string; hint: string }> = {
-  today: { empty: 'Nothing needs you today.', hint: 'Reminders that have fired and are still open.' },
+  today: { empty: 'Nothing due soon.', hint: 'Due today or in the next few days. Their reminder has gone off and they’re still open.' },
   upcoming: { empty: 'No reminders scheduled.', hint: 'Scheduled for the next 60 days.' },
   overdue: { empty: 'Nothing overdue.', hint: 'Past their due date and still open.' },
   completed: { empty: 'Nothing completed recently.', hint: 'Paid, renewed or marked done in the last 30 days.' },
@@ -69,7 +69,7 @@ export function Reminders() {
               value={view}
               onChange={setView}
               tabs={[
-                { value: 'today', label: 'Today', count: count('today') },
+                { value: 'today', label: 'Due soon', count: count('today') },
                 { value: 'upcoming', label: 'Upcoming', count: count('upcoming') },
                 { value: 'overdue', label: 'Overdue', count: count('overdue') },
                 { value: 'completed', label: 'Completed', count: count('completed') },

@@ -93,7 +93,7 @@ function useSteps(): Step[] {
       target: 'reminders',
       icon: Bell,
       title: 'Reminders',
-      body: 'Things due today or overdue are counted here. Open it to mark them done, snooze them, or add your own reminders.',
+      body: 'Things due soon or overdue are counted here. Open it to mark them done, dismiss them, or add your own reminders.',
     },
     {
       target: 'profile',
