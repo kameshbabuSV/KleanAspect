@@ -71,6 +71,7 @@ export function PastDuesField({
   what = 'This bill gets',
   noun = 'due date',
   unpaid,
+  done = 'paid',
   className,
 }: {
   dates: string[]
@@ -81,6 +82,8 @@ export function PastDuesField({
   noun?: string
   /** What happens when it isn't ticked. */
   unpaid?: string
+  /** "paid", or "saved" for savings. */
+  done?: string
   className?: string
 }) {
   if (!dates.length) return null
@@ -90,9 +93,9 @@ export function PastDuesField({
     <label className={cx('flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5', paid ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200', className)}>
       <input type="checkbox" checked={paid} onChange={(e) => onPaid(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-emerald-600" />
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-slate-800">Already paid the {n === 1 ? `${noun} before today` : `${n} ${noun}s before today`}</span>
+        <span className="block text-sm font-medium text-slate-800">Already {done} the {n === 1 ? `${noun} before today` : `${n} ${noun}s before today`}</span>
         <span className="block text-xs text-slate-500">
-          {what} {n === 1 ? `a past ${noun}` : `${n} past ${noun}s`} ({list}). Tick to record {n === 1 ? 'it' : 'them'} as paid on {n === 1 ? 'that date' : 'each date'}
+          {what} {n === 1 ? `a past ${noun}` : `${n} past ${noun}s`} ({list}). Tick to record {n === 1 ? 'it' : 'them'} as {done} on {n === 1 ? 'that date' : 'each date'}
           {'; '}
           {unpaid ?? `leave it to see ${n === 1 ? 'it' : 'them'} as overdue`}. Past dates go back at most {PAST_MONTHS} months.
         </span>

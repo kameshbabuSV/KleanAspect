@@ -378,8 +378,12 @@ export interface SavingsTransaction {
   date: ISODate
   byUserId: Id
   note?: string
-  /** "auto": recorded by itself for an auto-debit SIP. "top-up": extra money, not the scheduled instalment. Missing: an instalment entered by hand. */
-  source?: 'auto' | 'top-up'
+  /**
+   * "auto": recorded by itself for an auto-debit SIP. "top-up": extra money, not the scheduled instalment.
+   * "opening": what was already saved before the goal was added, its starting balance (no month's saving).
+   * Missing: an instalment entered by hand.
+   */
+  source?: 'auto' | 'top-up' | 'opening'
 }
 
 /** Money coming in besides each person's salary (salaries are set on the profile). */

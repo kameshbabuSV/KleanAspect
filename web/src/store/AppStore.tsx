@@ -257,8 +257,10 @@ interface Store {
   addSavingsTransaction(tx: Omit<SavingsTransaction, 'id'>): void
   /** Removes one entry, e.g. an automatic instalment whose debit failed. */
   deleteSavingsTransaction(id: Id): void
+  /** Turns a goal's starting balance into monthly savings on past dates (see `spreadMonthly`), and moves the goal's start back to the first. */
+  spreadOpening(txId: Id, parts: { date: ISODate; amount: number }[]): void
   /** Creates or edits a goal. `initialSaved` (new goals only) is recorded as an opening contribution. */
-  /** `paidInstalments` (new SIPs): past instalment dates to record as paid. */
+  /** `paidInstalments` (new SIPs and goals): past instalment or monthly-saving dates to record. */
   saveSavingsGoal(input: SavingsGoalInput, id?: Id, initialSaved?: number, paidInstalments?: ISODate[]): Id
   /** Records a SIP's latest market value. */
   updateSipValue(id: Id, value: number): void
@@ -729,7 +731,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (existing) return { ...s, savingsGoals: s.savingsGoals.map((g) => (g.id === goalId ? own({ ...existing, ...input, ...fromToday }, existing, s.currentUserId) : g)) }
         const goal: SavingsGoal = own({ ...input, ...fromToday, id: goalId, status: 'active', createdOn: today, createdByUserId: s.currentUserId }, undefined, s.currentUserId)
         const opening: SavingsTransaction[] = initialSaved
-          ? [{ id: newId('t'), goalId, type: 'contribution', amount: initialSaved, date: today, byUserId: s.currentUserId, note: 'Already saved when the goal was created' }]
+          ? [{ id: newId('t'), goalId, type: 'contribution', amount: initialSaved, date: today, byUserId: s.currentUserId, source: 'opening', note: 'Saved before the goal was added' }]
           : []
         // Catching up on a SIP that began before today: its past instalments, each on its own date.
         for (const d of paidInstalments ?? [])
@@ -791,6 +793,22 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const deleteSavingsTransaction = useCallback((id: Id) => {
     setRaw((s) => ({ ...s, savingsTransactions: s.savingsTransactions.filter((t) => t.id !== id) }))
+  }, [setRaw])
+
+  const spreadOpening = useCallback((txId: Id, parts: { date: ISODate; amount: number }[]) => {
+    setRaw((s) => {
+      const opening = s.savingsTransactions.find((t) => t.id === txId)
+      if (!opening || !parts.length) return s
+      const goalId = opening.goalId
+      const added: SavingsTransaction[] = parts.map((p) => ({ id: autoInstalmentId(goalId, p.date), goalId, type: 'contribution', amount: p.amount, date: p.date, byUserId: opening.byUserId }))
+      const ids = new Set(added.map((t) => t.id))
+      const first = parts[0].date
+      return {
+        ...s,
+        savingsGoals: s.savingsGoals.map((g) => (g.id === goalId && (g.startDate ?? g.createdOn) > first ? { ...g, startDate: first } : g)),
+        savingsTransactions: [...s.savingsTransactions.filter((t) => t.id !== txId && !ids.has(t.id)), ...added],
+      }
+    })
   }, [setRaw])
 
   // Auto-debit SIPs: record each instalment on its debit date. Runs for the SIPs this profile can see,
@@ -1373,6 +1391,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     deleteMerchantMapping,
     addSavingsTransaction,
     deleteSavingsTransaction,
+    spreadOpening,
     saveSavingsGoal,
     updateSipValue,
     saveVehicle,

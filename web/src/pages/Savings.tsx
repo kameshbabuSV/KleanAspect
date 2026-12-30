@@ -1,17 +1,17 @@
 import { canManage } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportSavingsGoals, exportSavingsTransactions } from '../lib/export'
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, LineChart, Pause, Pencil, PiggyBank, Play, Plus, RotateCcw, Square, Target, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarRange, CheckCircle2, LineChart, Pause, Pencil, PiggyBank, Play, Plus, RotateCcw, Square, Target, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ContributionModal } from '../components/forms'
 import { RowMenu } from '../components/RowMenu'
 import { GoalFormModal } from '../components/savingsForms'
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, MoneyInput, PageHeader, Person, ProgressBar, StatCard, cx, useConfirm, PrivateMark } from '../components/ui'
-import { formatDate, formatDateLong, formatMonth, relativeDay, sameMonth } from '../lib/dates'
+import { addDays, formatDate, formatDateLong, formatMonth, relativeDay, sameMonth } from '../lib/dates'
 import { money, savingsKindLabel } from '../lib/format'
 import { goalProgress, isSip, sipSummary } from '../lib/selectors'
-import { frequencyOf, monthlyEquivalent as goalMonthly, nextInstalment, scheduleText } from '../lib/sip'
+import { frequencyOf, isInstalment, isOpening, monthlyEquivalent as goalMonthly, nextInstalment, scheduleText, spreadMonthly } from '../lib/sip'
 import { useStore } from '../store/AppStore'
 import type { SavingsGoal, SavingsGoalKind, SavingsTransaction } from '../types'
 
@@ -265,6 +265,7 @@ function GoalDetail({
 }) {
   const { data, today, deleteSavingsTransaction, isAdmin } = useStore()
   const [confirm, confirmDialog] = useConfirm()
+  const [spreading, setSpreading] = useState<SavingsTransaction | null>(null)
   const sip = isSip(goal)
   const removeEntry = (t: SavingsTransaction) =>
     confirm({
@@ -398,7 +399,7 @@ function GoalDetail({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-slate-800">
-                  {t.source === 'top-up' ? 'Top-up' : t.type === 'contribution' ? (sip ? 'Instalment' : 'Contribution') : sip ? 'Redemption' : 'Withdrawal'}
+                  {isOpening(t) ? 'Starting balance' : t.source === 'top-up' ? 'Top-up' : t.type === 'contribution' ? (sip ? 'Instalment' : 'Contribution') : sip ? 'Redemption' : 'Withdrawal'}
                   {t.source === 'auto' && <span className="ml-1.5 text-xs text-slate-500">· auto-debit</span>}
                 </p>
                 <p className="truncate text-xs text-slate-500">
@@ -413,7 +414,10 @@ function GoalDetail({
               </span>
               <RowMenu
                 label={`Actions for the entry on ${formatDateLong(t.date)}`}
-                items={[{ label: 'Remove entry', icon: Trash2, danger: true, onClick: () => removeEntry(t) }]}
+                items={[
+                  ...(isOpening(t) && frequencyOf(goal) === 'monthly' ? [{ label: 'Spread over past months…', icon: CalendarRange, onClick: () => setSpreading(t) }] : []),
+                  { label: 'Remove entry', icon: Trash2, danger: true, onClick: () => removeEntry(t) },
+                ]}
               />
             </li>
           ))}
@@ -421,8 +425,59 @@ function GoalDetail({
       ) : (
         <EmptyState icon={PiggyBank} title="No entries yet" />
       )}
+      {spreading && <SpreadOpeningModal goal={goal} entry={spreading} onClose={() => setSpreading(null)} />}
       {confirmDialog}
     </Card>
+  )
+}
+
+/**
+ * A starting balance that was really saved month by month: record it as a saving in each of those
+ * months, so each past month's plan shows what was set aside then instead of it all landing today.
+ */
+function SpreadOpeningModal({ goal, entry, onClose }: { goal: SavingsGoal; entry: SavingsTransaction; onClose: () => void }) {
+  const { data, today, spreadOpening } = useStore()
+  const [each, setEach] = useState<number | ''>(goal.plannedMonthly > 0 ? Math.min(goal.plannedMonthly, entry.amount) : '')
+  const [error, setError] = useState('')
+  // End before the goal's first recorded instalment, so the spread never doubles up a month.
+  const firstInstalment = data.savingsTransactions.filter((t) => isInstalment(t, goal)).reduce<string | undefined>((m, t) => (!m || t.date < m ? t.date : m), undefined)
+  const until = firstInstalment && firstInstalment <= today ? addDays(firstInstalment, -1) : today
+  const parts = each === '' ? [] : spreadMonthly(entry.amount, each, goal.contributionDay, until)
+  const tooMany = parts.length > 120
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (each === '' || each <= 0) return setError('Enter how much you saved each month.')
+    if (tooMany) return setError('That’s more than 10 years of months. Enter a larger monthly amount.')
+    spreadOpening(entry.id, parts)
+    onClose()
+  }
+  const n = parts.length
+  return (
+    <Modal open onClose={onClose} title="Spread over past months" description={`Record the ${money(entry.amount)} starting balance as savings in the months you put it aside.`}>
+      <form onSubmit={save} className="space-y-4" noValidate>
+        <Field label="Saved each month" hint={`On day ${goal.contributionDay} of each month. If it doesn’t divide evenly, the first month gets the rest.`}>
+          <MoneyInput value={each} onChange={(v) => (setEach(v), setError(''))} autoFocus />
+        </Field>
+        {n > 0 && !tooMany && (
+          <div className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700" data-testid="spread-preview">
+            <p className="font-medium">
+              {n} month{n === 1 ? '' : 's'}: {formatMonth(parts[0].date)}
+              {n > 1 && ` to ${formatMonth(parts[n - 1].date)}`}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {parts[0].amount !== parts[n - 1].amount ? `${money(parts[0].amount)} in ${formatMonth(parts[0].date)}, then ${money(parts[n - 1].amount)} a month.` : `${money(parts[0].amount)} each month.`} The goal’s start moves back to {formatDateLong(parts[0].date)}.
+            </p>
+          </div>
+        )}
+        {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">Spread it</Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
