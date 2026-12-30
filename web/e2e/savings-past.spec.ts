@@ -49,3 +49,19 @@ test('a new goal started on the 1st three months back records a saving for each 
   await dialog.getByRole('button', { name: 'Create goal' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Contribution' }).filter({ hasText: '+₹10,000' })).toHaveCount(4)
 })
+
+test('a goal on day 31 falls on the last day of shorter months', async ({ page }) => {
+  const dialog = await newGoal(page, 'Month-end fund')
+  await dialog.getByLabel('Contribution day').selectOption('31')
+  await expect(dialog.getByText('In shorter months, the last day of the month.')).toBeVisible()
+  const first = today.slice(0, 8) + '01'
+  await dialog.getByRole('textbox', { name: /^Started on/ }).fill(addMonths(first, -2))
+  await dialog.getByLabel(/^Already saved the \d+ monthly savings before today/).check()
+  await dialog.getByRole('button', { name: 'Create goal' }).click()
+  await expect(page.getByText('Planned contribution on the last day of each month.')).toBeVisible()
+  // Each past month's saving is on that month's own last day (30th, 28th/29th…).
+  for (const k of [-2, -1]) {
+    const lastDay = addMonths(first, k, 31)
+    await expect(page.getByRole('listitem').filter({ hasText: 'Contribution' }).filter({ hasText: formatDateLong(lastDay) })).toHaveCount(1)
+  }
+})

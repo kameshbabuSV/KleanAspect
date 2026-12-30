@@ -43,7 +43,7 @@ export function scheduleText(g: SavingsGoal, amount: string): string {
     case 'quarterly':
       return `${amount} every 3 months on day ${parseISO(s).getUTCDate()}`
     default:
-      return `${amount} on day ${g.contributionDay}`
+      return g.contributionDay >= 31 ? `${amount} on the last day of each month` : `${amount} on day ${g.contributionDay}${g.contributionDay > 28 ? ' (or the month’s last day)' : ''}`
   }
 }
 
