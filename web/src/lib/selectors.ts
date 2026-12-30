@@ -465,3 +465,22 @@ export function averageMileage(all: FuelLog[]): number | undefined {
   }
   return litres > 0 ? distance / litres : undefined
 }
+
+/**
+ * Bill payments made this month for a due date in a later month (January's fees paid on 30 Dec). They count as
+ * money paid this month, but not among this month's bills, so the two figures say why they differ.
+ */
+export function paidEarly(data: AppData, today: ISODate, onlyUserId?: Id): { amount: number; dueMonth?: ISODate } {
+  const due = new Map(data.occurrences.map((o) => [o.id, o.dueDate]))
+  const month = today.slice(0, 7)
+  let amount = 0
+  let dueMonth: ISODate | undefined
+  for (const p of data.payments) {
+    if (p.itemKind !== 'bill' || !p.occurrenceId || p.paidOn.slice(0, 7) !== month || (onlyUserId && p.paidByUserId !== onlyUserId)) continue
+    const d = due.get(p.occurrenceId)
+    if (!d || d.slice(0, 7) <= month) continue
+    amount += p.amount
+    if (!dueMonth || d < dueMonth) dueMonth = d
+  }
+  return { amount, dueMonth }
+}

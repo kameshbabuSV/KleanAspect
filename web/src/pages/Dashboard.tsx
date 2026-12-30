@@ -15,12 +15,13 @@ import { UpiMatches } from '../components/UpiMatches'
 import { BillFormModal, PaymentModal, RenewModal, SubscriptionFormModal } from '../components/forms'
 import { Avatar, Badge, Button, Card, CardHeader, Chips, EmptyState, PersonName, ProgressBar, ShowMoreButton, StatCard, TextLink, cx } from '../components/ui'
 import { useIsPhone } from '../lib/useIsPhone'
-import { addDays, formatDate, formatFullDate, relativeDay, sameMonth } from '../lib/dates'
+import { addDays, formatDate, formatFullDate, monthName, relativeDay, sameMonth } from '../lib/dates'
 import { documentTypeLabel, money } from '../lib/format'
 import { scheduleText } from '../lib/sip'
 import {
   dueItems,
   goalProgress,
+  paidEarly,
   monthlyCommitments,
   sipSummary,
   type DueItem,
@@ -120,6 +121,7 @@ export function Dashboard() {
     .filter((p) => sameMonth(p.paidOn, today))
     .filter((p) => scope === 'all' || p.paidByUserId === me)
     .reduce((s, p) => s + p.amount, 0)
+  const early = paidEarly(data, today, scope === 'mine' ? me : undefined)
   const commitments = monthlyCommitments(data, today, scope === 'mine' ? me : undefined)
   const partway = startedPartway(data, today)
   const flow = useMemo(() => moneyFlow(data, today, scope === 'mine' ? me : undefined), [data, today, scope, me])
@@ -254,7 +256,13 @@ export function Dashboard() {
         <StatCard
           label="Paid this month"
           value={money(paidThisMonth)}
-          hint={scope === 'mine' ? 'Payments you made' : 'Bills and subscriptions'}
+          hint={
+            early.amount > 0 && early.dueMonth
+              ? `Incl. ${money(early.amount)} paid early for ${monthName(early.dueMonth)}`
+              : scope === 'mine'
+                ? 'Payments you made'
+                : 'Bills and subscriptions'
+          }
           icon={CheckCircle2}
           tone="success"
         />
@@ -413,12 +421,20 @@ function HouseholdWidget({ items }: { items: DueItem[] }) {
             ))}
           </div>
           <span className="text-sm text-slate-600">
-            <span className="font-semibold text-slate-900">{done}</span> of {thisMonth.length} items done this month
+            {thisMonth.length ? (
+              <>
+                <span className="font-semibold text-slate-900">{done}</span> of {thisMonth.length} due in {monthName(today)} paid
+              </>
+            ) : (
+              `Nothing due in ${monthName(today)}`
+            )}
           </span>
         </div>
-        <div className="mt-3">
-          <ProgressBar value={thisMonth.length ? (done / thisMonth.length) * 100 : 0} tone="success" />
-        </div>
+        {thisMonth.length > 0 && (
+          <div className="mt-3">
+            <ProgressBar value={(done / thisMonth.length) * 100} tone="success" />
+          </div>
+        )}
         {!next.length && <p className="mt-4 text-sm text-slate-500">Nothing due in the next {data.settings.timelineDays} days.</p>}
         <ul className="mt-4 space-y-2.5 empty:hidden">
           {next.map((i) => (

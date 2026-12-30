@@ -27,9 +27,9 @@ import {
   cx,
   useConfirm,
 } from '../components/ui'
-import { addDays, formatDate, relativeDay, sameMonth } from '../lib/dates'
+import { addDays, formatDate, monthName, relativeDay, sameMonth } from '../lib/dates'
 import { money } from '../lib/format'
-import { allOccurrenceViews, goalProgress, monthlyCommitments, nextDueFor, type ModuleKey } from '../lib/selectors'
+import { allOccurrenceViews, goalProgress, monthlyCommitments, nextDueFor, paidEarly, type ModuleKey } from '../lib/selectors'
 import { isOpening, monthlyEquivalent as goalMonthly, nextInstalment } from '../lib/sip'
 import { useStore, type ResponsibleKind } from '../store/AppStore'
 import { roleOf } from '../store/profiles'
@@ -236,6 +236,7 @@ export function Household() {
   const pendingOverdue = billsThisMonth.some((v) => v.status === 'overdue') || subsPending.some((s) => s.nextRenewalDate < today)
   const doneBills = billsThisMonth.filter((v) => v.status === 'paid')
   const doneCount = doneBills.length + subPaymentsThisMonth.length
+  const early = paidEarly(data, today)
   const doneAmount = doneBills.reduce((s, v) => s + v.occurrence.amountDue, 0) + subPaymentsThisMonth.reduce((s, p) => s + p.amount, 0)
 
   // ---- Contributions this month: bills, subscriptions, savings and vehicle costs.
@@ -318,8 +319,14 @@ export function Household() {
           icon={Users}
           tone="brand"
         />
-        <StatCard label="Pending this month" value={pendingCount} hint={`${money(pendingAmount)} · bills & renewals`} icon={Clock} tone={pendingOverdue ? 'danger' : 'default'} />
-        <StatCard label="Completed this month" value={doneCount} hint={`${money(doneAmount)} · bills & renewals`} icon={CheckCircle2} tone="success" />
+        <StatCard label={`Still to pay in ${monthName(today)}`} value={pendingCount} hint={`${money(pendingAmount)} · bills & renewals due this month`} icon={Clock} tone={pendingOverdue ? 'danger' : 'default'} />
+        <StatCard
+          label={`Paid of ${monthName(today)}’s bills`}
+          value={doneCount}
+          hint={early.amount > 0 && early.dueMonth ? `${money(doneAmount)} · plus ${money(early.amount)} paid early for ${monthName(early.dueMonth)}` : `${money(doneAmount)} · bills & renewals due this month`}
+          icon={CheckCircle2}
+          tone="success"
+        />
         <StatCard label="Members" value={active.length} hint="Profiles on this login" />
       </div>
 

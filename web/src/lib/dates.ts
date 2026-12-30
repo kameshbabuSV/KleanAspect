@@ -71,6 +71,8 @@ const fullFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'num
 export const formatDate = (iso: ISODate) => shortFmt.format(parseISO(iso))
 export const formatDateLong = (iso: ISODate) => longFmt.format(parseISO(iso))
 export const formatMonth = (iso: ISODate) => monthFmt.format(parseISO(iso))
+/** "December": the month of a date, without the year. */
+export const monthName = (iso: ISODate) => formatMonth(`${iso.slice(0, 7)}-01`).split(' ')[0]
 export const formatWeekday = (iso: ISODate) => weekdayFmt.format(parseISO(iso))
 export const formatFullDate = (iso: ISODate) => fullFmt.format(parseISO(iso))
 
