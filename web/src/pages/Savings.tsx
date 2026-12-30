@@ -329,7 +329,7 @@ function GoalDetail({
           ? p.onTrack
             ? `At ${money(goal.plannedMonthly)} a month you'll reach ${money(goal.targetAmount)} within ${p.monthsLeft} months.`
             : `To hit the target in ${p.monthsLeft} months you'd need about ${money(Math.ceil(p.requiredMonthly))} a month — ${money(Math.ceil(p.requiredMonthly - goal.plannedMonthly))} more than planned.`
-          : `Planned contribution on day ${goal.contributionDay} of each month.`
+          : `Planned contribution ${goal.contributionDay >= 31 ? 'on the last day' : `on day ${goal.contributionDay}`} of each month${goal.contributionDay > 28 && goal.contributionDay < 31 ? ' (or its last day)' : ''}.`
   }
 
   return (
@@ -455,7 +455,7 @@ function SpreadOpeningModal({ goal, entry, onClose }: { goal: SavingsGoal; entry
   return (
     <Modal open onClose={onClose} title="Spread over past months" description={`Record the ${money(entry.amount)} starting balance as savings in the months you put it aside.`}>
       <form onSubmit={save} className="space-y-4" noValidate>
-        <Field label="Saved each month" hint={`On day ${goal.contributionDay} of each month. If it doesn’t divide evenly, the first month gets the rest.`}>
+        <Field label="Saved each month" hint={`On ${goal.contributionDay >= 31 ? 'the last day' : `day ${goal.contributionDay}`} of each month${goal.contributionDay > 28 && goal.contributionDay < 31 ? ' (or its last day)' : ''}. If it doesn’t divide evenly, the first month gets the rest.`}>
           <MoneyInput value={each} onChange={(v) => (setEach(v), setError(''))} autoFocus />
         </Field>
         {n > 0 && !tooMany && (

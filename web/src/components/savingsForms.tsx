@@ -49,7 +49,7 @@ export function GoalFormModal({
   const pastDates =
     !goal && firstDate && firstDate < today && monthly !== '' && monthly > 0
       ? instalmentDates(
-          { startDate: firstDate, contributionDay: dated ? Math.min(Number(firstDate.slice(8, 10)), 28) : day, frequency: freq === 'monthly' ? undefined : freq, createdOn: today } as SavingsGoal,
+          { startDate: firstDate, contributionDay: dated ? Number(firstDate.slice(8, 10)) : day, frequency: freq === 'monthly' ? undefined : freq, createdOn: today } as SavingsGoal,
           pastLimit(today) > firstDate ? pastLimit(today) : firstDate,
           addDays(today, -1),
         )
@@ -72,7 +72,7 @@ export function GoalFormModal({
         kind,
         targetAmount: target === '' ? 0 : target,
         plannedMonthly: monthly,
-        contributionDay: dated ? Math.min(Number(startDate.slice(8, 10)), 28) : day,
+        contributionDay: dated ? Number(startDate.slice(8, 10)) : day,
         frequency: sip && freq !== 'monthly' ? freq : undefined,
         startDate: dated ? startDate : !goal && startedOn < today ? startedOn : undefined,
         targetDate: targetDate || undefined,
@@ -157,11 +157,12 @@ export function GoalFormModal({
             <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </Field>
         ) : (
-          <Field label={sip ? 'SIP date' : 'Contribution day'} hint={sip ? 'The day the instalment is debited each month.' : 'You’ll be reminded on this day each month.'}>
+          <Field label={sip ? 'SIP date' : 'Contribution day'} hint={`${sip ? 'The day the instalment is debited each month.' : 'You’ll be reminded on this day each month.'}${day > 28 ? ' In shorter months, the last day of the month.' : ''}`}>
             <Select value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                 <option key={d} value={d}>
                   Day {d}
+                  {d === 31 ? ' (last day)' : ''}
                 </option>
               ))}
             </Select>
