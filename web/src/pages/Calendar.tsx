@@ -94,6 +94,8 @@ export function Calendar() {
                   key={d}
                   type="button"
                   onClick={() => setSelected(d)}
+                  aria-label={`${formatFullDate(d)}${list.length ? ` · ${list.length} item${list.length > 1 ? 's' : ''}` : ''}`}
+                  aria-pressed={d === selected}
                   className={cx(
                     'flex min-h-16 flex-col items-stretch gap-1 border-b border-r border-slate-100 p-1.5 text-left transition hover:bg-slate-50 sm:min-h-24',
                     !inMonth && 'bg-slate-50/60 text-slate-400',
