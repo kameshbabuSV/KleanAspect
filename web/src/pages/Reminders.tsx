@@ -1,6 +1,7 @@
-import { BellRing, Check, ExternalLink, Mail, Plus, RotateCcw, X } from 'lucide-react'
+import { BellRing, Check, ExternalLink, Mail, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { canManage } from '../lib/ownership'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { DueRow } from '../components/DueRow'
 import { ItemMenu } from '../components/ItemMenu'
 import { CustomReminderModal } from '../components/forms'
@@ -18,26 +19,28 @@ const viewCopy: Record<ReminderView, { empty: string; hint: string }> = {
 }
 
 export function Reminders() {
-  const { data, today, resolveReminder, updateSettings, deleteCustomReminder, isAdmin } = useStore()
+  const { data, raw, today, resolveReminder, updateSettings, deleteCustomReminder, isAdmin } = useStore()
   const [confirm, confirmDialog] = useConfirm()
-  const deleteButton = (r: ReminderItem) => {
-    if (r.module !== 'reminders') return null
+  // Dismissing hides a reminder until restored, so it asks first rather than vanishing on a stray tap.
+  const askDismiss = (r: ReminderItem) =>
+    confirm({
+      title: 'Dismiss this reminder?',
+      confirmLabel: 'Dismiss',
+      tone: 'primary',
+      onConfirm: () => resolveReminder(r.id, 'dismissed'),
+      message: `"${r.title}" moves to Dismissed and won't remind you again. You can restore it from the Dismissed tab.`,
+    })
+  const askDelete = (r: ReminderItem) => {
     const id = r.id.replace(/^custom:/, '')
-    return (
-      <DeleteButton
-        ownerUserId={r.responsibleUserId}
-        label="Delete reminder"
-        onClick={() =>
-          confirm({
-            title: 'Delete this reminder?',
-            confirmLabel: 'Delete reminder',
-            onConfirm: () => deleteCustomReminder(id),
-            message: `"${r.title}" on ${formatDate(r.dueDate)} will be deleted. This can't be undone. Use Dismiss instead if you only want to hide it.`,
-          })
-        }
-      />
-    )
+    confirm({
+      title: 'Delete this reminder?',
+      confirmLabel: 'Delete reminder',
+      onConfirm: () => deleteCustomReminder(id),
+      message: `"${r.title}" on ${formatDate(r.dueDate)} will be deleted. This can't be undone. Use Dismiss instead if you only want to hide it.`,
+    })
   }
+  const deleteButton = (r: ReminderItem) =>
+    r.module === 'reminders' ? <DeleteButton ownerUserId={r.responsibleUserId} label="Delete reminder" onClick={() => askDelete(r)} /> : null
   const navigate = useNavigate()
   const [view, setView] = useState<ReminderView>('today')
   const [adding, setAdding] = useState(false)
@@ -95,13 +98,26 @@ export function Reminders() {
                         </>
                       ) : (
                         <>
-                          <Button size="sm" variant="ghost" icon={ExternalLink} onClick={() => navigate(r.href)} aria-label="Open source record" title="Open source record" />
-                          <Button size="sm" variant="ghost" icon={X} onClick={() => resolveReminder(r.id, 'dismissed')} aria-label="Dismiss" title="Dismiss" />
-                          {deleteButton(r)}
-                          <ItemMenu item={r} open={false} />
+                          {/* Done is the one thing to tap; opening, dismissing and deleting live in the ⋯ menu. */}
                           <Button size="sm" variant="secondary" icon={Check} onClick={() => resolveReminder(r.id, 'completed')}>
                             Done
                           </Button>
+                          <ItemMenu
+                            item={r}
+                            extra={[
+                              { label: 'Open details', icon: ExternalLink, onClick: () => navigate(r.href) },
+                              { label: 'Dismiss', icon: X, onClick: () => askDismiss(r) },
+                              r.module === 'reminders' && {
+                                label: 'Delete reminder',
+                                icon: Trash2,
+                                danger: true,
+                                disabled: !canManage(r.responsibleUserId, raw.currentUserId, isAdmin),
+                                title: canManage(r.responsibleUserId, raw.currentUserId, isAdmin) ? undefined : 'Only its owner or the admin can delete this',
+                                onClick: () => askDelete(r),
+                              },
+                            ]}
+                            open={false}
+                          />
                         </>
                       )
                     }
@@ -125,7 +141,13 @@ export function Reminders() {
             <fieldset disabled={!isAdmin} className="space-y-4 px-5 py-4 disabled:opacity-60">
               <Toggle checked={data.settings.channels.inApp} onChange={(v) => updateSettings({ channels: { ...data.settings.channels, inApp: v } })} label="In-app" description="Badge and reminder centre." />
               <Toggle checked={data.settings.channels.email} onChange={(v) => updateSettings({ channels: { ...data.settings.channels, email: v } })} label="Email" description={`Sent to ${data.users.find((u) => u.id === data.currentUserId)?.email}`} />
-              <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Browser and mobile push notifications are planned for a later release.</div>
+              <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
+                Phone notifications are turned on for each device in{' '}
+                <Link to="/settings" className="font-medium text-brand-600 hover:text-brand-700">
+                  Settings
+                </Link>
+                .
+              </div>
             </fieldset>
           </Card>
           <Card>

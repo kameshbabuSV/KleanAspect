@@ -196,7 +196,7 @@ export function OccurrenceTable({
           <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
             {!hideName && <th className="px-3 sm:px-5 py-2.5">Bill</th>}
             <th className={cx('px-3 sm:px-5 py-2.5', !hideName && 'max-sm:hidden')}>Due</th>
-            <th className="px-3 sm:px-5 py-2.5 text-right">Amount</th>
+            <th className={cx('px-3 sm:px-5 py-2.5 text-right', !hideName && 'max-sm:hidden')}>Amount</th>
             <th className="px-3 sm:px-5 py-2.5 max-sm:hidden">Status</th>
             <th className="hidden px-3 sm:px-5 py-2.5 md:table-cell">Responsible</th>
             <th className="px-3 sm:px-5 py-2.5" />
@@ -230,7 +230,7 @@ export function OccurrenceTable({
                   {v.occurrence.isException && ' · changed'}
                 </div>
               </td>
-              <td className="tabular whitespace-nowrap px-3 sm:px-5 py-3 text-right">
+              <td className={cx('tabular whitespace-nowrap px-3 sm:px-5 py-3 text-right', !hideName && 'max-sm:hidden')}>
                 <div className="font-semibold text-slate-900">{money(v.occurrence.amountDue)}</div>
                 {v.occurrence.estimated && <div className="text-xs text-slate-500">estimated</div>}
                 {v.isPartial && <div className="text-xs text-amber-700">{money(v.remaining)} left</div>}
@@ -242,6 +242,14 @@ export function OccurrenceTable({
                 <Person userId={v.bill.responsibleUserId} />
               </td>
               <td className="px-3 sm:px-5 py-3">
+                {/* Phones: the amount sits above the buttons, leaving the name the room. */}
+                {!hideName && (
+                  <div className="tabular mb-1.5 text-right sm:hidden">
+                    <span className="font-semibold text-slate-900">{money(v.occurrence.amountDue)}</span>
+                    {v.isPartial && <span className="block text-xs text-amber-700">{money(v.remaining)} left</span>}
+                    {v.occurrence.estimated && <span className="block text-xs text-slate-500">estimated</span>}
+                  </div>
+                )}
                 <div className="flex justify-end gap-1">
                   {v.status === 'paid' && v.paid > 0 && (
                     // Marked paid by mistake: take the payment back (the period is unpaid again).

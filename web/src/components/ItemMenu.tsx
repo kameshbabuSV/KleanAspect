@@ -170,11 +170,13 @@ export function useItemActions() {
 }
 
 /** The ⋯ menu for a due item (or any item target). Renders nothing when there's nothing to offer. */
-export function ItemMenu({ item, target, open = true }: { item?: DueItem; target?: ItemTarget; open?: boolean }) {
+export function ItemMenu({ item, target, open = true, extra = [] }: { item?: DueItem; target?: ItemTarget; open?: boolean; extra?: (RowMenuItem | false | null | undefined)[] }) {
   const { data } = useStore()
   const { items, dialogs } = useItemActions()
   const t = target ?? (item ? targetOf(item, data) : null)
-  const list = t ? items(t, { open }) : []
+  // `extra`: the page's own actions (dismiss, delete…), listed after the item's.
+  const own = extra.filter(Boolean) as RowMenuItem[]
+  const list = [...(t ? items(t, { open }) : []), ...own.map((x, i) => (i === 0 ? { ...x, separated: true } : x))]
   if (!list.length) return null
   return (
     <>

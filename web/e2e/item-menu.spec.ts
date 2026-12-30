@@ -13,7 +13,8 @@ const menuFor = (page: Page, name: string) =>
 test('an item can be edited, reassigned and handed over from wherever it shows', async ({ page }) => {
   await signIn(page)
   // Broadband is due in 12 days: past the first week the dashboard shows.
-  await page.getByRole('button', { name: /^Show \d+ more$/ }).click()
+  // Phones shorten each dashboard list; Coming up's button is the last one.
+  await page.getByRole('button', { name: /^Show \d+ more$/ }).last().click()
 
   // Edit straight from the dashboard: a popup, no trip to Bills.
   await menuFor(page, 'Broadband').click()
