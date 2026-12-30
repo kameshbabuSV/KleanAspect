@@ -2,7 +2,7 @@ import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategor
 import { endOfMonth, formatDate, formatMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
 import { allOccurrenceViews } from './selectors'
-import { instalmentDates, isInstalment } from './sip'
+import { instalmentDates, isInstalment, isOpening } from './sip'
 import { countsAsSpending, everydaySpending } from './upi'
 
 // The monthly plan: every rupee spent lands in one plan category (and a subcategory within it), from
@@ -233,7 +233,8 @@ export function spendsIn(data: AppData, month: string): Spend[] {
 /** Money put into savings goals and SIPs in a month, less what was taken out. */
 export function savedInto(data: AppData, month: string, onlyUserId?: Id): number {
   const sipUpi = data.upiTransactions.filter((t) => t.date.startsWith(month) && countsAsSpending(t) && !t.linkedPaymentId && t.category === 'sip' && (!onlyUserId || t.paidByUserId === onlyUserId))
-  const tx = data.savingsTransactions.filter((t) => t.date.startsWith(month) && (!onlyUserId || t.byUserId === onlyUserId))
+  // A goal's starting balance was saved before it was added: it is no month's saving.
+  const tx = data.savingsTransactions.filter((t) => t.date.startsWith(month) && !isOpening(t) && (!onlyUserId || t.byUserId === onlyUserId))
   const goals = tx.reduce((s, t) => s + (t.type === 'contribution' ? t.amount : -t.amount), 0)
   // SIP payments seen on a UPI statement count only when no instalment was recorded that month.
   return goals + (tx.length ? 0 : sipUpi.reduce((s, t) => s + t.amount, 0))

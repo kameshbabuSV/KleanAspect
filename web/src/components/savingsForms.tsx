@@ -42,12 +42,12 @@ export function GoalFormModal({
   const [owner, setOwner] = useState<Id>(goal?.ownerUserId ?? raw.currentUserId)
   const notifyAt = useNotificationTime(goal?.reminderTime)
   const [error, setError] = useState('')
-  // A new monthly SIP that began before today: when it started, so its past instalments can be added.
+  // A new monthly SIP or goal that began before today: when it started, so its past instalments or savings can be added.
   const [startedOn, setStartedOn] = useState<ISODate>(today)
   const [paidPast, setPaidPast] = useState(false)
   const firstDate = dated ? startDate : startedOn
   const pastDates =
-    !goal && sip && firstDate && firstDate < today && monthly !== '' && monthly > 0
+    !goal && firstDate && firstDate < today && monthly !== '' && monthly > 0
       ? instalmentDates(
           { startDate: firstDate, contributionDay: dated ? Math.min(Number(firstDate.slice(8, 10)), 28) : day, frequency: freq === 'monthly' ? undefined : freq, createdOn: today } as SavingsGoal,
           pastLimit(today) > firstDate ? pastLimit(today) : firstDate,
@@ -74,7 +74,7 @@ export function GoalFormModal({
         plannedMonthly: monthly,
         contributionDay: dated ? Math.min(Number(startDate.slice(8, 10)), 28) : day,
         frequency: sip && freq !== 'monthly' ? freq : undefined,
-        startDate: dated ? startDate : !goal && sip && startedOn < today ? startedOn : undefined,
+        startDate: dated ? startDate : !goal && startedOn < today ? startedOn : undefined,
         targetDate: targetDate || undefined,
         reminderTime: notifyAt.value,
         ownerUserId: owner,
@@ -167,14 +167,14 @@ export function GoalFormModal({
             </Select>
           </Field>
         )}
-        {!goal && sip && !dated && (
-          <Field label="Started on" hint="Started before today? Pick the date of its first instalment to add the past ones.">
+        {!goal && !dated && (
+          <Field label="Started on" hint={sip ? 'Started before today? Pick the date of its first instalment to add the past ones.' : 'Started saving before today? Pick when, to add a saving for each past month.'}>
             <Input type="date" value={startedOn} max={today} onChange={(e) => setStartedOn(e.target.value || today)} />
           </Field>
         )}
-        <PastDuesField className="sm:col-span-2" dates={pastDates} paid={paidPast} onPaid={setPaidPast} what="This SIP has" noun="instalment" unpaid="leave it to record them yourself later" />
+        <PastDuesField className="sm:col-span-2" dates={pastDates} paid={paidPast} onPaid={setPaidPast} what={sip ? 'This SIP has' : 'This goal has'} noun={sip ? 'instalment' : 'monthly saving'} done={sip ? 'paid' : 'saved'} unpaid="leave it to record them yourself later" />
         {!goal && (
-          <Field label={sip ? 'Already invested (optional)' : 'Already saved (optional)'} hint="Recorded as an opening entry today.">
+          <Field label={sip ? 'Already invested (optional)' : 'Already saved (optional)'} hint={`Money put aside before ${sip ? 'adding this SIP' : 'adding this goal'}, not counted as any month’s saving. Saved it month by month? Use “Started on” instead.`}>
             <MoneyInput value={initial} onChange={setInitial} placeholder="0" />
           </Field>
         )}

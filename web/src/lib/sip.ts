@@ -48,7 +48,13 @@ export function scheduleText(g: SavingsGoal, amount: string): string {
 }
 
 /** A scheduled instalment (by hand or automatic) — not a top-up or a withdrawal. */
-export const isInstalment = (t: SavingsTransaction, g: SavingsGoal) => t.goalId === g.id && t.type === 'contribution' && t.source !== 'top-up'
+/** The note older versions gave the "already saved" entry, before it was marked as the starting balance. */
+export const OPENING_NOTE = 'Already saved when the goal was created'
+
+/** A goal's starting balance: saved before it was added, so it counts towards the goal but is no month's saving. */
+export const isOpening = (t: SavingsTransaction) => t.source === 'opening' || (t.type === 'contribution' && !t.source && t.note === OPENING_NOTE)
+
+export const isInstalment = (t: SavingsTransaction, g: SavingsGoal) => t.goalId === g.id && t.type === 'contribution' && t.source !== 'top-up' && !isOpening(t)
 
 /** The k-th instalment for the step-based schedules (weekly, fortnightly, quarterly). */
 function nth(g: SavingsGoal, k: number): ISODate {
@@ -195,4 +201,19 @@ export function autoInstalments(g: SavingsGoal, txs: SavingsTransaction[], today
     const [a, b] = windowOf(g, d)
     return !mine.some((t) => t.date >= a && t.date <= b) && !txs.some((t) => t.id === autoInstalmentId(g.id, d))
   })
+}
+
+/**
+ * Splits a starting balance into monthly savings: `each` a month on the goal's day, ending with the
+ * latest such day on or before `until`. The earliest month takes whatever is left over. Oldest first.
+ */
+export function spreadMonthly(amount: number, each: number, day: number, until: ISODate): { date: ISODate; amount: number }[] {
+  if (!(amount > 0) || !(each > 0)) return []
+  const n = Math.ceil(amount / each)
+  const thisMonth = addMonths(startOfMonth(until), 0, day)
+  const last = thisMonth <= until ? thisMonth : addMonths(startOfMonth(until), -1, day)
+  return Array.from({ length: n }, (_, i) => ({
+    date: addMonths(startOfMonth(last), i - n + 1, day),
+    amount: i === 0 ? amount - each * (n - 1) : each,
+  }))
 }

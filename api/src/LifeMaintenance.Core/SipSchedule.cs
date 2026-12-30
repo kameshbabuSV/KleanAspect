@@ -11,6 +11,11 @@ public static class SipSchedule
     public static SipFrequency FrequencyOf(SavingsGoal g) => g.Frequency ?? SipFrequency.Monthly;
     public static DateOnly Start(SavingsGoal g) => g.StartDate ?? g.CreatedOn;
 
+    /// <summary>Money saved before the goal was added: its starting balance, not an instalment. Older entries carry only the note.</summary>
+    public const string OpeningNote = "Already saved when the goal was created";
+    public static bool IsOpening(SavingsTransaction t) =>
+        t.Source == SavingsEntrySource.Opening || (t.Source is null && t.Type == SavingsTransactionType.Contribution && t.Note == OpeningNote);
+
     static bool IsWeekday(DateOnly d) => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
     static DateOnly MondayOf(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
     static int Days(DateOnly a, DateOnly b) => b.DayNumber - a.DayNumber;
@@ -31,7 +36,7 @@ public static class SipSchedule
     public static List<InstalmentSlot> Slots(SavingsGoal g, IEnumerable<SavingsTransaction> txs, DateOnly today)
     {
         // Top-ups are extra money, not the scheduled instalment.
-        var contributions = txs.Where(t => t.GoalId == g.Id && t.Type == SavingsTransactionType.Contribution && t.Source != SavingsEntrySource.TopUp).ToList();
+        var contributions = txs.Where(t => t.GoalId == g.Id && t.Type == SavingsTransactionType.Contribution && t.Source != SavingsEntrySource.TopUp && !IsOpening(t)).ToList();
         var cur = SlotAt(g, contributions, today, 0);
         if (cur is null) return [];
         if (!cur.Done) return [cur];
@@ -141,7 +146,7 @@ public static class SipSchedule
         var from = g.RecordedThrough is { } r ? r.AddDays(1) : today;
         if (from > today) return [];
         var all = txs.ToList();
-        var mine = all.Where(t => t.GoalId == g.Id && t.Type == SavingsTransactionType.Contribution && t.Source != SavingsEntrySource.TopUp).ToList();
+        var mine = all.Where(t => t.GoalId == g.Id && t.Type == SavingsTransactionType.Contribution && t.Source != SavingsEntrySource.TopUp && !IsOpening(t)).ToList();
         var ids = all.Select(t => t.Id).ToHashSet();
         return InstalmentDates(g, from, today).Where(d =>
         {
