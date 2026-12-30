@@ -411,6 +411,7 @@ export function createMockData(today: ISODate): AppData {
       { id: 'se_groceries', kind: 'expense', title: 'Groceries for the party', amount: 2860, date: d(-6), paidByUserId: ME, forUserId: PARTNER, method: 'card', createdByUserId: ME, createdAt: stamp(d(-6)) },
       { id: 'se_back', kind: 'settlement', amount: 1000, date: d(-3), paidByUserId: PARTNER, forUserId: ME, method: 'upi', createdByUserId: PARTNER, createdAt: stamp(d(-3)) },
     ],
+    dependents: [],
     documents: [
       { id: 'doc_pp_k', title: 'Passport — Kamesh', kind: 'passport', number: '4567', holderUserId: ME, expiresOn: d(160), reminderDaysBefore: [180, 30], ownerUserId: ME, createdOn: d(-200) },
       { id: 'doc_health', title: 'Family health insurance', kind: 'health-insurance', number: 'HLT/2025/88231', expiresOn: d(24), reminderDaysBefore: [30, 7], ownerUserId: ME, createdOn: d(-340), notes: 'Star Health · ₹10L floater' },
@@ -459,6 +460,7 @@ export function createEmptyData(email: string): AppData {
     subcategories: [],
     documents: [],
     settleEntries: [],
+    dependents: [],
     settings: {
       importantThreshold: 1000,
       importantWindowDays: 30,

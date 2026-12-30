@@ -43,6 +43,7 @@ import type {
   SavingsGoalStatus,
   SavingsTransaction,
   SettleEntry,
+  Dependent,
   Settings,
   Subscription,
   SubscriptionStatus,
@@ -82,6 +83,7 @@ export interface PaymentInput {
 }
 
 /** A Settle up line as entered in a form. */
+export type DependentInput = Omit<Dependent, 'id' | 'createdByUserId'>
 export type SettleEntryInput = Omit<SettleEntry, 'id' | 'createdByUserId' | 'createdAt' | 'query'>
 /** 'se:<entry id>' or 'p:<payment id>' (see lib/settle). */
 export type OwingKey = string
@@ -214,7 +216,7 @@ interface Store {
   importUpiTransactions(fileName: string, rows: UpiImportRow[]): number
   addUpiTransaction(input: UpiTransactionInput): void
   /** Changing the category marks it as chosen by the user. Only the payer can make a row private. */
-  updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }): void
+  updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null; forDependentId?: Id | null }): void
   deleteUpiTransactions(ids: Id[]): void
   /** Records a UPI payment as the payment of a bill period or a subscription renewal. */
   linkUpiPayment(txId: Id, target: { kind: 'bill'; occurrenceId: Id } | { kind: 'subscription'; subscriptionId: Id }): void
@@ -230,6 +232,10 @@ interface Store {
   linkUpiToPayment(txId: Id, paymentId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
   saveSubcategory(input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }): string
+  /** Adds or edits someone the household looks after (anyone on the login may). */
+  saveDependent(input: DependentInput, id?: Id): Id
+  /** Removes them; bills and spends that were for them become the household's own. */
+  deleteDependent(id: Id): void
   /** A person's monthly take-home (0: no income of their own; undefined: not set). Your own, or anyone's for the admin. */
   setSalary(userId: Id, amount: number | undefined): void
   saveDocument(input: DocumentInput, id?: Id): Id
@@ -1016,13 +1022,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setRaw((s) => ({ ...s, upiTransactions: [...s.upiTransactions, { ...input, id: newId('ut'), createdAt: stamp() }] }))
   }, [setRaw])
 
-  const updateUpiTransactions = useCallback((ids: Id[], { subcategoryId, ...patch }: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }) => {
+  const updateUpiTransactions = useCallback((ids: Id[], { subcategoryId, forDependentId, ...patch }: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null; forDependentId?: Id | null }) => {
     const set = new Set(ids)
     setRaw((s) => ({
       ...s,
       upiTransactions: s.upiTransactions.map((t) => {
         if (!set.has(t.id)) return t
         const next = { ...t, ...patch }
+        if (forDependentId !== undefined) next.forDependentId = forDependentId ?? undefined
         if (subcategoryId !== undefined) next.subcategoryId = subcategoryId ?? undefined
         // A new category drops a subcategory from another one.
         else if (patch.category && patch.category !== t.category && t.subcategoryId) next.subcategoryId = undefined
@@ -1184,6 +1191,31 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       return { ...s, subcategories: [...s.subcategories.filter((x) => x.id !== id), next] }
     })
     return id
+  }, [setRaw])
+
+  const saveDependent = useCallback((input: DependentInput, id?: Id) => {
+    const depId = id ?? newId('dp')
+    setRaw((s) => {
+      const saved = s.dependents.find((x) => x.id === depId)
+      const next: Dependent = {
+        id: depId,
+        name: input.name.trim().slice(0, 80),
+        relationship: input.relationship?.trim().slice(0, 40) || undefined,
+        birthDate: input.birthDate || undefined,
+        createdByUserId: saved?.createdByUserId ?? s.currentUserId,
+      }
+      return { ...s, dependents: saved ? s.dependents.map((x) => (x.id === depId ? next : x)) : [...s.dependents, next] }
+    })
+    return depId
+  }, [setRaw])
+
+  const deleteDependent = useCallback((id: Id) => {
+    setRaw((s) => ({
+      ...s,
+      dependents: s.dependents.filter((x) => x.id !== id),
+      bills: s.bills.map((b) => (b.forDependentId === id ? { ...b, forDependentId: undefined } : b)),
+      upiTransactions: s.upiTransactions.map((t) => (t.forDependentId === id ? { ...t, forDependentId: undefined } : t)),
+    }))
   }, [setRaw])
 
   const setSalary = useCallback((userId: Id, amount: number | undefined) => {
@@ -1377,6 +1409,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     saveBudgets,
     savePlan,
     saveSubcategory,
+    saveDependent,
+    deleteDependent,
     setSalary,
     saveDocument,
     deleteDocument,

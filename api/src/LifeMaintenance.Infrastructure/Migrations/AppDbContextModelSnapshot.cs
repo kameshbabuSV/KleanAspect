@@ -283,6 +283,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("created_on");
 
+                    b.Property<string>("ForDependentId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("for_dependent_id");
+
                     b.Property<bool>("IsPrivate")
                         .HasColumnType("boolean")
                         .HasColumnName("is_private");
@@ -488,6 +493,44 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasName("pk_custom_reminders");
 
                     b.ToTable("custom_reminders", (string)null);
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.Dependent", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Relationship")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("relationship");
+
+                    b.HasKey("AccountId", "Id")
+                        .HasName("pk_dependents");
+
+                    b.ToTable("dependents", (string)null);
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.FuelLog", b =>
@@ -1808,6 +1851,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("direction");
 
+                    b.Property<string>("ForDependentId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("for_dependent_id");
+
                     b.Property<string>("ImportBatchId")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -2098,6 +2146,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_custom_reminders_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.Dependent", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dependents_accounts_account_id");
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.FuelLog", b =>

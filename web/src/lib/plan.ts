@@ -222,6 +222,8 @@ export interface Spend {
   userId: Id
   title: string
   source: SpendSource
+  /** The dependent it was for (a child, a parent…). Absent: the household's own. */
+  forDependentId?: Id
 }
 
 /** Where a UPI payment (imported or added by hand) lands in the plan. Null: not spending (SIP, transfer). */
@@ -242,7 +244,7 @@ export function spendsIn(data: AppData, month: string): Spend[] {
       const category = b ? billPlanCategory(data, b) : 'other'
       const sub = b ? billSub(b) : undefined
       const subId = sub && sub !== category ? sub : undefined
-      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill' })
+      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill', forDependentId: b?.forDependentId })
     } else {
       const s = subs.get(p.itemId)
       const subId = s ? `subscriptions.${s.category}` : undefined
@@ -266,8 +268,15 @@ export function spendsIn(data: AppData, month: string): Spend[] {
     const category = planCategoryOfUpi(data, t)
     if (!category) continue
     const name = subcategoryName(data, t.subcategoryId)
-    out.push({ key: `u:${t.id}`, date: t.date, amount: t.amount, category, subId: name ? t.subcategoryId : undefined, subLabel: name || 'Not sorted', userId: t.paidByUserId, title: t.merchantNormalised || t.merchantRaw, source: t.sourceType === 'manual' ? 'manual' : 'upi' })
+    out.push({ key: `u:${t.id}`, date: t.date, amount: t.amount, category, subId: name ? t.subcategoryId : undefined, subLabel: name || 'Not sorted', userId: t.paidByUserId, title: t.merchantNormalised || t.merchantRaw, source: t.sourceType === 'manual' ? 'manual' : 'upi', forDependentId: t.forDependentId })
   }
+  return out
+}
+
+/** What was spent on each dependent in a month, by dependent id. */
+export function spentOnDependents(data: AppData, month: string): Map<Id, number> {
+  const out = new Map<Id, number>()
+  for (const s of spendsIn(data, month)) if (s.forDependentId) out.set(s.forDependentId, (out.get(s.forDependentId) ?? 0) + s.amount)
   return out
 }
 

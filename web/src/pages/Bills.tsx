@@ -1,5 +1,6 @@
 import { canManage, ownerOf } from '../lib/ownership'
 import { billCategoryName, billPlanCategory, planCategories } from '../lib/plan'
+import { dependentName } from '../lib/dependents'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportBills, exportPayments } from '../lib/export'
 import { PaymentReceipt } from '../components/Receipts'
@@ -48,6 +49,8 @@ export function Bills() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [responsible, setResponsible] = useState('')
+  // "" anyone, "household" the household's own, or a dependent's id.
+  const [spentOn, setSpentOn] = useState('')
   const [paying, setPaying] = useState<OccurrenceView | null>(null)
   const [editingOcc, setEditingOcc] = useState<OccurrenceView | null>(null)
   const [editingBill, setEditingBill] = useState<Bill | 'new' | null>(null)
@@ -57,7 +60,8 @@ export function Bills() {
   const matches = (b: Bill) =>
     (!query || b.name.toLowerCase().includes(query.toLowerCase())) &&
     (!category || billPlanCategory(data, b) === category) &&
-    (!responsible || b.responsibleUserId === responsible)
+    (!responsible || b.responsibleUserId === responsible) &&
+    (!spentOn || (spentOn === 'household' ? !b.forDependentId : b.forDependentId === spentOn))
 
   const live = views.filter((v) => v.bill.status !== 'archived' && matches(v.bill))
   // One row per bill: its next unpaid due date within the timeline range (30 days by default).
@@ -136,6 +140,17 @@ export function Bills() {
               </option>
             ))}
           </Select>
+          {data.dependents.length > 0 && (
+            <Select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} aria-label="Spent on" className="col-span-2 sm:w-44">
+              <option value="">For anyone</option>
+              <option value="household">The household only</option>
+              {data.dependents.map((d) => (
+                <option key={d.id} value={d.id}>
+                  For {d.name}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
 
         {(view === 'upcoming' || view === 'overdue' || view === 'paid') && (
@@ -215,6 +230,7 @@ export function OccurrenceTable({
                   </Link>
                   <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                     {billCategoryName(data, v.bill)}
+                    {dependentName(data.dependents, v.bill.forDependentId) && <span>· for {dependentName(data.dependents, v.bill.forDependentId)}</span>}
                   </div>
                   {/* Phones: the date and status sit under the name instead of in their own columns. */}
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs sm:hidden">
@@ -321,6 +337,7 @@ function BillTable({
                   {b.isPrivate && <PrivateMark />}
                   <div className="mt-1 flex flex-wrap gap-1">
                     <Badge>{billCategoryName(data, b)}</Badge>
+                    {dependentName(data.dependents, b.forDependentId) && <Badge tone="orange">For {dependentName(data.dependents, b.forDependentId)}</Badge>}
                     {b.status === 'paused' && <Badge tone="amber">Paused</Badge>}
                     {b.priority === 'high' && <Badge tone="rose">High priority</Badge>}
                   </div>

@@ -148,6 +148,8 @@ export interface Bill extends Ownership {
   createdOn: ISODate
   /** Optional: the payee's UPI ID. When set, "Pay" can open a UPI app with the amount filled in. */
   payeeUpiId?: string
+  /** The dependent this bill is for (a child, a parent…). Absent: the household's own. */
+  forDependentId?: Id
   /** Loan / EMI bills: what was borrowed, so the app can show what's left. */
   loan?: LoanDetails
   /** Credit card bills. */
@@ -495,6 +497,8 @@ export interface UpiTransaction extends Privacy {
   matchDismissed?: boolean
   /** Finer grouping within its plan category: a built-in id ("groceries.vegetables") or a Subcategory id. */
   subcategoryId?: string
+  /** The dependent this spend was for (a child, a parent…). Absent: the household's own. */
+  forDependentId?: Id
 }
 
 /** A monthly spending limit for one UPI category, or for all spending when category is absent. */
@@ -521,6 +525,16 @@ export interface MonthPlan {
 }
 
 /** A subcategory the household added, or a rename / hide of a built-in one (same id as the built-in). */
+/** Someone the household looks after who doesn't use the app: a child, a parent, a brother at college. */
+export interface Dependent {
+  id: Id
+  name: string
+  /** "Son", "Father", "Brother"… */
+  relationship?: string
+  birthDate?: ISODate
+  createdByUserId: Id
+}
+
 export interface Subcategory {
   id: Id
   category: string
@@ -612,4 +626,5 @@ export interface AppData {
   subcategories: Subcategory[]
   documents: HouseholdDocument[]
   settleEntries: SettleEntry[]
+  dependents: Dependent[]
 }

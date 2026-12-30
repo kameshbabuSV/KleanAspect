@@ -50,6 +50,7 @@ export async function fetchData(): Promise<AppData> {
     subcategories: s.subcategories ?? [],
     documents: s.documents ?? [],
     settleEntries: s.settleEntries ?? [],
+    dependents: s.dependents ?? [],
   }
 }
 

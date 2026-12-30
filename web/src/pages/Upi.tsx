@@ -29,6 +29,7 @@ import { UpiReport } from "../components/UpiReport";
 import { UpiMatches } from "../components/UpiMatches";
 import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
+import { dependentLabel } from "../lib/dependents";
 import { canSetUpiFor, creditFromMember, forLabel, usualFor } from "../lib/settle";
 import {
   Badge,
@@ -109,6 +110,8 @@ export function UpiPayments() {
   const [category, setCategory] = useState<Choice | "">("");
   // UPI statements, or cash and card spends added by hand.
   const [source, setSource] = useState<"" | "upi" | "manual">("");
+  // "" everyone, "household" the household's own, or a dependent's id.
+  const [spentOn, setSpentOn] = useState("");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [selected, setSelected] = useState<Set<Id>>(new Set());
   const [prompt, setPrompt] = useState<{
@@ -149,6 +152,11 @@ export function UpiPayments() {
     .filter(
       (t) =>
         !source || (source === "manual") === (t.sourceType === "manual"),
+    )
+    .filter(
+      (t) =>
+        !spentOn ||
+        (spentOn === "household" ? !t.forDependentId : t.forDependentId === spentOn),
     )
     .filter(
       (t) =>
@@ -383,7 +391,12 @@ export function UpiPayments() {
                     ]}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:grid-cols-4 sm:px-5">
+                <div
+                  className={cx(
+                    "grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:px-5",
+                    data.dependents.length > 0 ? "sm:grid-cols-5" : "sm:grid-cols-4",
+                  )}
+                >
                   <div className="relative col-span-2 sm:col-span-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <Input
@@ -429,6 +442,22 @@ export function UpiPayments() {
                     <option value="upi">UPI statements only</option>
                     <option value="manual">Cash / card only</option>
                   </Select>
+                  {data.dependents.length > 0 && (
+                    <Select
+                      value={spentOn}
+                      onChange={(e) => setSpentOn(e.target.value)}
+                      aria-label="Spent on"
+                      className="col-span-2 sm:col-span-1"
+                    >
+                      <option value="">Spent on anyone</option>
+                      <option value="household">The household only</option>
+                      {data.dependents.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {dependentLabel(d)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
                 </div>
 
                 {prompt && (
@@ -712,7 +741,7 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw } = useStore();
+  const { raw, data, updateUpiTransactions } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
@@ -834,6 +863,31 @@ function UpiRow({
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {forLabel(m.id, t.paidByUserId, me, nameOf)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {!credit && (data.dependents.length > 0 || t.forDependentId) && (
+            <label className="flex items-center gap-1 text-xs text-slate-500">
+              Spent on
+              <Select
+                value={t.forDependentId ?? ""}
+                onChange={(e) =>
+                  updateUpiTransactions([t.id], {
+                    forDependentId: e.target.value || null,
+                  })
+                }
+                aria-label="Spent on"
+                className={cx(
+                  "!w-auto !py-1 !text-xs",
+                  t.forDependentId && "!bg-orange-50 !text-orange-800 ring-orange-300",
+                )}
+              >
+                <option value="">The household</option>
+                {data.dependents.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {dependentLabel(d)}
                   </option>
                 ))}
               </Select>

@@ -3,6 +3,7 @@ import { ArrowRightLeft, CheckCircle2, Clock, ExternalLink, Eye, House, Lock, Pe
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AddMemberModal } from '../components/forms'
+import { DependentsCard } from '../components/Dependents'
 import { InviteModal } from '../components/InviteModal'
 import { LoginsCard } from '../components/LoginsCard'
 import { useAuth } from '../store/Auth'
@@ -140,6 +141,9 @@ export function Household() {
             </div>
           </EmptyState>
         </Card>
+        <div className="mt-6">
+          <DependentsCard />
+        </div>
         <AddMemberModal open={adding} onClose={() => setAdding(false)} />
         {invite}
       </>
@@ -469,6 +473,8 @@ export function Household() {
               })}
             </ul>
           </Card>
+
+          <DependentsCard />
 
           {isAdmin && mode === 'supabase' && <LoginsCard />}
 

@@ -1,4 +1,5 @@
 import { Archive, ArrowLeft, CalendarClock, CreditCard, History, Landmark, Pause, Pencil, Play, SearchX, ShieldCheck, Smartphone } from 'lucide-react'
+import { dependentName } from '../lib/dependents'
 import { billCategoryName } from '../lib/plan'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Bill } from '../types'
@@ -64,6 +65,7 @@ export function BillDetail() {
           </h1>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge>{billCategoryName(data, bill)}</Badge>
+            {dependentName(data.dependents, bill.forDependentId) && <Badge tone="orange">For {dependentName(data.dependents, bill.forDependentId)}</Badge>}
             <Badge>{bill.recurrence.frequency === 'custom' ? `Every ${bill.recurrence.intervalDays} days` : frequencyLabel[bill.recurrence.frequency]}</Badge>
             <Badge tone={bill.amountType === 'variable' ? 'violet' : 'slate'}>{bill.amountType === 'variable' ? 'Variable amount' : 'Fixed amount'}</Badge>
             {bill.status !== 'active' && <Badge tone="amber">{bill.status === 'paused' ? 'Paused' : 'Archived'}</Badge>}

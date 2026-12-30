@@ -44,6 +44,7 @@ public class DataSnapshot
     public required List<Subcategory> Subcategories { get; init; }
     public required List<HouseholdDocument> Documents { get; init; }
     public required List<SettleEntry> SettleEntries { get; init; }
+    public required List<Dependent> Dependents { get; init; }
 }
 
 public interface IRecordChanges
@@ -93,6 +94,7 @@ public class ChangeSet
     public RecordChanges<Subcategory>? Subcategories { get; set; }
     public RecordChanges<HouseholdDocument>? Documents { get; set; }
     public RecordChanges<SettleEntry>? SettleEntries { get; set; }
+    public RecordChanges<Dependent>? Dependents { get; set; }
 }
 
 public static class DataEndpoints
@@ -140,6 +142,7 @@ public static class DataEndpoints
                 Subcategories = await db.Subcategories.AsNoTracking().ToListAsync(),
                 Documents = see.Filter(await db.Documents.AsNoTracking().ToListAsync()),
                 SettleEntries = await db.SettleEntries.AsNoTracking().ToListAsync(),
+                Dependents = await db.Dependents.AsNoTracking().ToListAsync(),
             });
         }).WithSummary("Everything on the login this profile may see (all modules)");
 
@@ -256,6 +259,7 @@ public static class DataEndpoints
                     sent.UpdatedByUserId = me;
                 },
             }, log.For<MonthPlan>("monthPlans", p => ($"plan for {p.Id}", p.Amounts.Sum(a => a.Amount), null)));
+            await Apply(db, db.Dependents, changes.Dependents, accountId, activity: log.For<Dependent>("dependents", x => (x.Name, null, null)));
             await Apply(db, db.Subcategories, changes.Subcategories, accountId, activity: log.For<Subcategory>("subcategories", x => (x.Name, null, null)));
             await Apply(db, db.Documents, changes.Documents, accountId, see.Rules<HouseholdDocument>(prepare: (_, d) => d.Number = HouseholdDocument.SafeNumber(d.Kind, d.Number)), log.For<HouseholdDocument>("documents", d => (d.Title, null, d.IsPrivate ? d.OwnerUserId : null)));
             await Apply(db, db.SettleEntries, changes.SettleEntries, accountId, activity: log.For<SettleEntry>("settleEntries",
@@ -384,7 +388,7 @@ public static class DataEndpoints
     {
         c.Users, c.Bills, c.Occurrences, c.Subscriptions, c.Payments, c.Vehicles, c.FuelLogs, c.Maintenance, c.VehicleDocuments,
         c.SavingsGoals, c.SavingsTransactions, c.CustomReminders, c.Incomes, c.ReminderResolutions, c.UpiTransactions, c.MerchantMappings, c.UpiImports,
-        c.Budgets, c.MonthPlans, c.Subcategories, c.Documents, c.SettleEntries,
+        c.Budgets, c.MonthPlans, c.Subcategories, c.Documents, c.SettleEntries, c.Dependents,
     }.OfType<IRecordChanges>();
 
     static int Count(ChangeSet c) => Parts(c).Sum(p => p.Count);

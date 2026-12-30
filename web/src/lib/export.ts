@@ -161,8 +161,16 @@ const person = (data: AppData) => {
     id ? (names.get(id) ?? "Removed profile") : "";
 };
 
+/** A dependent's name, or "Household" when it's the household's own. */
+const spentOnOf = (data: AppData) => {
+  const names = new Map((data.dependents ?? []).map((d) => [d.id, d.name]));
+  return (id: Id | undefined) =>
+    id ? (names.get(id) ?? "Removed person") : "Household";
+};
+
 export function exportBills(data: AppData, today: string) {
   const who = person(data);
+  const spentOn = spentOnOf(data);
   downloadCsv(
     "bills",
     today,
@@ -179,6 +187,7 @@ export function exportBills(data: AppData, today: string) {
       "Status",
       "Owner",
       "Responsible",
+      "Spent on",
       "Notes",
     ],
     data.bills.map((b) => [
@@ -196,6 +205,7 @@ export function exportBills(data: AppData, today: string) {
       nice(b.status),
       who(b.ownerUserId),
       who(b.responsibleUserId),
+      spentOn(b.forDependentId),
       b.notes,
     ]),
   );
@@ -476,6 +486,7 @@ export function exportUpiTransactions(
   list = data.upiTransactions,
 ) {
   const who = person(data);
+  const spentOn = spentOnOf(data);
   downloadCsv(
     "upi-payments",
     today,
@@ -492,6 +503,7 @@ export function exportUpiTransactions(
       "UPI reference",
       "Account",
       "Person",
+      "Spent on",
       "Note",
     ],
     [...list]
@@ -509,6 +521,7 @@ export function exportUpiTransactions(
         t.upiReference,
         t.accountLabel,
         who(t.paidByUserId),
+        spentOn(t.forDependentId),
         t.note,
       ]),
   );
@@ -589,6 +602,7 @@ export function exportSpendingSummary(
 /** Every UPI payment between two dates, with the week and month it falls in. */
 export function exportUpiRange(data: AppData, from: string, to: string) {
   const who = person(data);
+  const spentOn = spentOnOf(data);
   const list = data.upiTransactions
     .filter((t) => t.date >= from && t.date <= to)
     .sort(
@@ -617,6 +631,7 @@ export function exportUpiRange(data: AppData, from: string, to: string) {
         "UPI reference",
         "Account",
         "Person",
+        "Spent on",
         "Note",
       ] as string[]).map((header) => ({ header, total: header === "Amount" })),
       rows: list.map((t) => [
@@ -634,6 +649,7 @@ export function exportUpiRange(data: AppData, from: string, to: string) {
         t.upiReference,
         t.accountLabel,
         who(t.paidByUserId),
+        spentOn(t.forDependentId),
         t.note,
       ]),
     },

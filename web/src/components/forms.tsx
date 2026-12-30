@@ -1,6 +1,7 @@
 import { canManage } from '../lib/ownership'
 import { ReceiptPicker, uploadIfPicked } from './Receipts'
 import { OnBehalfField } from './settleForms'
+import { SpentOnField } from './Dependents'
 import { defaultOnBehalf } from '../lib/settle'
 import { useState, type ReactNode } from 'react'
 import { formatDate, formatDateLong } from '../lib/dates'
@@ -212,6 +213,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
   const [priority, setPriority] = useState<Priority>(bill?.priority ?? 'normal')
   const [notes, setNotes] = useState(bill?.notes ?? '')
   const [payeeUpi, setPayeeUpi] = useState(bill?.payeeUpiId ?? '')
+  const [forDependent, setForDependent] = useState<Id | ''>(bill?.forDependentId ?? '')
   const [principal, setPrincipal] = useState<number | ''>(bill?.loan?.principal ?? '')
   const [rate, setRate] = useState<number | ''>(bill?.loan?.annualRate ?? '')
   const [tenure, setTenure] = useState<number | ''>(bill?.loan?.tenureMonths ?? '')
@@ -258,6 +260,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
         responsibleUserId: responsible,
         isPrivate,
         payeeUpiId: payeeUpi.trim() || undefined,
+        forDependentId: forDependent || undefined,
         loan: hasLoan
           ? { principal: Number(principal), annualRate: Number(rate || 0), tenureMonths: Number(tenure), paidBefore: Number(paidBefore || 0), lender: lender.trim() || undefined }
           : undefined,
@@ -356,6 +359,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
             <option value="high">High</option>
           </Select>
         </Field>
+        <SpentOnField value={forDependent} onChange={setForDependent} />
 
         {isLoan && (
           <fieldset className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:col-span-2 sm:grid-cols-2">

@@ -42,6 +42,8 @@ public class Bill : OwnedItem
     public DateOnly CreatedOn { get; set; }
     /// <summary>Optional: the payee's UPI ID, so "Pay" can open a UPI app with the amount filled in.</summary>
     public string? PayeeUpiId { get; set; }
+    /// <summary>The dependent this bill is for (a child, a parent…). Null: the household's own.</summary>
+    public string? ForDependentId { get; set; }
     /// <summary>Loan / EMI bills: what was borrowed, so the app can show what's left.</summary>
     public LoanDetails? Loan { get; set; }
     /// <summary>Credit card bills: card details for the statement view.</summary>
@@ -327,6 +329,8 @@ public class UpiTransaction : Record, IPrivatable
     public bool MatchDismissed { get; set; }
     /// <summary>The finer grouping within its plan category (a <see cref="Subcategory"/> id or a built-in one, e.g. "groceries.vegetables").</summary>
     public string? SubcategoryId { get; set; }
+    /// <summary>The dependent this spend was for (a child, a parent…). Null: the household's own.</summary>
+    public string? ForDependentId { get; set; }
 }
 
 /// <summary>A monthly spending limit for one UPI category, or for all spending when Category is null.</summary>
@@ -379,6 +383,16 @@ public class SalaryAmount
 /// <summary>
 /// A subcategory the household added, or a change to a built-in one (same id: renamed, or hidden).
 /// </summary>
+/// <summary>Someone the household looks after who doesn't use the app: a child, a parent, a brother at college.</summary>
+public class Dependent : Record
+{
+    public string Name { get; set; } = "";
+    /// <summary>"Son", "Father", "Brother"…</summary>
+    public string? Relationship { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public string CreatedByUserId { get; set; } = "";
+}
+
 public class Subcategory : Record
 {
     public string Category { get; set; } = "";

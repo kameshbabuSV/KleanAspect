@@ -8,6 +8,7 @@ import { canSetUpiFor, forLabel, usualFor } from '../lib/settle'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
+import { SpentOnField } from './Dependents'
 import { PasswordInput } from './PasswordFields'
 import { Badge, Button, Field, Input, Modal, MoneyInput, Select, cx } from './ui'
 
@@ -860,6 +861,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
   const [paidBy, setPaidBy] = useState(raw.currentUserId)
   const [isPrivate, setIsPrivate] = useState(false)
   const [remember, setRemember] = useState(false)
+  const [forDependent, setForDependent] = useState<Id | ''>('')
   const [error, setError] = useState('')
 
   const key = merchant.trim() ? normaliseMerchant(merchant) : ''
@@ -888,6 +890,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
       paidByUserId: isPrivate ? raw.currentUserId : paidBy,
       isPrivate: isPrivate || undefined,
       note: note.trim() || undefined,
+      forDependentId: (direction === 'debit' && forDependent) || undefined,
     })
     if (remember && category && category !== 'uncategorized') rememberMerchant(key, category)
     onClose()
@@ -938,6 +941,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
         )}
+        {direction === 'debit' && <SpentOnField value={forDependent} onChange={setForDependent} />}
         <Field label="UPI reference (optional)">
           <Input value={reference} onChange={(e) => setReference(e.target.value)} inputMode="numeric" placeholder="12-digit UTR" />
         </Field>

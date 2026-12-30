@@ -5,6 +5,7 @@ import { planCategories, planCategory, planCategoryOfUpi, planToUpi, subcategori
 import { useStore } from '../store/AppStore'
 import type { Id, UpiTransaction } from '../types'
 import { Button, Field, Input, Modal, MoneyInput, Select, cx } from './ui'
+import { SpentOnField } from './Dependents'
 
 /** The categories someone can add a spend to by hand (subscriptions come from the Subscriptions page). */
 const spendCategories = planCategories.filter((c) => c.value !== 'subscriptions')
@@ -103,6 +104,7 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
   const [date, setDate] = useState(today)
   const [note, setNote] = useState('')
   const [paidBy, setPaidBy] = useState<Id>(data.currentUserId)
+  const [forDependent, setForDependent] = useState<Id | ''>('')
   const [error, setError] = useState('')
   const people = data.users.filter((u) => !data.household || data.household.members.some((m) => m.userId === u.id && m.status === 'active'))
 
@@ -125,6 +127,7 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
       paidByUserId: paidBy,
       note: note.trim() || undefined,
       subcategoryId: sub || category,
+      forDependentId: forDependent || undefined,
     })
     onClose()
   }
@@ -175,6 +178,7 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
               </Select>
             </Field>
           )}
+          <SpentOnField value={forDependent} onChange={setForDependent} />
         </div>
         <Field label="Note" hint="Optional, e.g. “Weekly vegetables” or “Auto to the station”.">
           <Input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} />

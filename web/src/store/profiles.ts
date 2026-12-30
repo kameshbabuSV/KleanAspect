@@ -43,6 +43,7 @@ function withNewCollections(parsed: AppData): AppData {
     subcategories: parsed.subcategories ?? [],
     documents: parsed.documents ?? [],
     settleEntries: parsed.settleEntries ?? [],
+    dependents: parsed.dependents ?? [],
     incomes: parsed.incomes ?? [],
   }
 }
