@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
 import { MessageBanner } from '../components/BudgetTone'
+import { FirstMonthNote } from '../components/MonthCards'
 import { toneStyle } from '../lib/toneStyle'
 import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Tabs, cx } from '../components/ui'
 import { formatDate, formatMonth } from '../lib/dates'
@@ -147,6 +148,7 @@ function Report({ initialMonth }: { initialMonth?: string }) {
       </div>
 
       <MessageBanner message={top} />
+      {report.current && <FirstMonthNote />}
       <DoubleCounts month={month} userId={userId} />
 
       <div className={cx('grid grid-cols-2 gap-3 sm:gap-4', hasIncome && 'sm:grid-cols-3')}>

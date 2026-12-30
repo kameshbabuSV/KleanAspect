@@ -7,8 +7,9 @@ import { QuickStart, StarterCard, useStarter } from '../components/QuickStart'
 import { ItemMenu } from '../components/ItemMenu'
 import { ReminderPrompt } from '../components/ReminderPrompt'
 import { MoneyFlowCard } from '../components/Budgets'
-import { MonthBudgetCard, MonthSetupCard } from '../components/MonthCards'
+import { FirstMonthNote, MonthBudgetCard, MonthSetupCard } from '../components/MonthCards'
 import { moneyFlow } from '../lib/budgets'
+import { startedPartway } from '../lib/plan'
 import { SettleAlert } from '../components/SettleAlert'
 import { UpiMatches } from '../components/UpiMatches'
 import { BillFormModal, PaymentModal, RenewModal, SubscriptionFormModal } from '../components/forms'
@@ -120,6 +121,7 @@ export function Dashboard() {
     .filter((p) => scope === 'all' || p.paidByUserId === me)
     .reduce((s, p) => s + p.amount, 0)
   const commitments = monthlyCommitments(data, today, scope === 'mine' ? me : undefined)
+  const partway = startedPartway(data, today)
   const flow = useMemo(() => moneyFlow(data, today, scope === 'mine' ? me : undefined), [data, today, scope, me])
 
   // In "mine", point out overdue items someone else is responsible for.
@@ -221,6 +223,8 @@ export function Dashboard() {
         </div>
       )}
 
+      <FirstMonthNote className="mb-4" />
+
       {/* Financial summary */}
       <div className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-5" data-tour="summary">
         <StatCard
@@ -229,7 +233,7 @@ export function Dashboard() {
           value={flow.income ? (flow.left < 0 ? `− ${money(Math.round(-flow.left))}` : money(Math.round(flow.left))) : '—'}
           hint={
             flow.income ? (
-              flow.due > 0 ? `After ${money(Math.round(flow.due))} still due by ${formatDate(flow.monthEnd)}` : 'Income minus what went out'
+              partway ? `Spends since ${formatDate(partway)}, when you started` : flow.due > 0 ? `After ${money(Math.round(flow.due))} still due by ${formatDate(flow.monthEnd)}` : 'Income minus what went out'
             ) : (
               <>
                 Add {scope === 'mine' ? 'your' : 'a'} salary in <Link to="/budget?tab=plan" className="font-medium text-brand-600">Monthly budget</Link> to see this

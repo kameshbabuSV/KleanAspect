@@ -270,6 +270,17 @@ export function firstMonth(data: AppData, today: ISODate): string {
 }
 
 /**
+ * The day the household started, when that was partway through the running month. Salaries count for the whole
+ * month, but only what was added since then counts as spent, so "Left this month" reads high until earlier spends
+ * are added. Undefined once the month is over, or when it started on the 1st.
+ */
+export function startedPartway(data: AppData, today: ISODate): ISODate | undefined {
+  const on = data.account.configuredOn
+  if (!on || monthOf(on) !== monthOf(today) || on.endsWith('-01')) return undefined
+  return on
+}
+
+/**
  * The plan in force in a month: its own, or the latest one before it. A month from before the first plan
  * (a statement imported for earlier months) is measured against the first plan.
  */

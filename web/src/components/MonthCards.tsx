@@ -1,10 +1,12 @@
-import { ArrowRight, PieChart, Wallet } from 'lucide-react'
+import { ArrowRight, CalendarClock, PieChart, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MessageBanner } from './BudgetTone'
+import { AddSpendModal } from './SpendForm'
+import { formatDate, formatMonth } from '../lib/dates'
 import { toneStyle } from '../lib/toneStyle'
 import { money } from '../lib/format'
-import { alertPercent, headline, monthOf, monthReport, planCategory, planFor, type Tone } from '../lib/plan'
+import { alertPercent, headline, monthOf, monthReport, planCategory, planFor, startedPartway, type Tone } from '../lib/plan'
 import { useCurrentUser, useStore } from '../store/AppStore'
 import { Button, Card, CardHeader, MoneyInput, cx } from './ui'
 
@@ -79,6 +81,50 @@ export function MonthSetupCard() {
   return null
 }
 
+/**
+ * The household started partway through this month: the salary counts in full but only spends since then do,
+ * so "Left this month" reads high. Says so once, and offers to add what already went out.
+ */
+export function FirstMonthNote({ className }: { className?: string }) {
+  const { data, today } = useStore()
+  const me = useCurrentUser()
+  const on = startedPartway(data, today)
+  const key = `life-maintenance:first-month-note:${me.id}:${monthOf(today)}`
+  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1')
+  const [adding, setAdding] = useState(false)
+  if (!on || hidden) return null
+  const month = formatMonth(`${monthOf(today)}-01`).split(' ')[0]
+  const gotIt = () => {
+    localStorage.setItem(key, '1')
+    setHidden(true)
+  }
+  return (
+    <section aria-label="Your first month" className={className}>
+      <Card className="flex flex-col gap-3 border-l-4 border-l-sky-400 p-5 sm:flex-row sm:items-center">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+          <CalendarClock className="size-5" />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold text-slate-900">Your first month started on {formatDate(on)}</p>
+          <p className="text-sm text-slate-500">
+            {month}’s salary counts in full, but only what you added since {formatDate(on)} counts as spent. Already paid rent, fees or other big things this month? Add them so “Left this
+            month” is right.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button icon={Plus} onClick={() => setAdding(true)}>
+            Add earlier spend
+          </Button>
+          <Button variant="ghost" onClick={gotIt}>
+            Got it
+          </Button>
+        </div>
+        {adding && <AddSpendModal onClose={() => setAdding(false)} />}
+      </Card>
+    </section>
+  )
+}
+
 /** The month so far, on the dashboard: one line, the total and the categories to watch. */
 export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
   const { data, today } = useStore()
@@ -93,7 +139,16 @@ export function MonthBudgetCard({ onlyUserId }: { onlyUserId?: string }) {
   const close = (alertPercent(data.settings) || 80) / 100
   return (
     <Card>
-      <CardHeader title="Monthly budget" subtitle={onlyUserId ? 'Yours, this month' : 'Household, this month'} icon={PieChart} action={<Link to="/budget" className="text-sm font-medium text-brand-600 hover:text-brand-700">Report</Link>} />
+      <CardHeader
+        title="Monthly budget"
+        subtitle={onlyUserId ? 'Yours, this month' : 'Household, this month'}
+        icon={PieChart}
+        action={
+          <Link to="/budget" className="text-sm font-medium text-brand-600 hover:text-brand-700">
+            Report
+          </Link>
+        }
+      />
       <div className="space-y-4 px-5 py-4">
         {r.income > 0 && (
           <div>
