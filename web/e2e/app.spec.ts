@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openPage, signIn, skipTour } from './helpers'
+import { addDays, formatFullDate } from '../src/lib/dates'
 
 test.describe('demo household', () => {
 test.beforeEach(async ({ page }) => {
@@ -50,12 +51,16 @@ test('documents: add one with an expiry and see it in reminders', async ({ page 
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Name').fill('Car insurance policy')
   await dialog.getByLabel('Type').selectOption('other')
-  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const soon = addDays(today, 10)
   await dialog.getByLabel('Expires on (optional)').fill(soon)
   await dialog.getByRole('button', { name: 'Add document' }).click()
   await expect(page.getByText('Car insurance policy', { exact: true })).toBeVisible()
   await openPage(page, 'Calendar')
-  await expect(page.getByText(/Car insurance policy expires/).first()).toBeAttached()
+  // Ten days on can be next month (from the 22nd or so): move there first.
+  if (soon.slice(0, 7) !== today.slice(0, 7)) await page.getByRole('button', { name: 'Next month' }).click()
+  await page.getByRole('button', { name: new RegExp(`^${formatFullDate(soon)}`) }).click()
+  await expect(page.getByText(/Car insurance policy expires/).filter({ visible: true }).first()).toBeVisible()
 })
 
 test('search finds a bill and opens it', async ({ page }) => {
