@@ -31,8 +31,9 @@ export function Button({
     <button
       type="button"
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60',
-        size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60',
+        // Phones: small buttons still get a finger-sized height.
+        size === 'sm' ? 'px-2.5 py-1.5 text-xs max-sm:min-h-9 max-sm:px-3' : 'px-3.5 py-2 text-sm',
         variants[variant],
         className,
       )}
@@ -52,15 +53,16 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function CardHeader({ title, subtitle, action, icon: Icon }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-      <div className="flex min-w-0 items-start gap-2.5">
+    <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
         {Icon && <Icon className="mt-0.5 size-4.5 shrink-0 text-slate-400" />}
         <div className="min-w-0">
           <h2 className="font-semibold text-slate-900">{title}</h2>
           {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
         </div>
       </div>
-      {action}
+      {/* The link or button keeps its own width and one line; the title takes what's left. */}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   )
 }
@@ -245,14 +247,19 @@ export function Tabs<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <div className="-mb-px flex gap-1 overflow-x-auto border-b border-slate-200">
+    // Phones: tabs that don't fit scroll sideways; the fading right edge shows there are more.
+    <div className="-mb-px flex gap-1 overflow-x-auto border-b border-slate-200 max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]">
       {tabs.map((t) => (
         <button
           key={t.value}
           type="button"
-          onClick={() => onChange(t.value)}
+          onClick={(e) => {
+            onChange(t.value)
+            // Bring a half-hidden tab fully into view once picked.
+            e.currentTarget.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
+          }}
           className={cx(
-            'flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+            'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors sm:px-3',
             value === t.value ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800',
           )}
         >
@@ -433,7 +440,7 @@ export function Modal({
 
 export function TextLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="text-sm font-medium text-brand-600 hover:text-brand-700">
+    <Link to={to} className="whitespace-nowrap text-sm font-medium text-brand-600 hover:text-brand-700">
       {children}
     </Link>
   )
@@ -541,5 +548,15 @@ export function DeleteButton({
     >
       {iconOnly ? undefined : label}
     </Button>
+  )
+}
+
+/** "Show 5 more" / "Show less" under a shortened list. */
+export function ShowMoreButton({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
+  if (!hidden && !expanded) return null
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full items-center justify-center gap-1 border-t border-slate-100 px-5 py-3 text-sm font-medium text-brand-600 hover:bg-slate-50">
+      {expanded ? 'Show less' : `Show ${hidden} more`}
+    </button>
   )
 }

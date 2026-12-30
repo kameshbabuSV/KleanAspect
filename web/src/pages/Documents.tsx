@@ -144,7 +144,7 @@ function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocum
     }
   }
   return (
-    <li className={cx('flex items-start gap-3 px-5 py-3.5', highlight && 'bg-amber-50/60')}>
+    <li className={cx('flex flex-wrap items-start gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5', highlight && 'bg-amber-50/60')}>
       <div className="mt-0.5 rounded-lg bg-sky-50 p-2 text-sky-600">
         <FileText className="size-4" />
       </div>
@@ -161,7 +161,8 @@ function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocum
         {doc.notes && <p className="mt-1 text-sm text-slate-600">{doc.notes}</p>}
         {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+      {/* Phones: expiry gets its own line under the details, so the title keeps the width. */}
+      <div className="flex shrink-0 flex-col items-end gap-1 text-right max-sm:order-last max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:pl-11 max-sm:text-left">
         {doc.expiresOn ? (
           <>
             <Badge tone={state === 'expired' ? 'rose' : state === 'soon' ? 'amber' : 'emerald'}>

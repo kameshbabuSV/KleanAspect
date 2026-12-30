@@ -432,10 +432,11 @@ function CategoryRow({ result: c, report, onAdd }: { result: CategoryResult; rep
           {info.emoji}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-3">
+          {/* The amount drops under the name when both don't fit, instead of cutting the name short. */}
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <span className="flex min-w-0 items-center gap-2 font-medium text-slate-900">
               <span className={cx('size-2 shrink-0 rounded-full', info.color)} />
-              <span className="truncate">{info.label}</span>
+              <span className="break-words">{info.label}</span>
             </span>
             <span className="tabular shrink-0 text-sm">
               <span className={cx('font-semibold', barTone === 'over' ? 'text-rose-600' : 'text-slate-900')}>{money(Math.round(c.spent))}</span>

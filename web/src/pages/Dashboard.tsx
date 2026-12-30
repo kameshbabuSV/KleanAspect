@@ -12,7 +12,8 @@ import { moneyFlow } from '../lib/budgets'
 import { SettleAlert } from '../components/SettleAlert'
 import { UpiMatches } from '../components/UpiMatches'
 import { BillFormModal, PaymentModal, RenewModal, SubscriptionFormModal } from '../components/forms'
-import { Avatar, Badge, Button, Card, CardHeader, Chips, EmptyState, PersonName, ProgressBar, StatCard, TextLink, cx } from '../components/ui'
+import { Avatar, Badge, Button, Card, CardHeader, Chips, EmptyState, PersonName, ProgressBar, ShowMoreButton, StatCard, TextLink, cx } from '../components/ui'
+import { useIsPhone } from '../lib/useIsPhone'
 import { addDays, formatDate, formatFullDate, relativeDay, sameMonth } from '../lib/dates'
 import { documentTypeLabel, money } from '../lib/format'
 import { scheduleText } from '../lib/sip'
@@ -133,11 +134,16 @@ export function Dashboard() {
   for (const i of timeline) groups.set(i.dueDate, [...(groups.get(i.dueDate) ?? []), i])
   const grouped = [...groups.entries()]
   // The first week (at least eight items); the rest on request, so the dashboard doesn't run on forever.
+  // Phones: just the next few items, since every row there is taller.
+  const phone = useIsPhone()
   const [showAll, setShowAll] = useState(false)
+  const [moreOverdue, setMoreOverdue] = useState(false)
+  const [moreImportant, setMoreImportant] = useState(false)
+  const PHONE_ROWS = 3
   const weekEnd = addDays(today, 7)
   let shownCount = 0
   const limited = grouped.filter(([date, list]) => {
-    const keep = date <= weekEnd || shownCount < 8
+    const keep = phone ? shownCount < 5 : date <= weekEnd || shownCount < 8
     if (keep) shownCount += list.length
     return keep
   })
@@ -275,10 +281,11 @@ export function Dashboard() {
             <Card className="border-rose-200">
               <CardHeader title={<span className="text-rose-700">Needs attention</span>} subtitle="Missed or unpaid commitments" icon={AlertTriangle} action={<TextLink to="/reminders">Reminder centre</TextLink>} />
               <div className="divide-y divide-slate-100">
-                {overdue.map((i) => (
+                {(phone && !moreOverdue ? overdue.slice(0, PHONE_ROWS) : overdue).map((i) => (
                   <DueRow key={i.id} item={i} actions={<>{rowActions(i)}<ItemMenu item={i} /></>} />
                 ))}
               </div>
+              {phone && <ShowMoreButton hidden={Math.max(overdue.length - PHONE_ROWS, 0)} expanded={moreOverdue} onToggle={() => setMoreOverdue((v) => !v)} />}
             </Card>
           )}
 
@@ -290,11 +297,14 @@ export function Dashboard() {
               action={<TextLink to="/settings">Change threshold</TextLink>}
             />
             {important.length ? (
+              <>
               <div className="divide-y divide-slate-100">
-                {important.map((i) => (
+                {(phone && !moreImportant ? important.slice(0, PHONE_ROWS) : important).map((i) => (
                   <DueRow key={i.id} item={i} actions={<>{rowActions(i)}<ItemMenu item={i} /></>} />
                 ))}
               </div>
+              {phone && <ShowMoreButton hidden={Math.max(important.length - PHONE_ROWS, 0)} expanded={moreImportant} onToggle={() => setMoreImportant((v) => !v)} />}
+              </>
             ) : (
               <EmptyState icon={CheckCircle2} title="No large bills coming up">
                 Nothing at or above {money(settings.importantThreshold)} is due in this window.
@@ -329,11 +339,7 @@ export function Dashboard() {
                     </div>
                   </div>
                 ))}
-                {hiddenCount > 0 && (
-                  <button type="button" onClick={() => setShowAll((v) => !v)} className="flex w-full items-center justify-center gap-1 border-t border-slate-100 px-5 py-3 text-sm font-medium text-brand-600 hover:bg-slate-50">
-                    {showAll ? 'Show less' : `Show ${hiddenCount} more`}
-                  </button>
-                )}
+                {hiddenCount > 0 && <ShowMoreButton hidden={hiddenCount} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />}
               </div>
             ) : (
               <EmptyState icon={CalendarRange} title="Nothing due in this window" />
