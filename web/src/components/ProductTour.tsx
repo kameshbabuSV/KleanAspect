@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Bell, CalendarRange, Check, LayoutGrid, ListChecks, Plus, Search, Sparkles, UserRound, Wallet, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useCurrentUser, useStore } from '../store/AppStore'
+import { roleOf } from '../store/profiles'
 import { cx } from './ui'
 
 /**
@@ -21,11 +22,20 @@ function useSteps(): Step[] {
   const { data } = useStore()
   const user = useCurrentUser()
   const shared = data.users.length > 1
-  return [
+  // Someone joining a household that's already set up: the admin added the bills, so skip the "add things" steps.
+  const joined = roleOf(user, data) !== 'admin'
+  const admin = data.users.find((u) => u.id !== user.id && roleOf(u, data) === 'admin')
+  const hasBills = data.bills.some((b) => b.status !== 'archived')
+  const steps: (Step & { forJoined?: false })[] = [
     {
       icon: Sparkles,
       title: `Welcome, ${user.name.split(' ')[0]}`,
-      body: (
+      body: joined ? (
+        <>
+          {admin ? `${admin.name.split(' ')[0]} has` : 'Your household has'} set up KleanAspect for your home: the bills, renewals and reminders are already here.
+          Here’s where to find things. It takes under a minute.
+        </>
+      ) : (
         <>
           KleanAspect keeps track of the things that keep a home running: bills, subscriptions, vehicles, savings, documents and
           reminders. You get told before anything is due, so nothing slips. Here’s a quick look around. It takes about a minute.
@@ -51,6 +61,7 @@ function useSteps(): Step[] {
     },
     {
       target: 'add',
+      forJoined: false,
       icon: Plus,
       title: 'Add what you pay',
       body: 'Add bills and subscriptions here, one-time or recurring. The “Get set up” list helps you add the common ones in one go.',
@@ -68,6 +79,7 @@ function useSteps(): Step[] {
     },
     {
       target: 'search',
+      forJoined: false,
       icon: Search,
       title: 'Find anything',
       body: (
@@ -102,9 +114,14 @@ function useSteps(): Step[] {
     {
       icon: ListChecks,
       title: 'You’re all set',
-      body: 'Start by adding your regular bills. You can take this tour again any time from Settings.',
+      body: joined
+        ? 'When you pay something, tap Mark as paid so everyone sees it’s done. You can take this tour again any time from Settings.'
+        : hasBills
+          ? 'Your bills are in: you’ll be reminded before each one. Mark them paid as you go, and add subscriptions or a vehicle from “Get set up” whenever you like. You can take this tour again any time from Settings.'
+          : 'Start by adding your regular bills. You can take this tour again any time from Settings.',
     },
   ]
+  return joined ? steps.filter((s) => s.forJoined !== false) : steps
 }
 
 /** The first element with this `data-tour` value that is actually on screen. */

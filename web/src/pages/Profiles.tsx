@@ -606,7 +606,7 @@ function CreateProfile({
             <AvatarPicker draft={{ name: name || '?', ...look }} onChange={(p) => setLook((l) => ({ ...l, ...p }))} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Your name" hint="How you'll appear across the app.">
-                <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={owner ? 'e.g. Kamesh' : 'e.g. Lekhaa'} />
+                <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="First name" />
               </Field>
               {!owner && (
                 <Field label="Relationship" hint="To the admin.">

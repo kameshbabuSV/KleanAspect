@@ -8,6 +8,7 @@ import { toneStyle } from '../lib/toneStyle'
 import { money } from '../lib/format'
 import { alertPercent, headline, monthOf, monthReport, planCategory, planFor, startedPartway, type Tone } from '../lib/plan'
 import { useCurrentUser, useStore } from '../store/AppStore'
+import { roleOf } from '../store/profiles'
 import { Button, Card, CardHeader, MoneyInput, cx } from './ui'
 
 /**
@@ -57,7 +58,8 @@ export function MonthSetupCard() {
     )
   }
 
-  if (!planFor(data, monthOf(today))?.amounts.length && !data.monthPlans.some((p) => p.amounts.length)) {
+  // The household's plan is the admin's to set up; others see it on the budget page once it's there.
+  if (roleOf(me, data) === 'admin' && !planFor(data, monthOf(today))?.amounts.length && !data.monthPlans.some((p) => p.amounts.length)) {
     return (
       <Card className="mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">

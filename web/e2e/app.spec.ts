@@ -172,6 +172,8 @@ test('the tour runs on the first visit, then only when asked', async ({ page }, 
     await page.screenshot({ path: `e2e/screenshots/tour-${info.project.name}-${i + 2}.png` })
     if (i < titles.length - 1) await tour.getByRole('button', { name: 'Next' }).click()
   }
+  // Bills are already in, so the last step doesn't ask to add them.
+  await expect(tour).toContainText('Your bills are in')
   await tour.getByRole('button', { name: 'Get started' }).click()
   await expect(tour).toHaveCount(0)
 
@@ -185,4 +187,27 @@ test('the tour runs on the first visit, then only when asked', async ({ page }, 
   await expect(tour.getByRole('heading', { name: 'Welcome, Kamesh' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(tour).toHaveCount(0)
+})
+
+test('someone joining a set-up household gets a shorter tour and no "Plan your month"', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('admin')
+  await page.locator('input[autocomplete="current-password"]').fill('admin')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: /Lekhaa/ }).click()
+  await page.getByLabel('PIN', { exact: true }).fill('2580')
+  await page.getByLabel('Confirm PIN').fill('2580')
+  await page.getByRole('button', { name: 'Save PIN and continue' }).click()
+  const tour = page.getByRole('dialog', { name: 'Product tour' })
+  await expect(tour.getByRole('heading', { name: 'Welcome, Lekhaa' })).toBeVisible()
+  await expect(tour).toContainText('Kamesh has set up KleanAspect')
+  await tour.getByRole('button', { name: 'Show me around' }).click()
+  const titles = ['Your money at a glance', 'What’s coming up', 'Everything has its place', 'Reminders', 'Your profile, your PIN', 'You’re all set']
+  for (const [i, title] of titles.entries()) {
+    await expect(tour.getByRole('heading', { name: title })).toBeVisible()
+    if (i < titles.length - 1) await tour.getByRole('button', { name: 'Next' }).click()
+  }
+  await expect(tour).toContainText('tap Mark as paid so everyone sees')
+  await tour.getByRole('button', { name: 'Get started' }).click()
+  await expect(page.getByText('Plan your month')).toHaveCount(0)
 })
