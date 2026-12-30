@@ -67,7 +67,7 @@ export function DueRow({ item, actions, showDate = true, highlight }: { item: Du
           <Link to={item.href} className="font-medium break-words text-slate-900 hover:text-brand-700 sm:truncate">
             {item.title}
           </Link>
-          {highlight && <Star className="size-3.5 fill-amber-400 text-amber-400" aria-label="Above your important threshold" />}
+          {highlight && <Star className="size-3.5 fill-amber-400 text-amber-400" aria-label="Big bill" />}
           {/* On a phone the coloured icon already says what it is. */}
           <ModuleBadge module={item.module} className="max-sm:hidden" />
           <ResponsibilityTag item={item} />

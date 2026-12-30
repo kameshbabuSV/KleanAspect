@@ -766,7 +766,7 @@ export function Settings() {
         <Card>
           <CardHeader title="Dashboard" icon={LayoutDashboard} subtitle={isAdmin ? 'What gets highlighted when you log in' : 'Set by the admin for the household.'} />
           <fieldset disabled={!isAdmin} className="grid grid-cols-1 gap-4 px-5 py-4 disabled:opacity-60 sm:grid-cols-2">
-            <Field label="Important bill threshold (X)" hint={`Unpaid bills of ${money(Number(threshold) || 0)} or more are highlighted. Smaller bills still appear in the full list.`} className="sm:col-span-2">
+            <Field label="Big bill amount" hint={`Bills of ${money(Number(threshold) || 0)} or more get a ⭐ in the dashboard's Coming up list.`} className="sm:col-span-2">
               <MoneyInput
                 value={threshold}
                 onChange={(v) => {
@@ -775,7 +775,7 @@ export function Settings() {
                 }}
               />
             </Field>
-            <Field label="Highlight window" hint={`How early unpaid bills of ${money(s.importantThreshold)} or more get highlighted.`}>
+            <Field label="Big bills summary" hint={`How far ahead the ⭐ line above Coming up counts unpaid bills of ${money(s.importantThreshold)} or more.`}>
               <Select value={s.importantWindowDays} onChange={(e) => updateSettings({ importantWindowDays: Number(e.target.value) })}>
                 {[7, 14, 30, 60].map((n) => (
                   <option key={n} value={n}>

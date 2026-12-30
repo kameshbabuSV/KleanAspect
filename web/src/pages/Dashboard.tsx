@@ -142,7 +142,6 @@ export function Dashboard() {
   const phone = useIsPhone()
   const [showAll, setShowAll] = useState(false)
   const [moreOverdue, setMoreOverdue] = useState(false)
-  const [moreImportant, setMoreImportant] = useState(false)
   const PHONE_ROWS = 3
   const weekEnd = addDays(today, 7)
   let shownCount = 0
@@ -301,48 +300,43 @@ export function Dashboard() {
             </Card>
           )}
 
-          <Card>
-            <CardHeader
-              title="Important upcoming bills"
-              subtitle={`Unpaid bills of ${money(settings.importantThreshold)} or more in the next ${settings.importantWindowDays} days`}
-              icon={Star}
-              action={<TextLink to="/settings">Change threshold</TextLink>}
-            />
-            {important.length ? (
-              <>
-              <div className="divide-y divide-slate-100">
-                {(phone && !moreImportant ? important.slice(0, PHONE_ROWS) : important).map((i) => (
-                  <DueRow key={i.id} item={i} actions={<>{rowActions(i)}<ItemMenu item={i} /></>} />
-                ))}
-              </div>
-              {phone && <ShowMoreButton hidden={Math.max(important.length - PHONE_ROWS, 0)} expanded={moreImportant} onToggle={() => setMoreImportant((v) => !v)} />}
-              </>
-            ) : (
-              <EmptyState icon={CheckCircle2} title="No large bills coming up">
-                Nothing at or above {money(settings.importantThreshold)} is due in this window.
-              </EmptyState>
-            )}
-          </Card>
-
           <div data-tour="timeline">
           <Card>
             <CardHeader
               title="Coming up"
-              subtitle={`Everything due in the next ${settings.timelineDays} days, smaller items included`}
+              subtitle={`Everything due in the next ${settings.timelineDays} days. ⭐ marks bills of ${money(settings.importantThreshold)} or more.`}
               icon={CalendarRange}
               action={<div className="hidden shrink-0 sm:block">{timelineChips}</div>}
             />
             {/* On phones the filters get their own row instead of squeezing beside the title. */}
             <div className="border-b border-slate-100 px-5 py-2.5 sm:hidden">{timelineChips}</div>
+            {/* Big bills are starred in the list below; this line sums them up, so they don't need a list of their own. */}
+            {important.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-amber-100 bg-amber-50/60 px-5 py-2 text-sm" data-testid="big-bills">
+                <span className="flex items-center gap-1.5 text-amber-900">
+                  <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden />
+                  <span>
+                    <span className="font-semibold">
+                      {important.length} big bill{important.length === 1 ? '' : 's'}
+                    </span>{' '}
+                    in the next {settings.importantWindowDays} days · <span className="tabular font-semibold">{money(important.reduce((s, i) => s + (i.amount ?? 0), 0))}</span>
+                  </span>
+                </span>
+                <TextLink to="/settings">{money(settings.importantThreshold)} or more · change</TextLink>
+              </div>
+            )}
             {grouped.length ? (
               <div>
-                {shown.map(([date, list]) => (
+                {shown.map(([date, list]) => {
+                  // The day's total only when there's more than one amount to add up; one bill would show its amount twice.
+                  const priced = list.filter((i) => (i.module === 'bills' || i.module === 'subscriptions') && i.amount !== undefined)
+                  return (
                   <div key={date}>
                     <div className="sticky top-0 flex items-center justify-between border-y border-slate-100 bg-slate-50 px-5 py-1.5 text-xs font-medium text-slate-500 first:border-t-0">
                       <span>
                         {relativeDay(date, today)} · {formatDate(date)}
                       </span>
-                      <span className="tabular">{money(list.reduce((s, i) => s + (i.module === 'bills' || i.module === 'subscriptions' ? (i.amount ?? 0) : 0), 0))}</span>
+                      {priced.length > 1 && <span className="tabular" title="Total due this day">{money(priced.reduce((s, i) => s + (i.amount ?? 0), 0))} in all</span>}
                     </div>
                     <div className="divide-y divide-slate-100">
                       {list.map((i) => (
@@ -350,7 +344,8 @@ export function Dashboard() {
                       ))}
                     </div>
                   </div>
-                ))}
+                  )
+                })}
                 {hiddenCount > 0 && <ShowMoreButton hidden={hiddenCount} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />}
               </div>
             ) : (
