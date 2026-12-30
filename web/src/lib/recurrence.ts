@@ -3,6 +3,7 @@ import { addDays, addMonths, dayOfMonth } from './dates'
 
 const monthsPerStep: Partial<Record<Frequency, number>> = {
   monthly: 1,
+  'bi-monthly': 2,
   quarterly: 3,
   'half-yearly': 6,
   yearly: 12,
@@ -40,6 +41,8 @@ export function monthlyEquivalent(amount: number, frequency: Frequency | Billing
       return (amount * 52) / 12
     case 'monthly':
       return amount
+    case 'bi-monthly':
+      return amount / 2
     case 'quarterly':
       return amount / 3
     case 'half-yearly':
@@ -62,4 +65,10 @@ export function nextRenewal(date: ISODate, cycle: BillingCycle): ISODate {
 export function previousRenewal(date: ISODate, cycle: BillingCycle): ISODate {
   const months = { monthly: 1, quarterly: 3, 'half-yearly': 6, yearly: 12 }[cycle]
   return addMonths(date, -months)
+}
+
+/** "Every month", "Every 2 months", "Every 45 days"… */
+export function repeatText(frequency: Frequency, intervalDays?: number): string {
+  if (frequency === 'custom') return `Every ${intervalDays ?? 30} days`
+  return ({ monthly: 'Every month', 'bi-monthly': 'Every 2 months', quarterly: 'Every 3 months', 'half-yearly': 'Every 6 months', yearly: 'Every year', weekly: 'Every week', 'one-time': 'Once' } as const)[frequency]
 }

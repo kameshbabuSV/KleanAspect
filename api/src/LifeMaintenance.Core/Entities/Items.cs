@@ -66,6 +66,8 @@ public class CardDetails
     public string? Last4 { get; set; }
     public decimal? CreditLimit { get; set; }
     public string? Issuer { get; set; }
+    /// <summary>The card's spends are added one by one, so paying its bill isn't counted as spending again.</summary>
+    public bool SpendsTracked { get; set; }
 }
 
 public class RecurrenceRule
@@ -107,6 +109,8 @@ public class Subscription : OwnedItem
     public string? ReminderTime { get; set; }
     public string? Notes { get; set; }
     public DateOnly CreatedOn { get; set; }
+    /// <summary>The dependent this subscription is for. Null: the household's own.</summary>
+    public string? ForDependentId { get; set; }
 }
 
 public class PricePoint
@@ -130,6 +134,8 @@ public class Payment : Record
     public ReceiptFile? Receipt { get; set; }
     /// <summary>The member who owes the payer for this payment (Settle up). Null: the payer's own payment.</summary>
     public string? OnBehalfOfUserId { get; set; }
+    /// <summary>Paid from the household's joint account (the pot), not from the payer's own money.</summary>
+    public bool FromPot { get; set; }
     /// <summary>Set when the member who owes says the debt is wrong; it stops counting until cleared.</summary>
     public OwingQuery? OwingQuery { get; set; }
 }
@@ -197,6 +203,8 @@ public class FuelLog : Record
     public string? Station { get; set; }
     public bool FullTank { get; set; }
     public string? PaidByUserId { get; set; }
+    /// <summary>The UPI payment this fill was made from, so it isn't counted twice.</summary>
+    public string? UpiTransactionId { get; set; }
 }
 
 public class MaintenanceRecord : Record
@@ -291,6 +299,10 @@ public class CustomReminder : Record, IPrivatable
     public string OwnerUserId { get; set; } = "";
     public bool IsPrivate { get; set; }
     string IPrivatable.PrivateTo => OwnerUserId;
+    /// <summary>Repeats from <see cref="Date"/> (weekly, monthly…). Null or one-time: once.</summary>
+    public Frequency? Repeat { get; set; }
+    /// <summary>The dependent it is about (a vaccination, a fee…). Null: no one in particular.</summary>
+    public string? ForDependentId { get; set; }
 }
 
 /// <summary>Completed / dismissed state for a derived reminder. Id is the reminder's key, e.g. "bill:b_rent_2026-12-05".</summary>
@@ -383,6 +395,17 @@ public class SalaryAmount
 /// <summary>
 /// A subcategory the household added, or a change to a built-in one (same id: renamed, or hidden).
 /// </summary>
+/// <summary>Money put into, or taken out of, the household's joint account (the pot) by one member.</summary>
+public class PotEntry : Record
+{
+    public PotEntryKind Kind { get; set; }
+    public decimal Amount { get; set; }
+    public DateOnly Date { get; set; }
+    public string UserId { get; set; } = "";
+    public string? Note { get; set; }
+    public string CreatedByUserId { get; set; } = "";
+}
+
 /// <summary>Someone the household looks after who doesn't use the app: a child, a parent, a brother at college.</summary>
 public class Dependent : Record
 {
@@ -410,6 +433,8 @@ public class HouseholdDocument : Record, IPrivatable
     public string? Number { get; set; }
     /// <summary>Whose document it is (a profile), if it belongs to one person.</summary>
     public string? HolderUserId { get; set; }
+    /// <summary>Whose document it is when it belongs to a dependent (a child's birth certificate, a parent's policy).</summary>
+    public string? ForDependentId { get; set; }
     public DateOnly? IssuedOn { get; set; }
     public DateOnly? ExpiresOn { get; set; }
     public int[] ReminderDaysBefore { get; set; } = [];
@@ -423,7 +448,8 @@ public class HouseholdDocument : Record, IPrivatable
     public DateOnly CreatedOn { get; set; }
 
     /// <summary>Government IDs (passport, Aadhaar, PAN, voter ID, licence): never stored in full.</summary>
-    public static bool IsIdentity(DocumentKind kind) => kind is DocumentKind.Passport or DocumentKind.IdCard;
+    public static bool IsIdentity(DocumentKind kind) => kind is DocumentKind.Passport or DocumentKind.IdCard or DocumentKind.Aadhaar or DocumentKind.Pan
+        or DocumentKind.DrivingLicence or DocumentKind.VoterId or DocumentKind.RationCard;
 
     /// <summary>
     /// What may be stored as a document's number: for a passport or ID card only its last 4 letters or digits, so a

@@ -31,12 +31,16 @@ export function Reminders() {
       message: `"${r.title}" moves to Dismissed and won't remind you again. You can restore it from the Dismissed tab.`,
     })
   const askDelete = (r: ReminderItem) => {
-    const id = r.id.replace(/^custom:/, '')
+    // "custom:id", or "custom:id:2027-01-05" for one date of a repeating reminder.
+    const id = r.id.split(':')[1]
+    const repeating = r.id.split(':').length > 2
     confirm({
       title: 'Delete this reminder?',
       confirmLabel: 'Delete reminder',
       onConfirm: () => deleteCustomReminder(id),
-      message: `"${r.title}" on ${formatDate(r.dueDate)} will be deleted. This can't be undone. Use Dismiss instead if you only want to hide it.`,
+      message: repeating
+        ? `"${r.title}" and all its repeats will be deleted. This can't be undone. Use Done or Dismiss to clear just ${formatDate(r.dueDate)}.`
+        : `"${r.title}" on ${formatDate(r.dueDate)} will be deleted. This can't be undone. Use Dismiss instead if you only want to hide it.`,
     })
   }
   const deleteButton = (r: ReminderItem) =>

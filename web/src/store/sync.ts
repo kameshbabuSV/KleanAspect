@@ -51,6 +51,7 @@ export async function fetchData(): Promise<AppData> {
     documents: s.documents ?? [],
     settleEntries: s.settleEntries ?? [],
     dependents: s.dependents ?? [],
+    potEntries: s.potEntries ?? [],
   }
 }
 

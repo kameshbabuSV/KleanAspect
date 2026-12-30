@@ -44,6 +44,7 @@ function withNewCollections(parsed: AppData): AppData {
     documents: parsed.documents ?? [],
     settleEntries: parsed.settleEntries ?? [],
     dependents: parsed.dependents ?? [],
+    potEntries: parsed.potEntries ?? [],
     incomes: parsed.incomes ?? [],
   }
 }

@@ -26,6 +26,8 @@ export interface User {
   avatar?: string
   /** Monthly take-home salary in the account currency. */
   salary?: number
+  /** The day of the month the salary comes in (1–31). */
+  salaryDay?: number
   /** How a member relates to the account owner, e.g. "Spouse". */
   relationship?: string
   /** When this person finished or skipped the product tour (absent: show it on the dashboard). */
@@ -101,7 +103,7 @@ export interface Ownership extends Privacy {
   responsibleUserId: Id
 }
 
-export type Frequency = 'one-time' | 'weekly' | 'monthly' | 'quarterly' | 'half-yearly' | 'yearly' | 'custom'
+export type Frequency = 'one-time' | 'weekly' | 'monthly' | 'bi-monthly' | 'quarterly' | 'half-yearly' | 'yearly' | 'custom'
 
 export interface Recurrence {
   frequency: Frequency
@@ -170,6 +172,8 @@ export interface CardDetails {
   last4?: string
   creditLimit?: number
   issuer?: string
+  /** The card's spends are added one by one, so paying its bill isn't counted as spending again. */
+  spendsTracked?: boolean
 }
 
 /** A single billing period of a bill. Exceptions apply to one occurrence only. */
@@ -218,6 +222,8 @@ export interface Subscription extends Ownership {
   trialEndsOn?: ISODate
   reminderDaysBefore: number[]
   priceHistory: PricePoint[]
+  /** The dependent this subscription is for (a child's learning app). Absent: the household's own. */
+  forDependentId?: Id
   notes?: string
   createdOn: ISODate
 }
@@ -247,6 +253,8 @@ export interface Payment {
   receipt?: ReceiptFile
   /** Settle up: the member who owes the payer for this payment. Absent: the payer's own payment. */
   onBehalfOfUserId?: Id
+  /** Paid from the household's joint account, not from the payer's own money. */
+  fromPot?: boolean
   /** Set when the member who owes says it's wrong; it stops counting until cleared. */
   owingQuery?: OwingQuery
 }
@@ -308,6 +316,8 @@ export interface FuelLog {
   fullTank: boolean
   /** Who paid for the fill. Older entries without it count for the vehicle's responsible person. */
   paidByUserId?: Id
+  /** The UPI payment this fill was made from, so it isn't counted twice. */
+  upiTransactionId?: Id
 }
 
 export type MaintenanceType = 'service' | 'oil' | 'tyres' | 'battery' | 'brakes' | 'filters' | 'repair' | 'other'
@@ -421,6 +431,10 @@ export interface CustomReminder extends Privacy {
   date: ISODate
   notes?: string
   ownerUserId: Id
+  /** Repeats from its date (monthly, yearly…). Absent or one-time: once. */
+  repeat?: Frequency
+  /** The dependent it is about (a vaccination, a fee…). */
+  forDependentId?: Id
 }
 
 export type ReminderResolution = 'completed' | 'dismissed'
@@ -525,6 +539,17 @@ export interface MonthPlan {
 }
 
 /** A subcategory the household added, or a rename / hide of a built-in one (same id as the built-in). */
+/** Money put into, or taken out of, the household's joint account by one member. */
+export interface PotEntry {
+  id: Id
+  kind: 'deposit' | 'withdrawal'
+  amount: number
+  date: ISODate
+  userId: Id
+  note?: string
+  createdByUserId: Id
+}
+
 /** Someone the household looks after who doesn't use the app: a child, a parent, a brother at college. */
 export interface Dependent {
   id: Id
@@ -543,7 +568,23 @@ export interface Subcategory {
   createdByUserId: Id
 }
 
-export type DocumentKind = 'passport' | 'id-card' | 'health-insurance' | 'life-insurance' | 'home-insurance' | 'warranty' | 'lease' | 'certificate' | 'other'
+export type DocumentKind =
+  | 'passport'
+  | 'aadhaar'
+  | 'pan'
+  | 'driving-licence'
+  | 'voter-id'
+  | 'ration-card'
+  | 'id-card'
+  | 'birth-certificate'
+  | 'health-insurance'
+  | 'life-insurance'
+  | 'home-insurance'
+  | 'property-papers'
+  | 'warranty'
+  | 'lease'
+  | 'certificate'
+  | 'other'
 
 /** Passport, insurance policy, warranty, lease… with an optional expiry. */
 export interface HouseholdDocument extends Privacy {
@@ -555,6 +596,8 @@ export interface HouseholdDocument extends Privacy {
   number?: string
   /** Whose document it is, if it belongs to one person. */
   holderUserId?: Id
+  /** Whose document it is when it belongs to a dependent (a child's birth certificate, a parent's policy). */
+  forDependentId?: Id
   issuedOn?: ISODate
   expiresOn?: ISODate
   reminderDaysBefore: number[]
@@ -627,4 +670,5 @@ export interface AppData {
   documents: HouseholdDocument[]
   settleEntries: SettleEntry[]
   dependents: Dependent[]
+  potEntries: PotEntry[]
 }

@@ -49,6 +49,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
     public DbSet<MonthPlan> MonthPlans => Set<MonthPlan>();
     public DbSet<Subcategory> Subcategories => Set<Subcategory>();
     public DbSet<Dependent> Dependents => Set<Dependent>();
+    public DbSet<PotEntry> PotEntries => Set<PotEntry>();
     public DbSet<HouseholdDocument> Documents => Set<HouseholdDocument>();
     public DbSet<ActivityEntry> Activity => Set<ActivityEntry>();
     public DbSet<SettleEntry> SettleEntries => Set<SettleEntry>();
@@ -134,6 +135,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
         {
             e.Property(x => x.Category).HasMaxLength(40);
             e.Property(x => x.Name).HasMaxLength(80);
+        });
+        b.Entity<PotEntry>(e =>
+        {
+            e.HasIndex(x => new { x.AccountId, x.Date });
+            e.Property(x => x.Note).HasMaxLength(200);
         });
         b.Entity<Dependent>(e =>
         {

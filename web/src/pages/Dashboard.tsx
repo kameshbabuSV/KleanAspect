@@ -7,7 +7,7 @@ import { QuickStart, StarterCard, useStarter } from '../components/QuickStart'
 import { ItemMenu } from '../components/ItemMenu'
 import { ReminderPrompt } from '../components/ReminderPrompt'
 import { MoneyFlowCard } from '../components/Budgets'
-import { FirstMonthNote, MonthBudgetCard, MonthSetupCard } from '../components/MonthCards'
+import { FirstMonthNote, MonthBudgetCard, MonthSetupCard, SalaryDayCard } from '../components/MonthCards'
 import { moneyFlow } from '../lib/budgets'
 import { startedPartway } from '../lib/plan'
 import { SettleAlert } from '../components/SettleAlert'
@@ -225,6 +225,7 @@ export function Dashboard() {
       )}
 
       <FirstMonthNote className="mb-4" />
+      <SalaryDayCard className="mb-4" />
 
       {/* Financial summary */}
       <div className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-5" data-tour="summary">

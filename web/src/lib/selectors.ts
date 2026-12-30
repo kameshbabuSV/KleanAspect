@@ -5,6 +5,7 @@ import type {
   Bill,
   BillOccurrence,
   BillingCycle,
+  CustomReminder,
   FuelLog,
   Id,
   ISODate,
@@ -17,7 +18,7 @@ import type {
 } from '../types'
 import { addDays, addMonths, diffDays, formatDate } from './dates'
 import { documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
-import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
+import { datesBetween, monthlyEquivalent, nextRenewal, nthDate, repeatText } from './recurrence'
 import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, savingsLeft } from './sip'
 
 // ---------------------------------------------------------------------------
@@ -206,6 +207,23 @@ export interface DueItem {
   subscription?: Subscription
 }
 
+/**
+ * A personal reminder's dates: once ("custom:id"), or for a repeating one each date in the last 60 days, today's,
+ * and the next one after today ("custom:id:2027-01-05"). The server's ReminderPlanner.CustomDates does the same.
+ */
+export function customReminderDates(c: CustomReminder, today: ISODate): { id: string; date: ISODate }[] {
+  if (!c.repeat || c.repeat === 'one-time') return [{ id: `custom:${c.id}`, date: c.date }]
+  const out: { id: string; date: ISODate }[] = []
+  const from = addDays(today, -60)
+  for (let k = 0; k < 2000; k++) {
+    const d = nthDate({ frequency: c.repeat, startDate: c.date, intervalDays: 30 }, k)
+    if (d >= from) out.push({ id: `custom:${c.id}:${d}`, date: d })
+    // Today's date and the next one after it, so the next shows as soon as today's is done.
+    if (d > today) break
+  }
+  return out
+}
+
 export function dueItems(data: AppData, today: ISODate): DueItem[] {
   const items: DueItem[] = []
   const horizon = addDays(today, 120)
@@ -316,7 +334,7 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
   // Documents — passports, policies, warranties… that expire
   for (const doc of data.documents) {
     if (!doc.expiresOn || doc.expiresOn > horizon) continue
-    const holder = doc.holderUserId ? data.users.find((u) => u.id === doc.holderUserId)?.name.split(' ')[0] : undefined
+    const holder = doc.holderUserId ? data.users.find((u) => u.id === doc.holderUserId)?.name.split(' ')[0] : data.dependents?.find((d) => d.id === doc.forDependentId)?.name
     items.push({
       id: `hdoc:${doc.id}:${doc.expiresOn}`,
       module: 'documents',
@@ -332,17 +350,21 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
 
   // Custom reminders
   for (const c of data.customReminders) {
-    items.push({
-      id: `custom:${c.id}`,
-      module: 'reminders',
-      title: c.title,
-      subtitle: c.notes ?? 'Personal reminder',
-      dueDate: c.date,
-      done: false,
-      href: '/reminders',
-      responsibleUserId: c.ownerUserId,
-      reminderDays: [0],
-    })
+    const about = c.forDependentId ? data.dependents?.find((d) => d.id === c.forDependentId)?.name : undefined
+    const repeats = c.repeat && c.repeat !== 'one-time' ? repeatText(c.repeat) : undefined
+    for (const { id, date } of customReminderDates(c, today)) {
+      items.push({
+        id,
+        module: 'reminders',
+        title: c.title,
+        subtitle: [c.notes ?? 'Personal reminder', about && `For ${about}`, repeats && `Repeats ${repeats.toLowerCase()}`].filter(Boolean).join(' · '),
+        dueDate: date,
+        done: false,
+        href: '/reminders',
+        responsibleUserId: c.ownerUserId,
+        reminderDays: [0],
+      })
+    }
   }
 
   return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate))

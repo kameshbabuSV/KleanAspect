@@ -29,9 +29,10 @@ import {
 } from '../components/ui'
 import { addDays, diffDays, formatDateLong, relativeDay } from '../lib/dates'
 import { householdDocumentKindLabel } from '../lib/format'
+import { dependentLabel, dependentName } from '../lib/dependents'
 import { openReceipt } from '../lib/receipts'
 import { useStore } from '../store/AppStore'
-import type { DocumentKind, HouseholdDocument, Id, ISODate } from '../types'
+import type { DocumentKind, HouseholdDocument, ISODate } from '../types'
 
 type Filter = 'all' | 'expiring' | 'expired'
 
@@ -126,7 +127,7 @@ export function Documents() {
 }
 
 function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocument; highlight: boolean; onEdit: () => void; onDelete: () => void }) {
-  const { today } = useStore()
+  const { data, today } = useStore()
   const del = useDeletePermission(doc.ownerUserId)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState('')
@@ -157,6 +158,7 @@ function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocum
           <Badge>{householdDocumentKindLabel[doc.kind]}</Badge>
           {doc.number && <span className="tabular">{documentNumberText(doc.kind, doc.number)}</span>}
           {doc.holderUserId && <Person userId={doc.holderUserId} />}
+          {dependentName(data.dependents, doc.forDependentId) && <span>For {dependentName(data.dependents, doc.forDependentId)}</span>}
         </div>
         {doc.notes && <p className="mt-1 text-sm text-slate-600">{doc.notes}</p>}
         {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
@@ -196,12 +198,13 @@ function DocumentRow({ doc, highlight, onEdit, onDelete }: { doc: HouseholdDocum
 }
 
 export function DocumentFormModal({ doc, onClose }: { doc?: HouseholdDocument; onClose: () => void }) {
-  const { raw, saveDocument } = useStore()
+  const { raw, data, saveDocument } = useStore()
   const members = useMembers()
   const [title, setTitle] = useState(doc?.title ?? '')
   const [kind, setKind] = useState<DocumentKind>(doc?.kind ?? 'health-insurance')
   const [number, setNumber] = useState(doc?.number ?? '')
-  const [holder, setHolder] = useState<Id | ''>(doc?.holderUserId ?? '')
+  // "u:id" a profile, "d:id" someone the household looks after, "" the household.
+  const [holder, setHolder] = useState(doc?.holderUserId ? `u:${doc.holderUserId}` : doc?.forDependentId ? `d:${doc.forDependentId}` : '')
   const [issuedOn, setIssuedOn] = useState(doc?.issuedOn ?? '')
   const [expiresOn, setExpiresOn] = useState(doc?.expiresOn ?? '')
   const [reminders, setReminders] = useState<number[]>(doc?.reminderDaysBefore ?? [30, 7])
@@ -229,7 +232,8 @@ export function DocumentFormModal({ doc, onClose }: { doc?: HouseholdDocument; o
         title: title.trim(),
         kind,
         number: safeDocumentNumber(kind, number),
-        holderUserId: holder || undefined,
+        holderUserId: holder.startsWith('u:') ? holder.slice(2) : undefined,
+        forDependentId: holder.startsWith('d:') ? holder.slice(2) : undefined,
         issuedOn: issuedOn || undefined,
         expiresOn: expiresOn || undefined,
         reminderDaysBefore: expiresOn ? reminders : [],
@@ -284,13 +288,18 @@ export function DocumentFormModal({ doc, onClose }: { doc?: HouseholdDocument; o
             <Input value={number} onChange={(e) => setNumber(e.target.value)} aria-label="Number" />
           </Field>
         )}
-        {members.length > 1 && (
+        {(members.length > 1 || data.dependents.length > 0 || holder) && (
           <Field label="Whose is it?">
             <Select value={holder} onChange={(e) => setHolder(e.target.value)}>
               <option value="">Household / shared</option>
               {members.map((u) => (
-                <option key={u.id} value={u.id}>
+                <option key={u.id} value={`u:${u.id}`}>
                   {u.id === raw.currentUserId ? `${u.name} (you)` : u.name}
+                </option>
+              ))}
+              {data.dependents.map((d) => (
+                <option key={d.id} value={`d:${d.id}`}>
+                  {dependentLabel(d)}
                 </option>
               ))}
             </Select>

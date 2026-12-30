@@ -1,6 +1,7 @@
 import type { AppData, Bill, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
 import { endOfMonth, formatDate, formatMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
+import { monthlyEquivalent } from './recurrence'
 import { allOccurrenceViews } from './selectors'
 import { instalmentDates, isInstalment, isOpening } from './sip'
 import { countsAsSpending, everydaySpending } from './upi'
@@ -241,6 +242,8 @@ export function spendsIn(data: AppData, month: string): Spend[] {
     if (!inMonth(p.paidOn)) continue
     if (p.itemKind === 'bill') {
       const b = bills.get(p.itemId)
+      // A card whose spends are added one by one: paying its bill would count them twice.
+      if (b?.card?.spendsTracked) continue
       const category = b ? billPlanCategory(data, b) : 'other'
       const sub = b ? billSub(b) : undefined
       const subId = sub && sub !== category ? sub : undefined
@@ -248,7 +251,7 @@ export function spendsIn(data: AppData, month: string): Spend[] {
     } else {
       const s = subs.get(p.itemId)
       const subId = s ? `subscriptions.${s.category}` : undefined
-      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category: 'subscriptions', subId, subLabel: subId ? subcategoryName(data, subId) : 'Subscription', userId: p.paidByUserId, title: s?.name ?? 'Subscription', source: 'subscription' })
+      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category: 'subscriptions', subId, subLabel: subId ? subcategoryName(data, subId) : 'Subscription', userId: p.paidByUserId, title: s?.name ?? 'Subscription', source: 'subscription', forDependentId: s?.forDependentId })
     }
   }
   const vehicles = new Map(data.vehicles.map((v) => [v.id, v]))
@@ -261,15 +264,35 @@ export function spendsIn(data: AppData, month: string): Spend[] {
     const v = vehicles.get(m.vehicleId)
     out.push({ key: `m:${m.id}`, date: m.date, amount: m.cost, category: 'transport', subId: 'transport.servicing', subLabel: subcategoryName(data, 'transport.servicing'), userId: m.paidByUserId ?? v?.responsibleUserId ?? '', title: `${m.title} · ${v?.name ?? 'vehicle'}`, source: 'service' })
   }
+  const fromUpi = new Set(data.fuelLogs.flatMap((f) => (f.upiTransactionId ? [f.upiTransactionId] : [])))
+  const unlinkedFuel = fuel.some((f) => !f.upiTransactionId)
   for (const t of data.upiTransactions) {
     if (!inMonth(t.date) || !everydaySpending(t)) continue
-    // Fuel fills logged on the Vehicles page already count: UPI fuel payments would count them twice.
-    if (fuel.length && t.category === 'fuel' && !t.subcategoryId) continue
+    // A fill added to the vehicle log from this payment already counts.
+    if (fromUpi.has(t.id)) continue
+    // Fuel fills logged on the Vehicles page by hand already count: UPI fuel payments would count them twice.
+    if (unlinkedFuel && t.category === 'fuel' && !t.subcategoryId) continue
     const category = planCategoryOfUpi(data, t)
     if (!category) continue
     const name = subcategoryName(data, t.subcategoryId)
     out.push({ key: `u:${t.id}`, date: t.date, amount: t.amount, category, subId: name ? t.subcategoryId : undefined, subLabel: name || 'Not sorted', userId: t.paidByUserId, title: t.merchantNormalised || t.merchantRaw, source: t.sourceType === 'manual' ? 'manual' : 'upi', forDependentId: t.forDependentId })
   }
+  return out
+}
+
+/**
+ * A starting plan from the household's active bills and subscriptions: each category's monthly share, rounded up to
+ * ₹100. A card whose spends are added one by one is left out (its spends are planned in their own categories).
+ */
+export function planFromBills(data: AppData): Partial<Record<PlanCategory, number>> {
+  const out: Partial<Record<PlanCategory, number>> = {}
+  const add = (c: PlanCategory, amount: number) => (out[c] = (out[c] ?? 0) + amount)
+  for (const b of data.bills) {
+    if (b.status !== 'active' || b.card?.spendsTracked) continue
+    add(billPlanCategory(data, b), monthlyEquivalent(b.amount, b.recurrence.frequency, b.recurrence.intervalDays))
+  }
+  for (const s of data.subscriptions) if (s.status === 'active') add('subscriptions', monthlyEquivalent(s.price, s.billingCycle))
+  for (const k of Object.keys(out) as PlanCategory[]) out[k] = Math.ceil(out[k]! / 100) * 100
   return out
 }
 

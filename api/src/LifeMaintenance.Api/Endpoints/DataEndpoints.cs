@@ -45,6 +45,7 @@ public class DataSnapshot
     public required List<HouseholdDocument> Documents { get; init; }
     public required List<SettleEntry> SettleEntries { get; init; }
     public required List<Dependent> Dependents { get; init; }
+    public required List<PotEntry> PotEntries { get; init; }
 }
 
 public interface IRecordChanges
@@ -95,6 +96,7 @@ public class ChangeSet
     public RecordChanges<HouseholdDocument>? Documents { get; set; }
     public RecordChanges<SettleEntry>? SettleEntries { get; set; }
     public RecordChanges<Dependent>? Dependents { get; set; }
+    public RecordChanges<PotEntry>? PotEntries { get; set; }
 }
 
 public static class DataEndpoints
@@ -143,6 +145,7 @@ public static class DataEndpoints
                 Documents = see.Filter(await db.Documents.AsNoTracking().ToListAsync()),
                 SettleEntries = await db.SettleEntries.AsNoTracking().ToListAsync(),
                 Dependents = await db.Dependents.AsNoTracking().ToListAsync(),
+                PotEntries = await db.PotEntries.AsNoTracking().ToListAsync(),
             });
         }).WithSummary("Everything on the login this profile may see (all modules)");
 
@@ -213,6 +216,7 @@ public static class DataEndpoints
                     // Once seen, the tour stays seen (an older device can't bring it back by syncing).
                     sent.TourSeenAt ??= saved?.TourSeenAt;
                     sent.Appearance = ProfileAppearance.Clean(sent.Appearance);
+                    sent.SalaryDay = sent.SalaryDay is >= 1 and <= 31 ? sent.SalaryDay : null;
                 },
             }, log.For<Profile>("users", p => (p.Name, null, null), deleted: "removed"));
 
@@ -259,6 +263,7 @@ public static class DataEndpoints
                     sent.UpdatedByUserId = me;
                 },
             }, log.For<MonthPlan>("monthPlans", p => ($"plan for {p.Id}", p.Amounts.Sum(a => a.Amount), null)));
+            await Apply(db, db.PotEntries, changes.PotEntries, accountId, activity: log.For<PotEntry>("potEntries", x => ($"{(x.Kind == PotEntryKind.Deposit ? "money into" : "money out of")} the joint account · {n.Profile(x.UserId)}", x.Amount, null)));
             await Apply(db, db.Dependents, changes.Dependents, accountId, activity: log.For<Dependent>("dependents", x => (x.Name, null, null)));
             await Apply(db, db.Subcategories, changes.Subcategories, accountId, activity: log.For<Subcategory>("subcategories", x => (x.Name, null, null)));
             await Apply(db, db.Documents, changes.Documents, accountId, see.Rules<HouseholdDocument>(prepare: (_, d) => d.Number = HouseholdDocument.SafeNumber(d.Kind, d.Number)), log.For<HouseholdDocument>("documents", d => (d.Title, null, d.IsPrivate ? d.OwnerUserId : null)));
@@ -388,7 +393,7 @@ public static class DataEndpoints
     {
         c.Users, c.Bills, c.Occurrences, c.Subscriptions, c.Payments, c.Vehicles, c.FuelLogs, c.Maintenance, c.VehicleDocuments,
         c.SavingsGoals, c.SavingsTransactions, c.CustomReminders, c.Incomes, c.ReminderResolutions, c.UpiTransactions, c.MerchantMappings, c.UpiImports,
-        c.Budgets, c.MonthPlans, c.Subcategories, c.Documents, c.SettleEntries, c.Dependents,
+        c.Budgets, c.MonthPlans, c.Subcategories, c.Documents, c.SettleEntries, c.Dependents, c.PotEntries,
     }.OfType<IRecordChanges>();
 
     static int Count(ChangeSet c) => Parts(c).Sum(p => p.Count);

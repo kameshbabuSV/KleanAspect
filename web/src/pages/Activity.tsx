@@ -27,11 +27,14 @@ const noun: Record<string, string> = {
   monthPlans: 'monthly',
   subcategories: 'subcategory',
   documents: 'document',
+  dependents: 'person you look after:',
 }
 
 function sentence(e: ActivityEntry): string {
   const amount = e.amount !== undefined && e.amount !== null ? money(Math.abs(e.amount)) : ''
   switch (e.collection) {
+    case 'potEntries':
+      return e.action === 'added' ? `recorded ${amount} ${e.label}` : `${e.action} a joint account entry (${e.label})`
     case 'payments':
       return e.action === 'paid' ? `paid ${amount} for ${e.label}` : `${e.action} ${e.label}`
     case 'savingsTransactions':

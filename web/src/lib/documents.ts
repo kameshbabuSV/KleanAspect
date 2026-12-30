@@ -1,7 +1,8 @@
 import type { DocumentKind } from '../types'
 
 /** Government IDs (passport, Aadhaar, PAN, voter ID, licence): their numbers are never kept in full. */
-export const isIdentityDocument = (kind: DocumentKind) => kind === 'passport' || kind === 'id-card'
+const identityKinds: DocumentKind[] = ['passport', 'aadhaar', 'pan', 'driving-licence', 'voter-id', 'ration-card', 'id-card']
+export const isIdentityDocument = (kind: DocumentKind) => identityKinds.includes(kind)
 
 /**
  * What is kept of a document's number: for a passport or ID card only its last 4 letters or digits, so a leak can

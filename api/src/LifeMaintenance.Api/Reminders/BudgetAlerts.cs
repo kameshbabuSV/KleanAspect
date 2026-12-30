@@ -93,15 +93,20 @@ public static class BudgetAlerts
         foreach (var p in d.Payments.Where(p => In(p.PaidOn)))
         {
             if (p.ItemKind == PaymentItemKind.Subscription) Add("subscriptions", p.Amount);
+            // A card whose spends are added one by one: paying its bill would count them twice.
+            else if (bills.TryGetValue(p.ItemId, out var card) && card.Card?.SpendsTracked == true) continue;
             else Add(bills.TryGetValue(p.ItemId, out var b) ? CategoryOfSub(d, b.SubcategoryId) ?? BillToPlan(b.Category) : "other", p.Amount);
         }
         var fuel = d.FuelLogs.Where(f => In(f.Date)).ToList();
         foreach (var f in fuel) Add("transport", f.TotalCost);
+        var fromUpi = d.FuelLogs.Where(f => f.UpiTransactionId is not null).Select(f => f.UpiTransactionId!).ToHashSet();
+        var unlinkedFuel = fuel.Any(f => f.UpiTransactionId is null);
         foreach (var m in d.Maintenance.Where(m => In(m.Date))) Add("transport", m.Cost);
         foreach (var t in d.UpiTransactions.Where(t => In(t.Date) && Everyday(t) && !t.IsPrivate))
         {
             // Fuel fills logged on the Vehicles page already count: UPI fuel payments would count them twice.
-            if (fuel.Count > 0 && t.Category == UpiCategory.Fuel && string.IsNullOrEmpty(t.SubcategoryId)) continue;
+            if (fromUpi.Contains(t.Id)) continue;
+            if (unlinkedFuel && t.Category == UpiCategory.Fuel && string.IsNullOrEmpty(t.SubcategoryId)) continue;
             if ((CategoryOfSub(d, t.SubcategoryId) ?? UpiToPlan(t.Category)) is { } c) Add(c, t.Amount);
         }
         return spent;

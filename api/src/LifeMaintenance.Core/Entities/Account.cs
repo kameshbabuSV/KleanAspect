@@ -73,6 +73,8 @@ public class Profile : Record
     public string Color { get; set; } = "bg-sky-600";
     public string? Avatar { get; set; }
     public decimal? Salary { get; set; }
+    /// <summary>The day of the month the salary comes in (1–31). Null: not set.</summary>
+    public int? SalaryDay { get; set; }
     public string? Relationship { get; set; }
     /// <summary>When this person finished or skipped the product tour (null: show it on their next visit).</summary>
     public DateTimeOffset? TourSeenAt { get; set; }

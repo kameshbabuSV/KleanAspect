@@ -7,6 +7,7 @@ import { formatDate, formatMonth } from '../lib/dates'
 import { toneStyle } from '../lib/toneStyle'
 import { money } from '../lib/format'
 import { alertPercent, headline, monthOf, monthReport, planCategory, planFor, startedPartway, type Tone } from '../lib/plan'
+import { salaryDaySummary } from '../lib/salaryDay'
 import { useCurrentUser, useStore } from '../store/AppStore'
 import { roleOf } from '../store/profiles'
 import { Button, Card, CardHeader, MoneyInput, cx } from './ui'
@@ -122,6 +123,59 @@ export function FirstMonthNote({ className }: { className?: string }) {
           </Button>
         </div>
         {adding && <AddSpendModal onClose={() => setAdding(false)} />}
+      </Card>
+    </section>
+  )
+}
+
+/** Payday: the salary, and what's still to pay before the next one, so the person sees what's free to spend. */
+export function SalaryDayCard({ className }: { className?: string }) {
+  const { data, today } = useStore()
+  const me = useCurrentUser()
+  const summary = salaryDaySummary(data, me.id, today)
+  const key = summary ? `life-maintenance:salary-day:${me.id}:${summary.paidOn}` : ''
+  const [hidden, setHidden] = useState(() => !!key && localStorage.getItem(key) === '1')
+  if (!summary || hidden || (key && localStorage.getItem(key) === '1')) return null
+  const line = (label: string, x: { count: number; total: number }) =>
+    x.count ? (
+      <li className="flex justify-between gap-3">
+        <span>
+          {label} <span className="text-slate-400">({x.count})</span>
+        </span>
+        <span className="tabular">− {money(Math.round(x.total))}</span>
+      </li>
+    ) : null
+  const close = () => {
+    localStorage.setItem(key, '1')
+    setHidden(true)
+  }
+  return (
+    <section aria-label="Salary day" className={className}>
+      <Card className="border-l-4 border-l-emerald-400 p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <Wallet className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-slate-900">
+              {summary.paidOn === today ? 'Salary day' : `Salary came in on ${formatDate(summary.paidOn)}`}: {money(summary.salary)}
+            </p>
+            <p className="text-sm text-slate-500">What you’re down to pay before the next one on {formatDate(summary.next)}:</p>
+            <ul className="mt-2 space-y-1 text-sm text-slate-700">
+              {line('Bills', summary.bills)}
+              {line('Subscriptions', summary.subscriptions)}
+              {line('Savings & SIPs', summary.savings)}
+              {!summary.bills.count && !summary.subscriptions.count && !summary.savings.count && <li className="text-slate-500">Nothing: no bills, renewals or savings are on you.</li>}
+              <li className="flex justify-between gap-3 border-t border-slate-100 pt-1.5 font-semibold text-slate-900">
+                <span>{summary.left >= 0 ? 'Free for everyday spending' : 'Short before the next salary'}</span>
+                <span className={cx('tabular', summary.left < 0 && 'text-rose-600')}>{money(Math.abs(Math.round(summary.left)))}</span>
+              </li>
+            </ul>
+          </div>
+          <Button variant="ghost" size="sm" onClick={close}>
+            Got it
+          </Button>
+        </div>
       </Card>
     </section>
   )

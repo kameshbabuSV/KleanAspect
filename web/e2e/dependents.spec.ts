@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
 import { openPage, skipTour } from './helpers'
 
 async function addPerson(page: Page, name: string, relationship: string, birthDate?: string) {
@@ -103,4 +104,55 @@ test('a member can add someone the household looks after', async ({ page }) => {
   await openPage(page, 'Household')
   await addPerson(page, 'Amma & Appa', 'Parents')
   await expect(page.getByRole('list', { name: 'People you look after' })).toContainText('Amma & Appa')
+})
+
+test('statement review, bulk changes, subscriptions and the Monthly budget all know who a spend was for', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('admin')
+  await page.locator('input[autocomplete="current-password"]').fill('admin')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: /Kamesh/ }).click()
+  await page.getByLabel('PIN', { exact: true }).fill('1234')
+  await page.getByLabel('Confirm PIN').fill('1234')
+  await page.getByRole('button', { name: 'Save PIN and continue' }).click()
+  await skipTour(page)
+  await openPage(page, 'Household')
+  await addPerson(page, 'Amma & Appa', 'Parents')
+
+  // Reviewing a statement: Rajesh is the money sent home.
+  await openPage(page, 'Spending')
+  await page.getByRole('button', { name: 'Import statement' }).first().click()
+  await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/upi-statement.csv', import.meta.url)))
+  const review = page.getByRole('dialog', { name: /^Review/ })
+  const cards = review.getByTestId('review-cards')
+  const rajesh = cards.getByTestId('review-card').filter({ hasText: 'RAJESH KUMAR' })
+  await rajesh.getByRole('button', { name: /Family support/ }).click()
+  await rajesh.getByLabel('Spent on: RAJESH KUMAR').selectOption({ label: 'Amma & Appa (Parents)' })
+  await cards.getByTestId('review-card').filter({ hasText: 'AMAZON' }).getByRole('button', { name: /Shopping/ }).click()
+  await review.getByRole('button', { name: /^Save \d+ payments$/ }).click()
+  await expect(review).toBeHidden()
+
+  await page.getByRole('button', { name: /^All/ }).first().click()
+  const filter = page.getByRole('combobox', { name: 'Spent on' }).first()
+  await filter.selectOption({ label: 'Amma & Appa (Parents)' })
+  await expect(page.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).first()).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'AMAZON' })).toHaveCount(0)
+
+  // Several at once: the Amazon orders were medicines for them.
+  await filter.selectOption({ label: 'Spent on anyone' })
+  const amazon = await page.getByRole('listitem').filter({ hasText: 'AMAZON' }).all()
+  for (const row of amazon) await row.getByRole('checkbox', { name: 'Select' }).check()
+  await page.getByRole('combobox', { name: 'Set spent on for the selected payments' }).selectOption({ label: 'Amma & Appa (Parents)' })
+  await filter.selectOption({ label: 'Amma & Appa (Parents)' })
+  await expect(page.getByRole('listitem').filter({ hasText: 'AMAZON' })).toHaveCount(amazon.length)
+
+  // Subscriptions can say so too.
+  await openPage(page, 'Subscription Tracker')
+  await page.getByRole('button', { name: /Add subscription/ }).first().click()
+  await expect(page.getByRole('dialog').getByLabel('Spent on')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+
+  await openPage(page, 'Monthly budget')
+  const card = page.getByRole('list', { name: 'Spent on each person' })
+  await expect(card).toContainText('Amma & Appa (Parents)')
 })

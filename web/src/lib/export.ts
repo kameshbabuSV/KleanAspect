@@ -689,7 +689,7 @@ export function exportDocuments(data: AppData, today: string) {
         d.title,
         householdDocumentKindLabel[d.kind],
         d.number,
-        who(d.holderUserId) || "Whole household",
+        who(d.holderUserId) || (d.forDependentId ? (data.dependents ?? []).find((x) => x.id === d.forDependentId)?.name : undefined) || "Whole household",
         d.issuedOn,
         d.expiresOn,
         d.reminderDaysBefore.join(", "),

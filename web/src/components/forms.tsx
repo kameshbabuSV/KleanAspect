@@ -222,6 +222,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
   const [issuer, setIssuer] = useState(bill?.card?.issuer ?? '')
   const [last4, setLast4] = useState(bill?.card?.last4 ?? '')
   const [limit, setLimit] = useState<number | ''>(bill?.card?.creditLimit ?? '')
+  const [spendsTracked, setSpendsTracked] = useState(!!bill?.card?.spendsTracked)
   const [error, setError] = useState('')
   const [paidPast, setPaidPast] = useState(false)
   const pastDates = bill?.status === 'archived' || bill?.status === 'paused' ? [] : pastDueDates({ frequency, startDate, intervalDays: frequency === 'custom' ? Number(intervalDays) || 1 : undefined }, today, bill?.recurrence.startDate)
@@ -264,8 +265,8 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
         loan: hasLoan
           ? { principal: Number(principal), annualRate: Number(rate || 0), tenureMonths: Number(tenure), paidBefore: Number(paidBefore || 0), lender: lender.trim() || undefined }
           : undefined,
-        card: isCard && (issuer.trim() || last4 || limit !== '')
-          ? { issuer: issuer.trim() || undefined, last4: last4 || undefined, creditLimit: limit === '' ? undefined : limit }
+        card: isCard && (issuer.trim() || last4 || limit !== '' || spendsTracked)
+          ? { issuer: issuer.trim() || undefined, last4: last4 || undefined, creditLimit: limit === '' ? undefined : limit, spendsTracked: spendsTracked || undefined }
           : undefined,
       },
       bill?.id,
@@ -410,6 +411,15 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
             <p className="text-xs text-slate-500 sm:col-span-3">
               Set amount type to Variable. When each statement comes, use “Change this period” to enter the statement total and minimum due.
             </p>
+            <label className="flex items-start gap-2 text-sm text-slate-700 sm:col-span-3">
+              <input type="checkbox" checked={spendsTracked} onChange={(e) => setSpendsTracked(e.target.checked)} className="mt-0.5 size-4 rounded border-slate-300" />
+              <span>
+                I add this card’s spends one by one
+                <span className="block text-xs text-slate-500">
+                  Then paying the card bill isn’t counted as spending again in the Monthly budget, it still shows as paid here. Leave it off if you only record the bill.
+                </span>
+              </span>
+            </label>
           </fieldset>
         )}
 
@@ -471,6 +481,7 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   // Settle up: someone paying a bill another member is responsible for is owed by them (changeable).
   const [onBehalf, setOnBehalf] = useState<Id | ''>(defaultOnBehalf(raw.currentUserId, bill.responsibleUserId))
+  const [fromPot, setFromPot] = useState(false)
   const [note, setNote] = useState('')
   const [receipt, setReceipt] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -505,7 +516,8 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
       paidByUserId: paidBy,
       note: note.trim() || undefined,
       actualAmount: needsActual ? Number(actual) : undefined,
-      onBehalfOfUserId: !bill.isPrivate && onBehalf ? onBehalf : undefined,
+      onBehalfOfUserId: !bill.isPrivate && !fromPot && onBehalf ? onBehalf : undefined,
+      fromPot: fromPot || undefined,
     })
     onClose()
   }
@@ -601,7 +613,8 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
             ))}
           </Select>
         </Field>
-        {!bill.isPrivate && (
+        {!bill.isPrivate && <PaidFromField value={fromPot} onChange={setFromPot} className="sm:col-span-2" />}
+        {!bill.isPrivate && !fromPot && (
           <OnBehalfField
             payerId={paidBy}
             responsibleId={bill.responsibleUserId}
@@ -717,6 +730,7 @@ export function SubscriptionFormModal({
   const [responsible, setResponsible] = useState<Id>(sub?.responsibleUserId ?? raw.currentUserId)
   const [owner, setOwner] = useState<Id>(sub?.ownerUserId ?? raw.currentUserId)
   const [isPrivate, setIsPrivate] = useState(!!sub?.isPrivate)
+  const [forDependent, setForDependent] = useState<Id | ''>(sub?.forDependentId ?? '')
   const [reminders, setReminders] = useState<number[]>(sub?.reminderDaysBefore ?? raw.settings.defaultReminderDays)
   const notifyAt = useNotificationTime(sub?.reminderTime)
   const [notes, setNotes] = useState(init?.notes ?? '')
@@ -736,6 +750,7 @@ export function SubscriptionFormModal({
         billingCycle: cycle,
         nextRenewalDate: next,
         paymentMethod: method || undefined,
+        forDependentId: forDependent || undefined,
         autoRenew,
         status: sub?.status ?? 'active',
         trialEndsOn: isTrial ? next : undefined,
@@ -808,6 +823,7 @@ export function SubscriptionFormModal({
         <Field label="Payment method">
           <MethodSelect value={method} onChange={setMethod} />
         </Field>
+        <SpentOnField value={forDependent} onChange={setForDependent} />
         <Field label="Auto-renews?">
           <Select value={autoRenew} onChange={(e) => setAutoRenew(e.target.value as 'yes' | 'no' | 'unknown')}>
             <option value="yes">Yes</option>
@@ -844,6 +860,20 @@ export function SubscriptionFormModal({
   )
 }
 
+/** "Paid from": one's own money or the household's joint account. Shown once the joint account is in use. */
+function PaidFromField({ value, onChange, className }: { value: boolean; onChange: (fromPot: boolean) => void; className?: string }) {
+  const { data } = useStore()
+  if (!data.potEntries.length) return null
+  return (
+    <Field label="Paid from" hint={value ? 'Nobody owes anybody for it; it comes out of the joint account’s balance.' : undefined} className={className}>
+      <Select value={value ? 'pot' : 'own'} onChange={(e) => onChange(e.target.value === 'pot')}>
+        <option value="own">Their own money</option>
+        <option value="pot">The joint account</option>
+      </Select>
+    </Field>
+  )
+}
+
 export function RenewModal({ sub, onClose }: { sub: Subscription | null; onClose: () => void }) {
   return sub ? <RenewForm key={sub.id} sub={sub} onClose={onClose} /> : null
 }
@@ -853,6 +883,7 @@ function RenewForm({ sub, onClose }: { sub: Subscription; onClose: () => void })
   const members = useMembers()
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   const [onBehalf, setOnBehalf] = useState<Id | ''>(defaultOnBehalf(raw.currentUserId, sub.responsibleUserId))
+  const [fromPot, setFromPot] = useState(false)
   const [amount, setAmount] = useState<number | ''>(sub.price)
   const [paidOn, setPaidOn] = useState<ISODate>(sub.nextRenewalDate <= today ? sub.nextRenewalDate : today)
   const [receipt, setReceipt] = useState<File | null>(null)
@@ -863,7 +894,7 @@ function RenewForm({ sub, onClose }: { sub: Subscription; onClose: () => void })
     setBusy(true)
     try {
       const uploaded = await uploadIfPicked(receipt)
-      markRenewed(sub.id, { amount, paidOn, method: sub.paymentMethod, receipt: uploaded, paidByUserId: paidBy, onBehalfOfUserId: !sub.isPrivate && onBehalf ? onBehalf : undefined })
+      markRenewed(sub.id, { amount, paidOn, method: sub.paymentMethod, receipt: uploaded, paidByUserId: paidBy, onBehalfOfUserId: !sub.isPrivate && !fromPot && onBehalf ? onBehalf : undefined, fromPot: fromPot || undefined })
       onClose()
     } catch (e) {
       setBusy(false)
@@ -909,7 +940,8 @@ function RenewForm({ sub, onClose }: { sub: Subscription; onClose: () => void })
             </Select>
           </Field>
         )}
-        {!sub.isPrivate && (
+        {!sub.isPrivate && <PaidFromField value={fromPot} onChange={setFromPot} className="sm:col-span-2" />}
+        {!sub.isPrivate && !fromPot && (
           <OnBehalfField
             payerId={paidBy}
             responsibleId={sub.responsibleUserId}
@@ -1044,19 +1076,33 @@ function ContributionForm({ goal, onClose }: { goal: SavingsGoal; onClose: () =>
 
 // ============================================================== Reminders & household
 
+const reminderRepeats: { value: Frequency | ''; label: string }[] = [
+  { value: '', label: 'Just once' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'monthly', label: 'Every month' },
+  { value: 'bi-monthly', label: 'Every 2 months' },
+  { value: 'quarterly', label: 'Every 3 months' },
+  { value: 'half-yearly', label: 'Every 6 months' },
+  { value: 'yearly', label: 'Every year' },
+]
+
 export function CustomReminderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { today, addCustomReminder } = useStore()
+  const { data, today, addCustomReminder } = useStore()
   const [title, setTitle] = useState('')
   const [date, setDate] = useState<ISODate>(today)
+  const [repeat, setRepeat] = useState<Frequency | ''>('')
+  const [about, setAbout] = useState<Id | ''>('')
   const [notes, setNotes] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const notifyAt = useNotificationTime()
   const [error, setError] = useState('')
   const submit = () => {
     if (!title.trim()) return setError('What should we remind you about?')
-    addCustomReminder({ title: title.trim(), date, notes: notes.trim() || undefined, isPrivate, reminderTime: notifyAt.value })
+    addCustomReminder({ title: title.trim(), date, notes: notes.trim() || undefined, isPrivate, reminderTime: notifyAt.value, repeat: repeat || undefined, forDependentId: about || undefined })
     setTitle('')
     setNotes('')
+    setRepeat('')
+    setAbout('')
     setIsPrivate(false)
     notifyAt.setTime(notifyAt.household)
     onClose()
@@ -1079,9 +1125,32 @@ export function CustomReminderModal({ open, onClose }: { open: boolean; onClose:
         <Field label="Remind me to…">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Renew passport" autoFocus />
         </Field>
-        <Field label="On">
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={repeat ? 'Starting on' : 'On'}>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Repeats">
+            <Select value={repeat} onChange={(e) => setRepeat(e.target.value as Frequency | '')}>
+              {reminderRepeats.map((r) => (
+                <option key={r.label} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {data.dependents.length > 0 && (
+          <Field label="About (optional)" hint="Someone you look after, e.g. a fee or a doctor’s visit.">
+            <Select value={about} onChange={(e) => setAbout(e.target.value)}>
+              <option value="">No one in particular</option>
+              {data.dependents.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.relationship ? `${d.name} (${d.relationship})` : d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <NotificationTimeField {...notifyAt} what="reminder" isPrivate={isPrivate} />
         <Field label="Notes (optional)">
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />

@@ -5,6 +5,7 @@ import {
   Check,
   CircleSlash,
   FileSpreadsheet,
+  Fuel,
   HandCoins,
   IndianRupee,
   Plus,
@@ -544,6 +545,29 @@ export function UpiPayments() {
                     >
                       Exclude
                     </Button>
+                    {data.dependents.length > 0 && (
+                      <Select
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          updateUpiTransactions(ids, {
+                            forDependentId:
+                              e.target.value === "household" ? null : e.target.value,
+                          });
+                          setSelected(new Set());
+                        }}
+                        aria-label="Set spent on for the selected payments"
+                        className="!w-auto !py-1 !text-xs"
+                      >
+                        <option value="">Spent on…</option>
+                        <option value="household">The household</option>
+                        {data.dependents.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {dependentLabel(d)}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
                     {shared && forEligible.length > 0 && (
                       <Button
                         size="sm"
@@ -741,12 +765,15 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw, data, updateUpiTransactions } = useStore();
+  const { raw, data, updateUpiTransactions, addFuelLog } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
   const choice = choiceOf(raw, t);
   const manual = t.sourceType === "manual";
+  const fuelLog = data.fuelLogs.find((f) => f.upiTransactionId === t.id);
+  const canLogFuel =
+    !credit && t.category === "fuel" && !fuelLog && t.reviewStatus !== "excluded";
   const nameOf = (id: Id) =>
     members.find((m) => m.id === id)?.name ?? "Someone";
   const forUser =
@@ -802,6 +829,25 @@ function UpiRow({
                     icon: Check,
                     onClick: () => onStatus("confirmed"),
                   },
+                ...(canLogFuel
+                  ? data.vehicles.map((v) => ({
+                      label:
+                        data.vehicles.length > 1
+                          ? `Add to ${v.name}’s fuel log`
+                          : "Add to vehicle fuel log",
+                      icon: Fuel,
+                      onClick: () =>
+                        addFuelLog({
+                          vehicleId: v.id,
+                          date: t.date,
+                          totalCost: t.amount,
+                          fullTank: false,
+                          station: manual ? t.merchantRaw : t.merchantNormalised,
+                          paidByUserId: t.paidByUserId,
+                          upiTransactionId: t.id,
+                        }),
+                    }))
+                  : []),
                 t.reviewStatus !== "excluded" && {
                   label: "Exclude from totals",
                   icon: CircleSlash,
@@ -892,6 +938,13 @@ function UpiRow({
                 ))}
               </Select>
             </label>
+          )}
+          {fuelLog && (
+            <Link to={`/vehicles?v=${fuelLog.vehicleId}`}>
+              <Badge tone="emerald" icon={Fuel}>
+                In {data.vehicles.find((v) => v.id === fuelLog.vehicleId)?.name ?? "vehicle"} fuel log
+              </Badge>
+            </Link>
           )}
           {settleEntry && (
             <Link to="/settle-up">

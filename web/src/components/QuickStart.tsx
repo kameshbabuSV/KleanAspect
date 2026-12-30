@@ -9,6 +9,7 @@ import { useAuth } from '../store/Auth'
 import type { BillCategory, BillingCycle, Frequency, ISODate, SubscriptionCategory } from '../types'
 import { AddMemberModal, PastDuesField } from './forms'
 import { pastDueDates, pastRenewals } from '../lib/selectors'
+import { repeatText } from '../lib/recurrence'
 import { Button, Card, Input, Modal, MoneyInput, Select, cx } from './ui'
 import { VehicleFormModal } from './vehicleForms'
 
@@ -27,13 +28,33 @@ interface BillTemplate {
   day: number
   /** Shown first, as a tile, on the starter card. */
   common?: boolean
+  /** Other ways it can repeat (electricity every 2 months in Tamil Nadu, a gas cylinder every ~45 days). The first is the default. */
+  choices?: RepeatChoice[]
 }
+
+interface RepeatChoice {
+  label: string
+  frequency: Frequency
+  intervalDays?: number
+}
+
+const repeatOf = (t: BillTemplate, i = 0): RepeatChoice => t.choices?.[i] ?? { label: '', frequency: t.frequency }
+
 
 export const billTemplates: BillTemplate[] = [
   { key: 'rent', name: 'Rent', category: 'housing', frequency: 'monthly', emoji: '🏠', day: 5, common: true },
-  { key: 'electricity', name: 'Electricity', category: 'utilities', variable: true, frequency: 'monthly', emoji: '💡', day: 15, common: true },
-  { key: 'water', name: 'Water', category: 'utilities', variable: true, frequency: 'monthly', emoji: '🚰', day: 15 },
-  { key: 'gas', name: 'Gas cylinder / piped gas', category: 'utilities', variable: true, frequency: 'monthly', emoji: '🔥', day: 20 },
+  {
+    key: 'electricity', name: 'Electricity', category: 'utilities', variable: true, frequency: 'monthly', emoji: '💡', day: 15, common: true,
+    choices: [{ label: 'Every month', frequency: 'monthly' }, { label: 'Every 2 months (e.g. TNEB)', frequency: 'bi-monthly' }],
+  },
+  {
+    key: 'water', name: 'Water', category: 'utilities', variable: true, frequency: 'monthly', emoji: '🚰', day: 15,
+    choices: [{ label: 'Every month', frequency: 'monthly' }, { label: 'Every 2 months', frequency: 'bi-monthly' }, { label: 'Every 3 months', frequency: 'quarterly' }],
+  },
+  {
+    key: 'gas', name: 'Gas cylinder / piped gas', category: 'utilities', variable: true, frequency: 'monthly', emoji: '🔥', day: 20,
+    choices: [{ label: 'Every month (piped gas)', frequency: 'monthly' }, { label: 'Every 45 days (cylinder)', frequency: 'custom', intervalDays: 45 }, { label: 'Every 2 months (cylinder)', frequency: 'bi-monthly' }],
+  },
   { key: 'mobile', name: 'Mobile recharge', category: 'mobile', frequency: 'monthly', emoji: '📱', day: 28, common: true },
   { key: 'broadband', name: 'Broadband / Wi-Fi', category: 'internet', frequency: 'monthly', emoji: '🌐', day: 10, common: true },
   { key: 'maintenance', name: 'Society maintenance', category: 'housing', frequency: 'monthly', emoji: '🏢', day: 10, common: true },
@@ -225,6 +246,7 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
   const [amount, setAmount] = useState<number | ''>('')
   const [nextDate, setNextDate] = useState<ISODate>(today)
   const [paidPast, setPaidPast] = useState(false)
+  const [repeatIndex, setRepeatIndex] = useState(0)
   const [error, setError] = useState('')
   const added = new Map(data.bills.map((b) => [b.name, b]))
   const rows = billTemplates.filter((t) => t.common || more)
@@ -234,6 +256,7 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
     setAmount('')
     setNextDate(nextOnDay(today, t.day))
     setPaidPast(false)
+    setRepeatIndex(0)
     setError('')
   }
   const save = (t: BillTemplate) => {
@@ -243,7 +266,7 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
       category: t.category,
       amountType: t.variable ? 'variable' : 'fixed',
       amount,
-      recurrence: { frequency: t.frequency, startDate: nextDate },
+      recurrence: { frequency: repeatOf(t, repeatIndex).frequency, intervalDays: repeatOf(t, repeatIndex).intervalDays, startDate: nextDate },
       paymentMethod: t.category === 'loan' ? 'auto-debit' : undefined,
       reminderDaysBefore: data.settings.defaultReminderDays,
       priority: t.category === 'housing' || t.category === 'loan' || t.category === 'credit-card' ? 'high' : 'normal',
@@ -280,7 +303,7 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
                         <CheckCircle2 className="size-4" /> {money(bill.amount)} · added
                       </span>
                     ) : (
-                      <span className="block text-xs text-slate-500">{t.frequency === 'monthly' ? 'Every month' : t.frequency === 'quarterly' ? 'Every 3 months' : 'Every year'}</span>
+                      <span className="block text-xs text-slate-500">{t.choices ? t.choices.map((c) => c.label.replace(/ \(.*\)$/, '')).join(' or ') : repeatText(t.frequency)}</span>
                     )}
                   </span>
                   {!bill && !isOpen && (
@@ -301,10 +324,25 @@ export function StarterCard({ onFinish, onAdded }: { onFinish: () => void; onAdd
                         <Input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} aria-label={`${t.name} first due date`} />
                       </label>
                     </div>
+                    {t.choices && (
+                      <label className="mt-2 block">
+                        <span className="mb-1 block text-xs font-medium text-slate-600">How often</span>
+                        <Select value={repeatIndex} onChange={(e) => setRepeatIndex(Number(e.target.value))} aria-label={`${t.name} how often`}>
+                          {t.choices.map((c, i) => (
+                            <option key={c.label} value={i}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                    )}
                     <p className="mt-1.5 text-xs text-slate-500">
-                      {t.frequency === 'monthly' ? `Repeats on the ${ordinal(dayOfMonth(nextDate))} of every month.` : t.frequency === 'quarterly' ? 'Repeats every 3 months.' : 'Repeats every year.'} Pick an earlier date to add past months too.
+                      {repeatOf(t, repeatIndex).frequency === 'monthly'
+                        ? `Repeats on the ${ordinal(dayOfMonth(nextDate))} of every month.`
+                        : `Repeats ${repeatText(repeatOf(t, repeatIndex).frequency, repeatOf(t, repeatIndex).intervalDays).toLowerCase()}.`}{' '}
+                      Pick an earlier date to add past months too.
                     </p>
-                    <PastDuesField className="mt-2" dates={pastDueDates({ frequency: t.frequency, startDate: nextDate }, today)} paid={paidPast} onPaid={setPaidPast} />
+                    <PastDuesField className="mt-2" dates={pastDueDates({ frequency: repeatOf(t, repeatIndex).frequency, intervalDays: repeatOf(t, repeatIndex).intervalDays, startDate: nextDate }, today)} paid={paidPast} onPaid={setPaidPast} />
                     {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
                     <div className="mt-3 flex gap-2">
                       <Button className="flex-1 sm:flex-none" icon={Check} onClick={() => save(t)}>
@@ -426,7 +464,7 @@ export function QuickBillsModal({ onClose }: { onClose: () => void }) {
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-slate-900">{t.name}</span>
                   <span className="block text-xs text-slate-500">
-                    {t.frequency === 'monthly' ? 'Monthly' : t.frequency === 'quarterly' ? 'Every 3 months' : 'Yearly'}
+                    {repeatText(t.frequency)}
                     {t.variable ? ' · amount varies' : ''}
                     {mineToo ? ' · you already have one' : theirs ? ` · ${firstName(theirs.responsibleUserId)} has one — add yours if it’s separate` : ''}
                   </span>

@@ -6,7 +6,7 @@ namespace LifeMaintenance.Core.Entities;
 public enum CurrencyCode { INR, USD, EUR, GBP, AED, SGD, AUD, CAD, JPY }
 public enum MemberRole { Owner, Member }
 public enum ContributionModel { Assigned, Equal, Percentage, Fixed }
-public enum Frequency { OneTime, Weekly, Monthly, Quarterly, HalfYearly, Yearly, Custom }
+public enum Frequency { OneTime, Weekly, Monthly, Quarterly, HalfYearly, Yearly, Custom, BiMonthly }
 public enum BillCategory { Housing, Utilities, Mobile, Internet, Loan, CreditCard, Insurance, Education, Other }
 public enum PaymentMethod { Upi, BankTransfer, Card, Cash, AutoDebit, Other }
 public enum Priority { Low, Normal, High }
@@ -40,4 +40,5 @@ public enum CategorySource { Manual, UserMapping, DefaultRule, Unresolved }
 public enum ReviewStatus { NeedsReview, Confirmed, Excluded }
 public enum UpiSourceType { Csv, Pdf, Manual }
 public enum ProfileRole { Admin, Member }
-public enum DocumentKind { Passport, IdCard, HealthInsurance, LifeInsurance, HomeInsurance, Warranty, Lease, Certificate, Other }
+public enum DocumentKind { Passport, IdCard, HealthInsurance, LifeInsurance, HomeInsurance, Warranty, Lease, Certificate, Other, Aadhaar, Pan, DrivingLicence, VoterId, RationCard, BirthCertificate, PropertyPapers }
+public enum PotEntryKind { Deposit, Withdrawal }

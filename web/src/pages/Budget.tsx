@@ -1,11 +1,12 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, Share2, Link2, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { DependentSpendCard } from '../components/Dependents'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
 import { MessageBanner } from '../components/BudgetTone'
 import { FirstMonthNote } from '../components/MonthCards'
 import { toneStyle } from '../lib/toneStyle'
-import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Tabs, cx } from '../components/ui'
+import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Select, Tabs, cx } from '../components/ui'
 import { formatDate, formatMonth } from '../lib/dates'
 import { money } from '../lib/format'
 import {
@@ -26,6 +27,7 @@ import {
   planCategories,
   planCategory,
   planFor,
+  planFromBills,
   savedTrend,
   spendsIn,
   subcategoriesOf,
@@ -186,6 +188,7 @@ function Report({ initialMonth }: { initialMonth?: string }) {
       </div>
 
       {hasIncome && report.spent > 0 && <SpendBar report={report} />}
+      <DependentSpendCard month={month} />
 
       {noPlan && (
         <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
@@ -580,12 +583,14 @@ function PlanEditor({ onSaved, forMonth }: { onSaved: (month?: string) => void; 
   const now = useMemo(() => byCategory(month), [data, month]) // eslint-disable-line react-hooks/exhaustive-deps
   const [values, setValues] = useState<Record<PlanCategory, number | ''>>(() => {
     const plan = Object.fromEntries(Object.entries(planLines(data, month)).map(([k, l]) => [k, l!.amount])) as Partial<Record<PlanCategory, number>>
-    // No plan yet: start from the old UPI budgets, if any were set.
-    if (!data.monthPlans.length)
+    // No plan yet: start from the old UPI budgets, if any were set, and from the bills already added.
+    if (!data.monthPlans.length) {
       for (const b of data.budgets) {
         const c = b.category ? upiToPlan[b.category] : null
         if (c) plan[c] = (plan[c] ?? 0) + b.monthlyLimit
       }
+      for (const [c, amount] of Object.entries(planFromBills(data)) as [PlanCategory, number][]) plan[c] ??= amount
+    }
     return Object.fromEntries(planCategories.map((c) => [c.value, plan[c.value] ?? ''])) as Record<PlanCategory, number | ''>
   })
   // How many months each amount covers: most are monthly; a bill every 2 months, fees every 6, insurance every year or two.
@@ -610,6 +615,13 @@ function PlanEditor({ onSaved, forMonth }: { onSaved: (month?: string) => void; 
     setSaved(true)
     setTimeout(() => onSaved(past ? month : undefined), 600)
   }
+  const fromBills = planFromBills(data)
+  const canFillFromBills = (Object.keys(fromBills) as PlanCategory[]).some((c) => values[c] === '')
+  const fillFromBills = () => {
+    setSaved(false)
+    setValues((v) => ({ ...v, ...Object.fromEntries((Object.entries(fromBills) as [PlanCategory, number][]).filter(([c]) => v[c] === '').map(([c, a]) => [c, a])) }))
+    setEvery((e) => ({ ...e, ...Object.fromEntries((Object.keys(fromBills) as PlanCategory[]).filter((c) => values[c] === '').map((c) => [c, 1])) }))
+  }
   const useLastMonth = () => {
     setSaved(false)
     setEvery({})
@@ -624,10 +636,19 @@ function PlanEditor({ onSaved, forMonth }: { onSaved: (month?: string) => void; 
           subtitle="Type what you mean to spend on each. For something paid every few months (a bill every 2 months, fees, insurance), type what you pay each time and pick how often. Leave a box empty to just track it."
           icon={Target}
           action={
-            Object.values(last).some(Boolean) ? (
-              <Button size="sm" variant="secondary" onClick={useLastMonth}>
-                Use last month
-              </Button>
+            canFillFromBills || Object.values(last).some(Boolean) ? (
+              <div className="flex flex-wrap justify-end gap-2">
+                {canFillFromBills && (
+                  <Button size="sm" variant="secondary" onClick={fillFromBills} title="Fills the empty boxes with what your bills and subscriptions come to each month">
+                    Fill from my bills
+                  </Button>
+                )}
+                {Object.values(last).some(Boolean) && (
+                  <Button size="sm" variant="secondary" onClick={useLastMonth}>
+                    Use last month
+                  </Button>
+                )}
+              </div>
             ) : undefined
           }
         />
@@ -783,11 +804,14 @@ function Salaries() {
   )
 }
 
+const ordinalDay = (d: number) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`
+
 function SalaryRow({ userId, canEdit }: { userId: Id; canEdit: boolean }) {
-  const { data, setSalary } = useStore()
+  const { data, setSalary, setSalaryDay } = useStore()
   const user = data.users.find((u) => u.id === userId)!
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState<number | ''>(user.salary ?? '')
+  const [day, setDay] = useState<number | ''>(user.salaryDay ?? '')
   const label = user.salary === undefined ? 'Not set' : user.salary === 0 ? 'No income' : money(user.salary)
   return (
     <li className="px-5 py-3">
@@ -797,9 +821,14 @@ function SalaryRow({ userId, canEdit }: { userId: Id; canEdit: boolean }) {
           {user.name}
           {userId === data.currentUserId && <span className="font-normal text-slate-400"> (you)</span>}
         </span>
-        {!editing && <span className={cx('tabular text-sm', user.salary === undefined ? 'text-amber-700' : user.salary === 0 ? 'text-slate-400' : 'font-semibold text-slate-900')}>{label}</span>}
+        {!editing && (
+          <span className="text-right">
+            <span className={cx('tabular block text-sm', user.salary === undefined ? 'text-amber-700' : user.salary === 0 ? 'text-slate-400' : 'font-semibold text-slate-900')}>{label}</span>
+            {!!user.salary && user.salaryDay && <span className="block text-xs text-slate-500">on the {ordinalDay(user.salaryDay)}</span>}
+          </span>
+        )}
         {canEdit && !editing && (
-          <button type="button" onClick={() => (setValue(user.salary ?? ''), setEditing(true))} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={`Edit ${user.name}'s salary`}>
+          <button type="button" onClick={() => (setValue(user.salary ?? ''), setDay(user.salaryDay ?? ''), setEditing(true))} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={`Edit ${user.name}'s salary`}>
             <Pencil className="size-3.5" />
           </button>
         )}
@@ -807,8 +836,20 @@ function SalaryRow({ userId, canEdit }: { userId: Id; canEdit: boolean }) {
       {editing && (
         <div className="mt-2 space-y-2 pl-11">
           <MoneyInput autoFocus value={value} onChange={setValue} placeholder="Monthly take-home" aria-label={`${user.name}'s monthly salary`} />
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            Comes in on the
+            <Select value={day} onChange={(e) => setDay(e.target.value === '' ? '' : Number(e.target.value))} aria-label={`${user.name}'s salary day`} className="!w-auto !py-1 !text-xs">
+              <option value="">Not set</option>
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                <option key={d} value={d}>
+                  {ordinalDay(d)}
+                </option>
+              ))}
+            </Select>
+            of the month
+          </label>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => (setSalary(userId, value === '' ? undefined : value), setEditing(false))}>
+            <Button size="sm" onClick={() => (setSalary(userId, value === '' ? undefined : value), setSalaryDay(userId, day === '' ? undefined : day), setEditing(false))}>
               Save
             </Button>
             <Button size="sm" variant="secondary" onClick={() => (setSalary(userId, 0), setEditing(false))}>

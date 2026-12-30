@@ -44,6 +44,7 @@ import type {
   SavingsTransaction,
   SettleEntry,
   Dependent,
+  PotEntry,
   Settings,
   Subscription,
   SubscriptionStatus,
@@ -80,6 +81,8 @@ export interface PaymentInput {
   receipt?: ReceiptFile
   /** Settle up: the member who owes the payer for this payment. */
   onBehalfOfUserId?: Id
+  /** Paid from the household's joint account. */
+  fromPot?: boolean
 }
 
 /** A Settle up line as entered in a form. */
@@ -208,7 +211,7 @@ interface Store {
   setSubscriptionStatus(id: Id, status: SubscriptionStatus): void
   /** Permanently removes a subscription and its renewal history. */
   deleteSubscription(id: Id): void
-  markRenewed(id: Id, payment: { paidOn: ISODate; amount: number; method?: PaymentMethod; receipt?: ReceiptFile; paidByUserId?: Id; onBehalfOfUserId?: Id }): void
+  markRenewed(id: Id, payment: { paidOn: ISODate; amount: number; method?: PaymentMethod; receipt?: ReceiptFile; paidByUserId?: Id; onBehalfOfUserId?: Id; fromPot?: boolean }): void
   /** Attaches (or with null, detaches) a receipt on an existing payment. The payment itself never changes. */
   setPaymentReceipt(paymentId: Id, receipt: ReceiptFile | null): void
   // ---- UPI payments
@@ -236,8 +239,13 @@ interface Store {
   saveDependent(input: DependentInput, id?: Id): Id
   /** Removes them; bills and spends that were for them become the household's own. */
   deleteDependent(id: Id): void
+  /** Money put into, or taken out of, the joint account. */
+  savePotEntry(input: Omit<PotEntry, 'id' | 'createdByUserId'>, id?: Id): Id
+  deletePotEntry(id: Id): void
   /** A person's monthly take-home (0: no income of their own; undefined: not set). Your own, or anyone's for the admin. */
   setSalary(userId: Id, amount: number | undefined): void
+  /** The day of the month someone's salary comes in. Your own, or anyone's for the admin. */
+  setSalaryDay(userId: Id, day: number | undefined): void
   saveDocument(input: DocumentInput, id?: Id): Id
   deleteDocument(id: Id): void
   saveIncome(input: IncomeInput, id?: Id): Id
@@ -574,7 +582,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         note: input.note,
         recordedAt: stamp(),
         receipt: input.receipt,
-        onBehalfOfUserId: input.onBehalfOfUserId !== input.paidByUserId ? input.onBehalfOfUserId : undefined,
+        // From the joint account nobody owes anybody.
+        onBehalfOfUserId: !input.fromPot && input.onBehalfOfUserId !== input.paidByUserId ? input.onBehalfOfUserId : undefined,
+        fromPot: input.fromPot || undefined,
       }
       const occurrences =
         input.actualAmount !== undefined
@@ -683,7 +693,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [setRaw, deleteReceiptsOf])
 
   const markRenewed = useCallback(
-    (id: Id, p: { paidOn: ISODate; amount: number; method?: PaymentMethod; receipt?: ReceiptFile; paidByUserId?: Id; onBehalfOfUserId?: Id }) => {
+    (id: Id, p: { paidOn: ISODate; amount: number; method?: PaymentMethod; receipt?: ReceiptFile; paidByUserId?: Id; onBehalfOfUserId?: Id; fromPot?: boolean }) => {
       setRaw((s) => {
         const sub = s.subscriptions.find((x) => x.id === id)
         if (!sub) return s
@@ -698,7 +708,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           paidByUserId: paidBy,
           recordedAt: stamp(),
           receipt: p.receipt,
-          onBehalfOfUserId: p.onBehalfOfUserId !== paidBy ? p.onBehalfOfUserId : undefined,
+          onBehalfOfUserId: !p.fromPot && p.onBehalfOfUserId !== paidBy ? p.onBehalfOfUserId : undefined,
+          fromPot: p.fromPot || undefined,
         }
         return {
           ...s,
@@ -1209,6 +1220,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return depId
   }, [setRaw])
 
+  const savePotEntry = useCallback((input: Omit<PotEntry, 'id' | 'createdByUserId'>, id?: Id) => {
+    const entryId = id ?? newId('pe')
+    setRaw((s) => {
+      const saved = s.potEntries.find((x) => x.id === entryId)
+      const next: PotEntry = { ...input, id: entryId, amount: Math.round(input.amount * 100) / 100, note: input.note?.trim().slice(0, 200) || undefined, createdByUserId: saved?.createdByUserId ?? s.currentUserId }
+      return { ...s, potEntries: saved ? s.potEntries.map((x) => (x.id === entryId ? next : x)) : [...s.potEntries, next] }
+    })
+    return entryId
+  }, [setRaw])
+
+  const deletePotEntry = useCallback((id: Id) => {
+    setRaw((s) => ({ ...s, potEntries: s.potEntries.filter((x) => x.id !== id) }))
+  }, [setRaw])
+
   const deleteDependent = useCallback((id: Id) => {
     setRaw((s) => ({
       ...s,
@@ -1223,6 +1248,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       const me = s.users.find((u) => u.id === s.currentUserId)
       if (userId !== s.currentUserId && (!me || roleOf(me, s) !== 'admin')) return s
       return { ...s, users: s.users.map((u) => (u.id === userId ? { ...u, salary: amount === undefined ? undefined : Math.max(0, Math.round(amount)) } : u)) }
+    })
+  }, [setRaw])
+
+  const setSalaryDay = useCallback((userId: Id, day: number | undefined) => {
+    setRaw((s) => {
+      const me = s.users.find((u) => u.id === s.currentUserId)
+      if (userId !== s.currentUserId && (!me || roleOf(me, s) !== 'admin')) return s
+      const valid = day !== undefined && day >= 1 && day <= 31 ? Math.round(day) : undefined
+      return { ...s, users: s.users.map((u) => (u.id === userId ? { ...u, salaryDay: valid } : u)) }
     })
   }, [setRaw])
 
@@ -1411,7 +1445,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     saveSubcategory,
     saveDependent,
     deleteDependent,
+    savePotEntry,
+    deletePotEntry,
     setSalary,
+    setSalaryDay,
     saveDocument,
     deleteDocument,
     saveIncome,

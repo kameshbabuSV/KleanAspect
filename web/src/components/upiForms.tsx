@@ -67,6 +67,27 @@ interface RowState {
   forUserId?: Id
   /** "What was this for?" — asked when there's no category. */
   note: string
+  /** Someone the household looks after it was spent on. */
+  forDependentId?: Id
+}
+
+/** "Spent on" for a payment being reviewed; shown once the household looks after someone. */
+function ReviewSpentOn({ value, onChange, label }: { value: Id | undefined; onChange: (id: Id | undefined) => void; label: string }) {
+  const { data } = useStore()
+  if (!data.dependents.length) return null
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-600">
+      Spent on
+      <Select value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} aria-label={label} className={cx('!w-auto !py-1', value && '!bg-orange-50 !text-orange-800 ring-orange-300')}>
+        <option value="">The household</option>
+        {data.dependents.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.relationship ? `${d.name} (${d.relationship})` : d.name}
+          </option>
+        ))}
+      </Select>
+    </label>
+  )
 }
 
 /**
@@ -171,6 +192,11 @@ function ReviewOneByOne({
                 Usually {name(usual)}
               </button>
             )}
+          </div>
+        )}
+        {current.direction === 'debit' && (
+          <div className="mt-3">
+            <ReviewSpentOn value={st.forDependentId} onChange={(id) => set(current.key, { forDependentId: id })} label="Spent on" />
           </div>
         )}
         <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
@@ -316,7 +342,8 @@ function ReviewCards({
   paidBy: Id
   forOf: (key: string) => Id
 }) {
-  const { raw } = useStore()
+  const { raw, data } = useStore()
+  const hasDependents = data.dependents.length > 0
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (set: Set<string>, key: string) => {
@@ -412,8 +439,9 @@ function ReviewCards({
           </Select>
         </div>
 
-        {(chosen || canFor || (category === 'uncategorized' && g.list.length === 1)) && (
+        {(chosen || canFor || hasDependents || (category === 'uncategorized' && g.list.length === 1)) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <ReviewSpentOn value={sts.every((x) => x.forDependentId === sts[0].forDependentId) ? sts[0].forDependentId : undefined} onChange={(id) => setAll({ forDependentId: id })} label={`Spent on: ${g.merchant}`} />
             {chosen && category && category !== 'uncategorized' && (
               <label className="flex items-center gap-2 text-slate-700">
                 <input type="checkbox" className="size-4 rounded border-slate-300" checked={sts.every((x) => x.remember)} onChange={(e) => setAll({ remember: e.target.checked })} />
@@ -679,6 +707,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         isPrivate: isPrivate || undefined,
         note: st.note.trim() || undefined,
         forUserId: shared && st.forUserId && st.forUserId !== payer ? st.forUserId : undefined,
+        forDependentId: r.direction === 'debit' ? st.forDependentId : undefined,
       }
     })
     importUpiTransactions(fileName, toSave)

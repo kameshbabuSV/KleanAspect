@@ -8,6 +8,7 @@ public static class Recurrence
     static int MonthsPerStep(Frequency f) => f switch
     {
         Frequency.Monthly => 1,
+        Frequency.BiMonthly => 2,
         Frequency.Quarterly => 3,
         Frequency.HalfYearly => 6,
         Frequency.Yearly => 12,

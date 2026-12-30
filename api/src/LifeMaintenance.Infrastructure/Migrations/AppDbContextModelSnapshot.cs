@@ -463,6 +463,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date");
 
+                    b.Property<string>("ForDependentId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("for_dependent_id");
+
                     b.Property<bool>("IsPrivate")
                         .HasColumnType("boolean")
                         .HasColumnName("is_private");
@@ -482,6 +487,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("reminder_time");
+
+                    b.Property<string>("Repeat")
+                        .HasColumnType("text")
+                        .HasColumnName("repeat");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -577,6 +586,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("total_cost");
 
+                    b.Property<string>("UpiTransactionId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("upi_transaction_id");
+
                     b.Property<string>("VehicleId")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -651,6 +665,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.Property<string>("File")
                         .HasColumnType("jsonb")
                         .HasColumnName("file");
+
+                    b.Property<string>("ForDependentId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("for_dependent_id");
 
                     b.Property<string>("HolderUserId")
                         .HasMaxLength(2000)
@@ -1021,6 +1040,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("amount");
 
+                    b.Property<bool>("FromPot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_pot");
+
                     b.Property<string>("ItemId")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -1080,6 +1103,57 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasDatabaseName("ix_payments_account_id_item_id");
 
                     b.ToTable("payments", (string)null);
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.PotEntry", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("AccountId", "Id")
+                        .HasName("pk_pot_entries");
+
+                    b.HasIndex("AccountId", "Date")
+                        .HasDatabaseName("ix_pot_entries_account_id_date");
+
+                    b.ToTable("pot_entries", (string)null);
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Profile", b =>
@@ -1172,6 +1246,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("salary");
+
+                    b.Property<int?>("SalaryDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("salary_day");
 
                     b.Property<DateTimeOffset?>("TourSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -1694,6 +1772,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                     b.Property<DateOnly>("CreatedOn")
                         .HasColumnType("date")
                         .HasColumnName("created_on");
+
+                    b.Property<string>("ForDependentId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("for_dependent_id");
 
                     b.Property<bool>("IsPrivate")
                         .HasColumnType("boolean")
@@ -2246,6 +2329,16 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_payments_accounts_account_id");
+                });
+
+            modelBuilder.Entity("LifeMaintenance.Core.Entities.PotEntry", b =>
+                {
+                    b.HasOne("LifeMaintenance.Core.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pot_entries_accounts_account_id");
                 });
 
             modelBuilder.Entity("LifeMaintenance.Core.Entities.Profile", b =>

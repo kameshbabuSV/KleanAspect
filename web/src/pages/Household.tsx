@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AddMemberModal } from '../components/forms'
 import { DependentsCard } from '../components/Dependents'
+import { JointAccountCard } from '../components/JointAccount'
+import { putIntoPot } from '../lib/pot'
+import { monthOf } from '../lib/plan'
 import { InviteModal } from '../components/InviteModal'
 import { LoginsCard } from '../components/LoginsCard'
 import { useAuth } from '../store/Auth'
@@ -249,7 +252,9 @@ export function Household() {
   const vehicleOf = new Map(data.vehicles.map((v) => [v.id, v]))
   const contributions = active.map((m) => {
     const user = raw.users.find((u) => u.id === m.userId)
-    const paid = data.payments.filter((p) => p.paidByUserId === m.userId && sameMonth(p.paidOn, today)).reduce((s, p) => s + p.amount, 0)
+    // Paid from the joint account: it counts as what each person put into it, not for whoever tapped Mark as paid.
+    const paid = data.payments.filter((p) => p.paidByUserId === m.userId && !p.fromPot && sameMonth(p.paidOn, today)).reduce((s, p) => s + p.amount, 0)
+    const pot = putIntoPot(data, m.userId, monthOf(today))
     const saved = data.savingsTransactions
       .filter((t) => t.byUserId === m.userId && t.type === 'contribution' && !isOpening(t) && sameMonth(t.date, today))
       .reduce((s, t) => s + t.amount, 0)
@@ -257,8 +262,8 @@ export function Household() {
     const vehicle =
       data.fuelLogs.filter((f) => sameMonth(f.date, today) && payer(f) === m.userId).reduce((s, f) => s + f.totalCost, 0) +
       data.maintenance.filter((x) => sameMonth(x.date, today) && payer(x) === m.userId).reduce((s, x) => s + x.cost, 0)
-    const total = paid + saved + vehicle
-    return { userId: m.userId, paid, saved, vehicle, total, salary: user?.salary }
+    const total = paid + saved + vehicle + pot
+    return { userId: m.userId, paid, saved, vehicle, pot, total, salary: user?.salary }
   })
   const totalContrib = contributions.reduce((s, c) => s + c.total, 0)
 
@@ -476,6 +481,8 @@ export function Household() {
 
           <DependentsCard />
 
+          <JointAccountCard members={active.map((m) => m.userId)} />
+
           {isAdmin && mode === 'supabase' && <LoginsCard />}
 
           <Card>
@@ -508,6 +515,7 @@ export function Household() {
                     )}
                     <p className="tabular mt-1 text-xs text-slate-500">
                       {money(c.paid)} bills & subscriptions · {money(c.saved)} savings · {money(c.vehicle)} vehicles
+                      {c.pot ? ` · ${money(c.pot)} into the joint account` : ''}
                     </p>
                   </div>
                 )

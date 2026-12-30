@@ -108,8 +108,28 @@ public static class ReminderPlanner
         }
 
         foreach (var c in d.CustomReminders)
-            list.Add(new($"custom:{c.Id}", "reminders", c.Title, "is today", null, c.Date, "/reminders", c.OwnerUserId, c.IsPrivate ? c.OwnerUserId : null, [0], false, Time(c.ReminderTime)));
+            foreach (var (id, date) in CustomDates(c, today))
+                list.Add(new(id, "reminders", c.Title, "is today", null, date, "/reminders", c.OwnerUserId, c.IsPrivate ? c.OwnerUserId : null, [0], false, Time(c.ReminderTime)));
 
+        return list;
+    }
+
+    /// <summary>
+    /// A personal reminder's dates, as the app's dueItems() lists them: once ("custom:id"), or for a repeating one each
+    /// date in the last 60 days, today’s and the next one after today ("custom:id:2027-01-05").
+    /// </summary>
+    public static List<(string Id, DateOnly Date)> CustomDates(CustomReminder c, DateOnly today)
+    {
+        if (c.Repeat is null or Frequency.OneTime) return [($"custom:{c.Id}", c.Date)];
+        var list = new List<(string, DateOnly)>();
+        var from = today.AddDays(-60);
+        for (var k = 0; k < 2000; k++)
+        {
+            var d = Recurrence.NthDate(c.Repeat.Value, c.Date, 30, k);
+            if (d >= from) list.Add(($"custom:{c.Id}:{Iso(d)}", d));
+            // Today's date and the next one after it, so the next shows as soon as today's is done.
+            if (d > today) break;
+        }
         return list;
     }
 
