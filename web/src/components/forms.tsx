@@ -248,7 +248,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
         amountType,
         amount,
         recurrence: { frequency, startDate, intervalDays: frequency === 'custom' ? Number(intervalDays) : undefined },
-        paymentMethod: method || undefined,
+        paymentMethod: method || (payeeUpi.trim() ? 'upi' : undefined),
         reminderDaysBefore: reminders,
         reminderTime: notifyAt.value,
         priority,
@@ -463,7 +463,7 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   // A due date from before the bill was added (catching up on last month) was most likely paid on that day.
   // Anything else defaults to today, so a late payment shows as late. Either can be changed.
   const [paidOn, setPaidOn] = useState<ISODate>(occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
-  const [method, setMethod] = useState<PaymentMethod | ''>(bill.paymentMethod ?? '')
+  const [method, setMethod] = useState<PaymentMethod | ''>(bill.paymentMethod ?? (bill.payeeUpiId ? 'upi' : ''))
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   // Settle up: someone paying a bill another member is responsible for is owed by them (changeable).
   const [onBehalf, setOnBehalf] = useState<Id | ''>(defaultOnBehalf(raw.currentUserId, bill.responsibleUserId))
