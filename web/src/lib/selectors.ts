@@ -1,4 +1,5 @@
 import { OCCURRENCE_WINDOW } from '../data/mock'
+import { billCategoryName } from './plan'
 import type {
   AppData,
   Bill,
@@ -15,7 +16,7 @@ import type {
   Subscription,
 } from '../types'
 import { addDays, addMonths, diffDays, formatDate } from './dates'
-import { billCategoryLabel, documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
+import { documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
 import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
 import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, savingsLeft } from './sip'
 
@@ -217,7 +218,7 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
       id: `bill:${v.occurrence.id}`,
       module: 'bills',
       title: v.bill.name,
-      subtitle: billCategoryLabel[v.bill.category] + (v.occurrence.estimated ? ' · estimated' : '') + (v.isPartial ? ` · ${money(v.paid)} paid` : ''),
+      subtitle: billCategoryName(data, v.bill) + (v.occurrence.estimated ? ' · estimated' : '') + (v.isPartial ? ` · ${money(v.paid)} paid` : ''),
       dueDate: v.occurrence.dueDate,
       amount: v.status === 'paid' ? v.occurrence.amountDue : v.remaining,
       done: v.status === 'paid',

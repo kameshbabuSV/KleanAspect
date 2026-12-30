@@ -27,7 +27,7 @@ const C = {
 const colour: Record<PlanCategory, string> = {
   housing: '#0284c7', utilities: '#06b6d4', groceries: '#10b981', food: '#f97316', transport: '#f59e0b', shopping: '#8b5cf6',
   health: '#f43f5e', loans: '#6366f1', insurance: '#3b82f6', education: '#0d9488', subscriptions: '#d946ef', entertainment: '#ec4899',
-  household: '#65a30d', personal: '#a855f7', other: '#94a3b8',
+  family: '#ea580c', kids: '#eab308', household: '#65a30d', personal: '#a855f7', other: '#94a3b8',
 }
 
 export interface ReportPicture {

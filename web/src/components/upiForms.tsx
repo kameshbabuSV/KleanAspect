@@ -2,33 +2,54 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, Copy, FileSpreadsheet, Lock }
 import { useMemo, useRef, useState } from 'react'
 import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
-import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, type ParsedRow, type ParseResult } from '../lib/upi'
+import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, type ParsedRow, type ParseResult } from '../lib/upi'
+import { choiceFrom, choiceInfo, choiceLabel, notSpendingChoices, spendingChoices, storeChoice, type Choice, type ChoiceInfo } from '../lib/categories'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { useStore, type UpiImportRow } from '../store/AppStore'
-import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
+import type { Id, ISODate, ReviewStatus } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
 import { PasswordInput } from './PasswordFields'
 import { Badge, Button, Field, Input, Modal, MoneyInput, Select, cx } from './ui'
 
-export function CategorySelect({ value, onChange, className, compact }: { value: UpiCategory; onChange: (c: UpiCategory) => void; className?: string; compact?: boolean }) {
+/** The app's one category list as a dropdown: spending categories, then the not-spending choices. */
+export function CategorySelect({ value, onChange, className, compact }: { value: Choice; onChange: (c: Choice) => void; className?: string; compact?: boolean }) {
   return (
     <Select
       value={value}
-      onChange={(e) => onChange(e.target.value as UpiCategory)}
+      onChange={(e) => onChange(e.target.value as Choice)}
       className={cx(compact && '!py-1 !text-xs', value === 'uncategorized' && 'ring-amber-300', className)}
       aria-label="Category"
     >
-      {upiCategories.map((c) => (
-        <option key={c.value} value={c.value}>
-          {c.label}
-        </option>
-      ))}
+      {value === 'uncategorized' && <option value="uncategorized">Not sorted yet</option>}
+      <ChoiceOptions />
     </Select>
   )
 }
 
+/** <option>s for every category, grouped. */
+export function ChoiceOptions() {
+  return (
+    <>
+      <optgroup label="Spending">
+        {spendingChoices.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="Not spending">
+        {notSpendingChoices.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </optgroup>
+    </>
+  )
+}
+
 /** Status a row gets when the user saves it from a preview or form. */
-function savedStatus(direction: 'debit' | 'credit', category: UpiCategory): ReviewStatus {
+function savedStatus(direction: 'debit' | 'credit', category: Choice): ReviewStatus {
   if (direction === 'credit') return 'excluded'
   return category === 'uncategorized' ? 'needs-review' : 'confirmed'
 }
@@ -37,7 +58,7 @@ function savedStatus(direction: 'debit' | 'credit', category: UpiCategory): Revi
 
 interface RowState {
   include: boolean
-  category: UpiCategory
+  category: Choice
   /** The user picked the category (vs. accepting the suggestion). */
   changed: boolean
   remember: boolean
@@ -45,21 +66,6 @@ interface RowState {
   forUserId?: Id
   /** "What was this for?" — asked when there's no category. */
   note: string
-}
-
-const categoryEmoji: Partial<Record<UpiCategory, string>> = {
-  food: '🍔',
-  groceries: '🛒',
-  pharmacy: '💊',
-  fuel: '⛽',
-  shopping: '🛍️',
-  bills: '💡',
-  healthcare: '🩺',
-  entertainment: '🎬',
-  household: '🏠',
-  personal: '👤',
-  sip: '📈',
-  transfers: '🔁',
 }
 
 /**
@@ -101,7 +107,7 @@ function ReviewOneByOne({
     const canFor = shared && canSetUpiFor(current)
     const forUser = forOf(current.key)
     const usual = canFor && forUser === paidBy ? usualFor(raw, current.merchantNormalised, paidBy) : undefined
-    const choose = (category: UpiCategory) => {
+    const choose = (category: Choice) => {
       set(current.key, { category, changed: true, include: true })
       // "Always use": the same merchant's other payments in the queue get it too, and are skipped.
       if (st.remember) {
@@ -172,26 +178,30 @@ function ReviewOneByOne({
         </label>
 
         <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">Tap a category</p>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {upiCategories
-            .filter((c) => c.value !== 'uncategorized')
-            .map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                onClick={() => choose(c.value)}
-                className={cx(
-                  'flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center text-xs font-medium leading-tight transition active:scale-95',
-                  st.changed && st.category === c.value ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-700 hover:border-brand-300',
-                )}
-              >
-                <span className="text-lg" aria-hidden>
-                  {categoryEmoji[c.value]}
-                </span>
-                {c.label}
-              </button>
-            ))}
-        </div>
+        {[spendingChoices, notSpendingChoices].map((list: ChoiceInfo[], i) => (
+          <div key={i}>
+            {i === 1 && <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">Or not spending</p>}
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {list.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  onClick={() => choose(c.value)}
+                  title={c.hint}
+                  className={cx(
+                    'flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center text-xs font-medium leading-tight transition active:scale-95',
+                    st.changed && st.category === c.value ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-700 hover:border-brand-300',
+                  )}
+                >
+                  <span className="text-lg" aria-hidden>
+                    {c.emoji}
+                  </span>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
 
         <Input value={st.note} onChange={(e) => set(current.key, { note: e.target.value })} placeholder="Not sure? Note what it was for" aria-label="What was this for?" className="mt-3" />
         <div className="mt-3 flex gap-2">
@@ -262,7 +272,7 @@ function ReviewOneByOne({
                       ? 'Money received'
                       : unsorted
                         ? 'Needs a category'
-                        : `${categoryEmoji[st.category] ?? ''} ${upiCategoryLabel[st.category]}`}
+                        : `${choiceInfo(st.category).emoji} ${choiceLabel(st.category)}`}
                   {shared && forOf(r.key) !== paidBy ? ` · for ${name(forOf(r.key))}` : ''}
                 </span>
               </button>
@@ -279,7 +289,7 @@ function ReviewOneByOne({
 }
 
 /** Categories offered as quick chips on a card, after the card's own suggestion. */
-const quickCategories: UpiCategory[] = ['food', 'groceries', 'shopping', 'personal', 'transfers']
+const quickCategories: Choice[] = ['food', 'groceries', 'shopping', 'family', 'transfers']
 
 /**
  * Phones and tablets: the whole statement as cards, scrolled up and down only. Payments to the same
@@ -344,7 +354,8 @@ function ReviewCards({
     const dates = g.list.map((r) => r.date).sort()
     const canFor = shared && g.list.some((r) => canSetUpiFor(r))
     const forUser = forOf(first.key)
-    const suggestion = first.suggestion.category !== 'uncategorized' ? [first.suggestion.category] : []
+    const suggested = choiceFrom(raw, first.suggestion.category, first.suggestion.subcategoryId)
+    const suggestion = suggested !== 'uncategorized' ? [suggested] : []
     const chips = [...new Set([...(category && category !== 'uncategorized' ? [category] : []), ...suggestion, ...quickCategories])].slice(0, 5)
     const setAll = (patch: Partial<RowState>) => g.list.forEach((r) => set(r.key, patch))
     return (
@@ -385,24 +396,18 @@ function ReviewCards({
                 category === c ? 'border-brand-500 bg-brand-600 font-medium text-white' : 'border-slate-200 bg-white text-slate-700',
               )}
             >
-              <span aria-hidden>{categoryEmoji[c]}</span>
-              {upiCategoryLabel[c]}
+              <span aria-hidden>{choiceInfo(c).emoji}</span>
+              {choiceLabel(c)}
             </button>
           ))}
           <Select
             value=""
-            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true })}
+            onChange={(e) => e.target.value && setAll({ category: e.target.value as Choice, changed: true })}
             aria-label={`More categories for ${g.merchant}`}
             className="!w-auto !rounded-full !py-1 !text-[13px]"
           >
-            <option value="">{category && !chips.includes(category) && category !== 'uncategorized' ? upiCategoryLabel[category] : 'More…'}</option>
-            {upiCategories
-              .filter((c) => c.value !== 'uncategorized')
-              .map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
+            <option value="">{category && !chips.includes(category) && category !== 'uncategorized' ? choiceLabel(category) : 'More…'}</option>
+            <ChoiceOptions />
           </Select>
         </div>
 
@@ -503,7 +508,7 @@ function ReviewCards({
                       {g.list.length > 1 && <span className="font-normal text-slate-500"> ×{g.list.length}</span>}
                     </p>
                     <p className="truncate text-xs text-slate-500">
-                      {categoryEmoji[st.category]} {upiCategoryLabel[st.category]}
+                      {choiceInfo(st.category).emoji} {choiceLabel(st.category)}
                       {shared && forOf(g.list[0].key) !== paidBy ? ` · for ${name(forOf(g.list[0].key))}` : ''}
                     </p>
                   </div>
@@ -584,7 +589,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
           r.key,
           {
             include: !r.duplicate,
-            category: r.suggestion.category,
+            category: choiceFrom(raw, r.suggestion.category, r.suggestion.subcategoryId),
             changed: false,
             remember: false,
             note: '',
@@ -652,6 +657,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
     const toSave: UpiImportRow[] = included.map((r) => {
       const st = state[r.key]
       const payer = isPrivate ? raw.currentUserId : paidBy
+      const stored = storeChoice(st.category)
       return {
         date: r.date,
         time: r.time,
@@ -661,7 +667,8 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         accountLabel: r.accountLabel,
         amount: r.amount,
         direction: r.direction,
-        category: st.category,
+        category: stored.category,
+        subcategoryId: stored.subcategoryId ?? undefined,
         categorySource: st.changed ? 'manual' : r.suggestion.source,
         categoryReason: st.changed ? undefined : r.suggestion.reason,
         reviewStatus: savedStatus(r.direction, st.category),
@@ -675,7 +682,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
     })
     importUpiTransactions(fileName, toSave)
     // Only merchants the user explicitly chose to remember become rules.
-    const remembered = new Map<string, UpiCategory>()
+    const remembered = new Map<string, Choice>()
     for (const r of included) if (state[r.key].remember && state[r.key].category !== 'uncategorized') remembered.set(r.merchantNormalised, state[r.key].category)
     remembered.forEach((category, key) => rememberMerchant(key, category))
     onClose()
@@ -847,7 +854,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
   const [merchant, setMerchant] = useState('')
   const [amount, setAmount] = useState<number | ''>('')
   const [direction, setDirection] = useState<'debit' | 'credit'>('debit')
-  const [category, setCategory] = useState<UpiCategory | null>(null)
+  const [category, setCategory] = useState<Choice | null>(null)
   const [reference, setReference] = useState('')
   const [note, setNote] = useState('')
   const [paidBy, setPaidBy] = useState(raw.currentUserId)
@@ -857,7 +864,9 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
 
   const key = merchant.trim() ? normaliseMerchant(merchant) : ''
   const suggestion = key ? categorise({ merchantNormalised: key, merchantRaw: merchant, direction }, raw.merchantMappings) : null
-  const chosen = category ?? suggestion?.category ?? 'uncategorized'
+  const suggested = suggestion ? choiceFrom(raw, suggestion.category, suggestion.subcategoryId) : 'uncategorized'
+  const chosen = category ?? suggested
+  const stored = storeChoice(chosen)
 
   const submit = () => {
     if (!merchant.trim()) return setError('Enter who you paid.')
@@ -870,7 +879,8 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
       upiReference: reference.replace(/\D/g, '') || undefined,
       amount,
       direction,
-      category: chosen,
+      category: stored.category,
+      subcategoryId: stored.subcategoryId ?? undefined,
       categorySource: category ? 'manual' : (suggestion?.source ?? 'unresolved'),
       categoryReason: category ? undefined : suggestion?.reason,
       reviewStatus: savedStatus(direction, chosen),
@@ -899,7 +909,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Paid to" className="sm:col-span-2" hint={suggestion && !category ? `Suggested: ${upiCategoryLabel[suggestion.category]} — ${suggestion.reason}` : undefined}>
+        <Field label="Paid to" className="sm:col-span-2" hint={suggestion && !category ? `Suggested: ${choiceLabel(suggested)} — ${suggestion.reason}` : undefined}>
           <Input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="e.g. Sri Lakshmi Stores or swiggy@icici" autoFocus />
         </Field>
         <Field label="Amount">
@@ -942,7 +952,7 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
         {category && category !== 'uncategorized' && key && (
           <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 rounded border-slate-300" />
-            Always suggest {upiCategoryLabel[category]} for “{key}”
+            Always suggest {choiceLabel(category)} for “{key}”
           </label>
         )}
       </div>
@@ -952,12 +962,12 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
 }
 
 /** Small "Remember this merchant?" prompt shown after a category change in the list. */
-export function RememberPrompt({ merchantKey, category, onDone }: { merchantKey: string; category: UpiCategory; onDone: () => void }) {
+export function RememberPrompt({ merchantKey, category, onDone }: { merchantKey: string; category: Choice; onDone: () => void }) {
   const { rememberMerchant } = useStore()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-brand-100 bg-brand-50/60 px-5 py-2.5 text-sm">
       <span className="text-slate-700">
-        Always suggest <strong>{upiCategoryLabel[category]}</strong> for <strong>{merchantKey}</strong>?
+        Always suggest <strong>{choiceLabel(category)}</strong> for <strong>{merchantKey}</strong>?
       </span>
       <span className="flex gap-2">
         <Button

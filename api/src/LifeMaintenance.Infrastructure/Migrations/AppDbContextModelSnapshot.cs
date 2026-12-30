@@ -348,6 +348,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<string>("SubcategoryId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("subcategory_id");
+
                     b.HasKey("AccountId", "Id")
                         .HasName("pk_bills");
 
@@ -904,6 +909,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("merchant_key");
+
+                    b.Property<string>("SubcategoryId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("subcategory_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

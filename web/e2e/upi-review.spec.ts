@@ -24,10 +24,10 @@ test('an import opens as cards: repeat merchants share one card and one tap sets
   await amazon.getByLabel('Remember for AMAZON').check()
 
   const rajesh = cards.getByTestId('review-card').filter({ hasText: 'RAJESH KUMAR' })
-  await rajesh.getByRole('button', { name: /Personal/ }).click()
+  await rajesh.getByRole('button', { name: /Family support/ }).click()
   await expect(cards).toContainText('All sorted')
   // Recognised merchants are one line each, repeat ones counted.
-  await expect(cards.getByRole('listitem').filter({ hasText: 'ZOMATO ×2' })).toContainText('Food & Dining')
+  await expect(cards.getByRole('listitem').filter({ hasText: 'ZOMATO ×2' })).toContainText('Food & dining')
 
   await dialog.getByRole('button', { name: 'Save 10 payments' }).click()
   await expect(dialog).toBeHidden()
@@ -41,7 +41,7 @@ test('an import can be sorted one payment at a time', async ({ page }) => {
   await expect(step).toContainText('1 of 3 to sort')
   await expect(step).toContainText('RAJESH KUMAR')
   await expect(step).toContainText('₹1,200')
-  await step.getByRole('button', { name: /Personal/ }).click()
+  await step.getByRole('button', { name: /Family support/ }).click()
 
   // "Always use" fills in the merchant's other payment too, so it isn't asked again.
   await expect(step).toContainText('2 of 3 to sort')
@@ -52,7 +52,7 @@ test('an import can be sorted one payment at a time', async ({ page }) => {
   // Done: the short list, everything sorted.
   const list = dialog.getByTestId('review-list')
   await expect(list).toContainText('All sorted')
-  await expect(list.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' })).toContainText('Personal')
+  await expect(list.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' })).toContainText('Family support')
   await expect(list.getByRole('listitem').filter({ hasText: 'AMAZON' })).toHaveCount(2)
   for (const row of await list.getByRole('listitem').filter({ hasText: 'AMAZON' }).all()) await expect(row).toContainText('Shopping')
 

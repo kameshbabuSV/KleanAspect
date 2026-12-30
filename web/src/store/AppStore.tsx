@@ -9,6 +9,7 @@ import { nextRenewal, previousRenewal } from '../lib/recurrence'
 import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
+import { storeChoice, type Choice } from '../lib/categories'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
 import { deleteReceipt } from '../lib/receipts'
@@ -250,8 +251,8 @@ interface Store {
   /** Record money received from a member as them paying you back. */
   recordUpiRepayment(txId: Id, fromUserId: Id): void
   /** Remembers merchant → category for future imports, and applies it to rows of that merchant still waiting for review. */
-  rememberMerchant(merchantKey: string, category: UpiCategory): void
-  updateMerchantMapping(id: Id, patch: Partial<Pick<MerchantMapping, 'category' | 'isActive'>>): void
+  rememberMerchant(merchantKey: string, choice: Choice): void
+  updateMerchantMapping(id: Id, patch: Partial<Pick<MerchantMapping, 'category' | 'subcategoryId' | 'isActive'>>): void
   deleteMerchantMapping(id: Id): void
   /** Records a contribution or withdrawal. A goal that reaches its target is marked completed. */
   addSavingsTransaction(tx: Omit<SavingsTransaction, 'id'>): void
@@ -1026,7 +1027,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         // A new category drops a subcategory from another one.
         else if (patch.category && patch.category !== t.category && t.subcategoryId) next.subcategoryId = undefined
         if (patch.isPrivate !== undefined && t.paidByUserId !== s.currentUserId) next.isPrivate = t.isPrivate
-        if (patch.category && patch.category !== t.category) {
+        if ((patch.category && patch.category !== t.category) || (subcategoryId !== undefined && next.subcategoryId !== t.subcategoryId && !!patch.category)) {
           next.categorySource = 'manual'
           next.categoryReason = undefined
         }
@@ -1284,24 +1285,26 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [setRaw])
 
-  const rememberMerchant = useCallback((merchantKey: string, category: UpiCategory) => {
+  const rememberMerchant = useCallback((merchantKey: string, choice: Choice) => {
+    const { category, subcategoryId: sub } = storeChoice(choice)
+    const subcategoryId = sub ?? undefined
     setRaw((s) => {
       const now = stamp()
       const existing = s.merchantMappings.find((m) => m.merchantKey === merchantKey)
       const merchantMappings = existing
-        ? s.merchantMappings.map((m) => (m.id === existing.id ? { ...m, category, isActive: true, updatedAt: now } : m))
-        : [...s.merchantMappings, { id: newId('mm'), merchantKey, category, isActive: true, createdByUserId: s.currentUserId, createdAt: now, updatedAt: now }]
+        ? s.merchantMappings.map((m) => (m.id === existing.id ? { ...m, category, subcategoryId, isActive: true, updatedAt: now } : m))
+        : [...s.merchantMappings, { id: newId('mm'), merchantKey, category, subcategoryId, isActive: true, createdByUserId: s.currentUserId, createdAt: now, updatedAt: now }]
       // The user just stated what this merchant is: settle its rows that were still waiting.
       const upiTransactions = s.upiTransactions.map((t) =>
         t.merchantNormalised === merchantKey && t.reviewStatus === 'needs-review' && t.direction === 'debit'
-          ? { ...t, category, categorySource: 'user-mapping' as const, categoryReason: `Your rule for "${merchantKey}"`, reviewStatus: 'confirmed' as const }
+          ? { ...t, category, subcategoryId, categorySource: 'user-mapping' as const, categoryReason: `Your rule for "${merchantKey}"`, reviewStatus: 'confirmed' as const }
           : t,
       )
       return { ...s, merchantMappings, upiTransactions }
     })
   }, [setRaw])
 
-  const updateMerchantMapping = useCallback((id: Id, patch: Partial<Pick<MerchantMapping, 'category' | 'isActive'>>) => {
+  const updateMerchantMapping = useCallback((id: Id, patch: Partial<Pick<MerchantMapping, 'category' | 'subcategoryId' | 'isActive'>>) => {
     setRaw((s) => ({ ...s, merchantMappings: s.merchantMappings.map((m) => (m.id === id ? { ...m, ...patch, updatedAt: stamp() } : m)) }))
   }, [setRaw])
 

@@ -5,7 +5,8 @@ import { defaultOnBehalf } from '../lib/settle'
 import { useState, type ReactNode } from 'react'
 import { formatDate, formatDateLong } from '../lib/dates'
 import { dateRange, missedInstalments } from '../lib/sip'
-import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel, subscriptionCategoryLabel } from '../lib/format'
+import { frequencyLabel, money, paymentMethodLabel, subscriptionCategoryLabel } from '../lib/format'
+import { billCategoryFor, billPlanCategory, billSub, planCategories, subcategoriesOf, type PlanCategory } from '../lib/plan'
 import { goalSaved, pastDueDates, pastRenewals, PAST_MONTHS, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import type {
@@ -185,12 +186,18 @@ export function NotificationTimeField({
   )
 }
 
+/** Bills can be in any category but Subscriptions (they have their own page). */
+const billChoices = planCategories.filter((c) => c.value !== 'subscriptions')
+
 export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean; onClose: () => void; bill?: Bill; onSaved?: (id: Id) => void }) {
   const { raw, today, saveBill } = useStore()
   const members = useMembers()
 
   const [name, setName] = useState(bill?.name ?? '')
-  const [category, setCategory] = useState<BillCategory>(bill?.category ?? 'utilities')
+  // The app's one category list (Monthly budget categories), with an optional subcategory.
+  const [planCat, setPlanCat] = useState<PlanCategory>(() => (bill ? billPlanCategory(raw, bill) : 'utilities'))
+  const [sub, setSub] = useState(() => (bill && billSub(bill) !== billPlanCategory(raw, bill) ? billSub(bill) : ''))
+  const category: BillCategory = billCategoryFor(raw, sub || planCat)
   const [amountType, setAmountType] = useState<'fixed' | 'variable'>(bill?.amountType ?? 'fixed')
   const [amount, setAmount] = useState<number | ''>(bill?.amount ?? '')
   const [frequency, setFrequency] = useState<Frequency>(bill?.recurrence.frequency ?? 'monthly')
@@ -237,6 +244,7 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
       {
         name: name.trim(),
         category,
+        subcategoryId: sub || planCat,
         amountType,
         amount,
         recurrence: { frequency, startDate, intervalDays: frequency === 'custom' ? Number(intervalDays) : undefined },
@@ -285,13 +293,25 @@ export function BillFormModal({ open, onClose, bill, onSaved }: { open: boolean;
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. House rent" autoFocus />
         </Field>
         <Field label="Category">
-          <Select value={category} onChange={(e) => setCategory(e.target.value as BillCategory)}>
-            {Object.entries(billCategoryLabel).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </Select>
+          <div className="flex gap-2">
+            <Select value={planCat} onChange={(e) => (setPlanCat(e.target.value as PlanCategory), setSub(''))} aria-label="Category">
+              {billChoices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+            {subcategoriesOf(raw, planCat).length > 0 && (
+              <Select value={sub} onChange={(e) => setSub(e.target.value)} aria-label="Subcategory" className={cx(!sub && 'text-slate-400')}>
+                <option value="">Any kind</option>
+                {subcategoriesOf(raw, planCat).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
         </Field>
         <Field label="Amount type">
           <Select value={amountType} onChange={(e) => setAmountType(e.target.value as 'fixed' | 'variable')}>

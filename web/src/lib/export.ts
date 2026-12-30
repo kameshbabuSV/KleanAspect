@@ -3,7 +3,6 @@ import type { AppData, Id } from "../types";
 import { formatDateLong, formatMonth } from "./dates";
 import { downloadXlsx, excelFileName, type SheetSpec } from "./xlsx";
 import {
-  billCategoryLabel,
   documentTypeLabel,
   frequencyLabel,
   maintenanceTypeLabel,
@@ -21,11 +20,11 @@ import {
   countsAsSpending,
   reviewStatusLabel,
   spendingPeriods,
-  upiCategories,
-  upiCategoryLabel,
   weekStartOf,
   type Grouping,
 } from "./upi";
+import { allChoices, choiceFrom, choiceLabel, choiceOf } from "./categories";
+import { billCategoryName } from "./plan";
 
 export type CsvValue = string | number | boolean | null | undefined;
 
@@ -184,7 +183,7 @@ export function exportBills(data: AppData, today: string) {
     ],
     data.bills.map((b) => [
       b.name,
-      billCategoryLabel[b.category],
+      billCategoryName(data, b),
       b.amount,
       nice(b.amountType),
       b.recurrence.frequency === "custom"
@@ -504,7 +503,7 @@ export function exportUpiTransactions(
         t.merchantRaw,
         t.amount,
         t.direction === "credit" ? "Money in" : "Money out",
-        upiCategoryLabel[t.category],
+        choiceLabel(choiceOf(data, t)),
         categorySourceLabel[t.categorySource],
         reviewStatusLabel[t.reviewStatus],
         t.upiReference,
@@ -522,7 +521,7 @@ export function exportMerchantRules(data: AppData, today: string) {
     ["Merchant", "Category", "Active", "Created", "Updated"],
     data.merchantMappings.map((m) => [
       m.merchantKey,
-      upiCategoryLabel[m.category],
+      choiceLabel(choiceFrom(data, m.category, m.subcategoryId)),
       m.isActive,
       m.createdAt.slice(0, 10),
       m.updatedAt.slice(0, 10),
@@ -542,8 +541,8 @@ export function exportSpendingSummary(
   to: string,
   grouping: Grouping,
 ) {
-  const periods = spendingPeriods(data.upiTransactions, from, to, grouping);
-  const cats = upiCategories.filter(
+  const periods = spendingPeriods(data.upiTransactions, from, to, grouping, (t) => choiceOf(data, t));
+  const cats = allChoices.filter(
     (c) =>
       c.value !== "transfers" && periods.some((p) => p.byCategory[c.value]),
   );
@@ -629,7 +628,7 @@ export function exportUpiRange(data: AppData, from: string, to: string) {
         t.merchantRaw,
         t.amount,
         t.direction === "credit" ? "Money in" : "Money out",
-        upiCategoryLabel[t.category],
+        choiceLabel(choiceOf(data, t)),
         reviewStatusLabel[t.reviewStatus],
         countsAsSpending(t) ? "Yes" : "No",
         t.upiReference,

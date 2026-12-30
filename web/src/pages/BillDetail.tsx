@@ -1,4 +1,5 @@
 import { Archive, ArrowLeft, CalendarClock, CreditCard, History, Landmark, Pause, Pencil, Play, SearchX, ShieldCheck, Smartphone } from 'lucide-react'
+import { billCategoryName } from '../lib/plan'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Bill } from '../types'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -6,7 +7,7 @@ import { BillFormModal, OccurrenceEditModal, PaymentModal } from '../components/
 import { Badge, Button, Card, CardHeader, DeleteButton, EmptyState, Person, StatCard, Tabs, useConfirm, PrivateMark, ProgressBar } from '../components/ui'
 import { loanStatus } from '../lib/loans'
 import { addDays, formatDate, relativeDay } from '../lib/dates'
-import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel } from '../lib/format'
+import { frequencyLabel, money, paymentMethodLabel } from '../lib/format'
 import { allOccurrenceViews, billMonthlyEquivalent, nextDueFor, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import { billDeleteConfirm, OccurrenceTable, PaymentHistory } from './Bills'
@@ -62,7 +63,7 @@ export function BillDetail() {
             {bill.isPrivate && <PrivateMark />}
           </h1>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Badge>{billCategoryLabel[bill.category]}</Badge>
+            <Badge>{billCategoryName(data, bill)}</Badge>
             <Badge>{bill.recurrence.frequency === 'custom' ? `Every ${bill.recurrence.intervalDays} days` : frequencyLabel[bill.recurrence.frequency]}</Badge>
             <Badge tone={bill.amountType === 'variable' ? 'violet' : 'slate'}>{bill.amountType === 'variable' ? 'Variable amount' : 'Fixed amount'}</Badge>
             {bill.status !== 'active' && <Badge tone="amber">{bill.status === 'paused' ? 'Paused' : 'Archived'}</Badge>}

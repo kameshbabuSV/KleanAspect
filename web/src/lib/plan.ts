@@ -1,4 +1,4 @@
-import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
+import type { AppData, Bill, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategory, UpiCategory, UpiTransaction } from '../types'
 import { endOfMonth, formatDate, formatMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
 import { allOccurrenceViews } from './selectors'
@@ -21,6 +21,8 @@ export type PlanCategory =
   | 'loans'
   | 'insurance'
   | 'education'
+  | 'family'
+  | 'kids'
   | 'subscriptions'
   | 'entertainment'
   | 'household'
@@ -54,6 +56,8 @@ export const planCategories: PlanCategoryInfo[] = [
   { value: 'loans', label: 'Loans & cards', noun: 'loans and cards', emoji: '🏦', color: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-700', subs: [['emi', 'Loan EMIs'], ['card', 'Credit card bills']], tip: 'Check whether the card bill had spends that belong in other categories.' },
   { value: 'insurance', label: 'Insurance', noun: 'insurance', emoji: '🛡️', color: 'bg-blue-500', soft: 'bg-blue-50 text-blue-700', subs: [['health', 'Health'], ['life', 'Life'], ['vehicle', 'Vehicle']], tip: 'Yearly premiums land in one month; plan for them ahead.' },
   { value: 'education', label: 'Education', noun: 'education', emoji: '🎓', color: 'bg-teal-600', soft: 'bg-teal-50 text-teal-700', subs: [['fees', 'School & college fees'], ['tuition', 'Tuition & classes'], ['books', 'Books & supplies']], tip: 'Term fees come in bursts; spread them across months in the plan.' },
+  { value: 'family', label: 'Family support', noun: 'family support', emoji: '👪', color: 'bg-orange-600', soft: 'bg-orange-50 text-orange-800', subs: [['parents', 'Parents'], ['siblings', 'Brothers & sisters'], ['relatives', 'Relatives'], ['functions', 'Functions & gifts']], tip: 'Money sent home is a commitment; plan it like a bill.' },
+  { value: 'kids', label: 'Kids & childcare', noun: 'kids and childcare', emoji: '🧸', color: 'bg-yellow-500', soft: 'bg-yellow-50 text-yellow-800', subs: [['daycare', 'Daycare & nanny'], ['baby', 'Diapers & baby food'], ['clothes', 'Clothes & toys'], ['activities', 'Classes & activities']], tip: 'Kids’ costs grow quietly; check the plan every few months.' },
   { value: 'subscriptions', label: 'Subscriptions', noun: 'subscriptions', emoji: '📺', color: 'bg-fuchsia-500', soft: 'bg-fuchsia-50 text-fuchsia-700', subs: [], tip: 'Any subscription nobody used this month?' },
   { value: 'entertainment', label: 'Entertainment', noun: 'entertainment', emoji: '🎬', color: 'bg-pink-500', soft: 'bg-pink-50 text-pink-700', subs: [['movies', 'Movies & events'], ['outings', 'Outings & trips'], ['hobbies', 'Hobbies']], tip: 'Pick one big outing a month and enjoy it guilt-free.' },
   { value: 'household', label: 'Household', noun: 'household', emoji: '🧹', color: 'bg-lime-600', soft: 'bg-lime-50 text-lime-800', subs: [['help', 'Domestic help'], ['repairs', 'Repairs'], ['furniture', 'Furniture & appliances'], ['cleaning', 'Cleaning supplies']], tip: 'One-off repairs happen. Keep a small buffer for them.' },
@@ -92,6 +96,8 @@ export const planToUpi: Record<PlanCategory, UpiCategory> = {
   loans: 'bills',
   insurance: 'bills',
   education: 'personal',
+  family: 'personal',
+  kids: 'personal',
   subscriptions: 'entertainment',
   entertainment: 'entertainment',
   household: 'household',
@@ -109,6 +115,39 @@ const billToPlan: Record<BillCategory, [PlanCategory, string?]> = {
   insurance: ['insurance'],
   education: ['education', 'education.fees'],
   other: ['other'],
+}
+
+/** A bill's budget category or subcategory id: the one chosen, or what its older bill category means. */
+export function billSub(b: Pick<Bill, 'category' | 'subcategoryId'>): string {
+  if (b.subcategoryId) return b.subcategoryId
+  const [category, sub] = billToPlan[b.category] ?? ['other']
+  return sub ?? category
+}
+
+/** Where a bill's payments land in the Monthly budget. */
+export function billPlanCategory(data: Pick<AppData, 'subcategories'>, b: Pick<Bill, 'category' | 'subcategoryId'>): PlanCategory {
+  return categoryOfSub(data, billSub(b)) ?? (billToPlan[b.category] ?? ['other'])[0]
+}
+
+/** A bill's category name, from the app's one list. */
+export const billCategoryName = (data: Pick<AppData, 'subcategories'>, b: Pick<Bill, 'category' | 'subcategoryId'>) => planCategory[billPlanCategory(data, b)].label
+
+/** The older bill category for a budget category or subcategory (kept for the server; loans and cards get their own forms). */
+export function billCategoryFor(data: Pick<AppData, 'subcategories'>, sub: string): BillCategory {
+  switch (categoryOfSub(data, sub)) {
+    case 'housing':
+      return 'housing'
+    case 'utilities':
+      return sub === 'utilities.mobile' ? 'mobile' : sub === 'utilities.internet' ? 'internet' : 'utilities'
+    case 'loans':
+      return sub === 'loans.card' ? 'credit-card' : 'loan'
+    case 'insurance':
+      return 'insurance'
+    case 'education':
+      return 'education'
+    default:
+      return 'other'
+  }
 }
 
 const subscriptionLabel: Record<SubscriptionCategory, string> = {
@@ -200,7 +239,9 @@ export function spendsIn(data: AppData, month: string): Spend[] {
     if (!inMonth(p.paidOn)) continue
     if (p.itemKind === 'bill') {
       const b = bills.get(p.itemId)
-      const [category, subId] = b ? billToPlan[b.category] : (['other'] as [PlanCategory])
+      const category = b ? billPlanCategory(data, b) : 'other'
+      const sub = b ? billSub(b) : undefined
+      const subId = sub && sub !== category ? sub : undefined
       out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill' })
     } else {
       const s = subs.get(p.itemId)

@@ -39,7 +39,7 @@ public static class BudgetAlerts
     {
         ["housing"] = "Housing", ["utilities"] = "Bills & utilities", ["groceries"] = "Groceries", ["food"] = "Food & dining",
         ["transport"] = "Fuel & travel", ["shopping"] = "Shopping", ["health"] = "Health", ["loans"] = "Loans & cards",
-        ["insurance"] = "Insurance", ["education"] = "Education", ["subscriptions"] = "Subscriptions", ["entertainment"] = "Entertainment",
+        ["insurance"] = "Insurance", ["education"] = "Education", ["family"] = "Family support", ["kids"] = "Kids & childcare", ["subscriptions"] = "Subscriptions", ["entertainment"] = "Entertainment",
         ["household"] = "Household", ["personal"] = "Personal care", ["other"] = "Other",
     };
 
@@ -93,7 +93,7 @@ public static class BudgetAlerts
         foreach (var p in d.Payments.Where(p => In(p.PaidOn)))
         {
             if (p.ItemKind == PaymentItemKind.Subscription) Add("subscriptions", p.Amount);
-            else Add(bills.TryGetValue(p.ItemId, out var b) ? BillToPlan(b.Category) : "other", p.Amount);
+            else Add(bills.TryGetValue(p.ItemId, out var b) ? CategoryOfSub(d, b.SubcategoryId) ?? BillToPlan(b.Category) : "other", p.Amount);
         }
         var fuel = d.FuelLogs.Where(f => In(f.Date)).ToList();
         foreach (var f in fuel) Add("transport", f.TotalCost);

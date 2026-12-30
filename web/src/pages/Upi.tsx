@@ -20,6 +20,7 @@ import { ExportMenu } from "../components/ExportMenu";
 import { RowMenu } from "../components/RowMenu";
 import {
   CategorySelect,
+  ChoiceOptions,
   ImportStatementModal,
   RememberPrompt,
   UpiEntryModal,
@@ -54,12 +55,16 @@ import {
   categorySourceLabel,
   countsAsSpending,
   spendingByCategory,
-  upiCategories,
-  upiCategoryColor,
-  upiCategoryLabel,
 } from "../lib/upi";
+import {
+  choiceFrom,
+  choiceInfo,
+  choiceOf,
+  storeChoice,
+  type Choice,
+} from "../lib/categories";
 import { useStore } from "../store/AppStore";
-import type { Id, SettleEntry, UpiCategory, UpiTransaction } from "../types";
+import type { Id, SettleEntry, UpiTransaction } from "../types";
 
 type View = "review" | "all" | "excluded";
 
@@ -101,12 +106,12 @@ export function UpiPayments() {
   const [month, setMonth] = useState<string>(
     params.get("m") ?? today.slice(0, 7),
   );
-  const [category, setCategory] = useState<UpiCategory | "">("");
+  const [category, setCategory] = useState<Choice | "">("");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [selected, setSelected] = useState<Set<Id>>(new Set());
   const [prompt, setPrompt] = useState<{
     merchantKey: string;
-    category: UpiCategory;
+    category: Choice;
   } | null>(null);
 
   const months = useMemo(() => {
@@ -125,7 +130,7 @@ export function UpiPayments() {
     -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7),
   ); // Monday
   const monthList = all.filter((t) => t.date.startsWith(month));
-  const breakdown = spendingByCategory(monthList);
+  const breakdown = spendingByCategory(monthList, (t) => choiceOf(data, t));
   const monthTotal = breakdown.reduce((s, c) => s + c.total, 0);
 
   const q = query.trim().toUpperCase();
@@ -138,7 +143,7 @@ export function UpiPayments() {
           : true,
     )
     .filter((t) => view === "review" || !month || t.date.startsWith(month))
-    .filter((t) => !category || t.category === category)
+    .filter((t) => !category || choiceOf(data, t) === category)
     .filter(
       (t) =>
         !q ||
@@ -153,10 +158,10 @@ export function UpiPayments() {
         b.createdAt.localeCompare(a.createdAt),
     );
 
-  const changeCategory = (t: UpiTransaction, c: UpiCategory) => {
-    // Choosing a category is the user's confirmation (unless they chose "Uncategorized").
+  const changeCategory = (t: UpiTransaction, c: Choice) => {
+    // Choosing a category is the user's confirmation (unless they chose "Not sorted yet").
     updateUpiTransactions([t.id], {
-      category: c,
+      ...storeChoice(c),
       reviewStatus:
         t.direction === "credit"
           ? t.reviewStatus
@@ -170,7 +175,7 @@ export function UpiPayments() {
       (m) =>
         m.isActive &&
         m.merchantKey === t.merchantNormalised &&
-        m.category === c,
+        choiceFrom(data, m.category, m.subcategoryId) === c,
     );
     setPrompt(
       c !== "uncategorized" && t.direction === "debit" && !hasRule
@@ -190,9 +195,9 @@ export function UpiPayments() {
   const visibleIds = new Set(rows.map((t) => t.id));
   const ids = [...selected].filter((id) => visibleIds.has(id));
   const allSelected = rows.length > 0 && ids.length === rows.length;
-  const bulkCategory = (c: UpiCategory) => {
+  const bulkCategory = (c: Choice) => {
     updateUpiTransactions(ids, {
-      category: c,
+      ...storeChoice(c),
       reviewStatus: c === "uncategorized" ? "needs-review" : "confirmed",
     });
     setSelected(new Set());
@@ -398,16 +403,13 @@ export function UpiPayments() {
                   <Select
                     value={category}
                     onChange={(e) =>
-                      setCategory(e.target.value as UpiCategory | "")
+                      setCategory(e.target.value as Choice | "")
                     }
                     aria-label="Category"
                   >
                     <option value="">All categories</option>
-                    {upiCategories.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
+                    <option value="uncategorized">Not sorted yet</option>
+                    <ChoiceOptions />
                   </Select>
                 </div>
 
@@ -592,10 +594,10 @@ export function UpiPayments() {
                                 <span
                                   className={cx(
                                     "size-2.5 rounded-full",
-                                    upiCategoryColor[c.category],
+                                    choiceInfo(c.category).color,
                                   )}
                                 />
-                                {upiCategoryLabel[c.category]}
+                                {choiceInfo(c.category).label}
                                 <span className="text-xs text-slate-400">
                                   {c.count}
                                 </span>
@@ -608,7 +610,7 @@ export function UpiPayments() {
                               <div
                                 className={cx(
                                   "h-full rounded-full",
-                                  upiCategoryColor[c.category],
+                                  choiceInfo(c.category).color,
                                 )}
                                 style={{
                                   width: `${(c.total / monthTotal) * 100}%`,
@@ -677,7 +679,7 @@ function UpiRow({
   t: UpiTransaction;
   selected: boolean;
   onSelect: (on: boolean) => void;
-  onCategory: (c: UpiCategory) => void;
+  onCategory: (c: Choice) => void;
   onStatus: (s: UpiTransaction["reviewStatus"]) => void;
   onDelete: () => void;
   /** The Settle up entry made from this payment, if any. */
@@ -696,6 +698,7 @@ function UpiRow({
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
+  const choice = choiceOf(raw, t);
   const forUser =
     settleEntry?.kind === "expense" ? settleEntry.forUserId : t.paidByUserId;
   const forOther = forUser !== t.paidByUserId;
@@ -743,7 +746,7 @@ function UpiRow({
               items={[
                 t.reviewStatus !== "confirmed" &&
                   !credit &&
-                  t.category !== "uncategorized" && {
+                  choice !== "uncategorized" && {
                     label: "Confirm",
                     icon: Check,
                     onClick: () => onStatus("confirmed"),
@@ -759,7 +762,7 @@ function UpiRow({
                     icon: RotateCcw,
                     onClick: () =>
                       onStatus(
-                        t.category === "uncategorized"
+                        choice === "uncategorized"
                           ? "needs-review"
                           : "confirmed",
                       ),
@@ -777,7 +780,7 @@ function UpiRow({
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <CategorySelect
-            value={t.category}
+            value={choice}
             onChange={onCategory}
             compact
             className="!w-44"
@@ -857,7 +860,7 @@ function UpiRow({
             </button>
           </p>
         )}
-        {t.category === "uncategorized" ? (
+        {choice === "uncategorized" ? (
           <NoteInput value={t.note ?? ""} onSave={onNote} />
         ) : (
           t.note && <p className="mt-1 text-xs text-slate-500">{t.note}</p>
@@ -924,8 +927,14 @@ function MerchantRules() {
               </div>
               <div className="flex items-center gap-3">
                 <CategorySelect
-                  value={m.category}
-                  onChange={(c) => updateMerchantMapping(m.id, { category: c })}
+                  value={choiceFrom(data, m.category, m.subcategoryId)}
+                  onChange={(c) => {
+                    const stored = storeChoice(c);
+                    updateMerchantMapping(m.id, {
+                      category: stored.category,
+                      subcategoryId: stored.subcategoryId ?? undefined,
+                    });
+                  }}
                   compact
                   className="flex-1"
                 />

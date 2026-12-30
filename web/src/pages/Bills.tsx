@@ -1,4 +1,5 @@
 import { canManage, ownerOf } from '../lib/ownership'
+import { billCategoryName, billPlanCategory, planCategories } from '../lib/plan'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportBills, exportPayments } from '../lib/export'
 import { PaymentReceipt } from '../components/Receipts'
@@ -12,7 +13,7 @@ import { RowMenu } from '../components/RowMenu'
 import { ItemMenu } from '../components/ItemMenu'
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Person, PersonName, Select, StatusBadge, Tabs, cx, useConfirm, type ConfirmOptions, PrivateMark } from '../components/ui'
 import { addDays, diffDays, formatDate, formatDateLong, relativeDay, sameMonth } from '../lib/dates'
-import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel } from '../lib/format'
+import { frequencyLabel, money, paymentMethodLabel } from '../lib/format'
 import { allOccurrenceViews, nextDueFor, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import type { AppData, Bill } from '../types'
@@ -55,7 +56,7 @@ export function Bills() {
 
   const matches = (b: Bill) =>
     (!query || b.name.toLowerCase().includes(query.toLowerCase())) &&
-    (!category || b.category === category) &&
+    (!category || billPlanCategory(data, b) === category) &&
     (!responsible || b.responsibleUserId === responsible)
 
   const live = views.filter((v) => v.bill.status !== 'archived' && matches(v.bill))
@@ -119,11 +120,13 @@ export function Bills() {
           </div>
           <Select value={category} onChange={(e) => setCategory(e.target.value)} className="sm:w-44">
             <option value="">All categories</option>
-            {Object.entries(billCategoryLabel).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
+            {planCategories
+              .filter((c) => c.value !== 'subscriptions')
+              .map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
           </Select>
           <Select value={responsible} onChange={(e) => setResponsible(e.target.value)} className="sm:w-44">
             <option value="">Anyone responsible</option>
@@ -211,7 +214,7 @@ export function OccurrenceTable({
                     {v.bill.name}
                   </Link>
                   <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-                    {billCategoryLabel[v.bill.category]}
+                    {billCategoryName(data, v.bill)}
                   </div>
                   {/* Phones: the date and status sit under the name instead of in their own columns. */}
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs sm:hidden">
@@ -317,7 +320,7 @@ function BillTable({
                   </Link>
                   {b.isPrivate && <PrivateMark />}
                   <div className="mt-1 flex flex-wrap gap-1">
-                    <Badge>{billCategoryLabel[b.category]}</Badge>
+                    <Badge>{billCategoryName(data, b)}</Badge>
                     {b.status === 'paused' && <Badge tone="amber">Paused</Badge>}
                     {b.priority === 'high' && <Badge tone="rose">High priority</Badge>}
                   </div>

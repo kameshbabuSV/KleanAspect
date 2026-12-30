@@ -104,6 +104,8 @@ const letters = (s: string) => (s.match(/[A-Z]/g) ?? []).length
 
 export interface Suggestion {
   category: UpiCategory
+  /** From a remembered rule: the budget category the UPI one can't say (see lib/categories). */
+  subcategoryId?: string
   source: CategorySource
   reason: string
   reviewStatus: ReviewStatus
@@ -127,7 +129,7 @@ export function categorise(input: { merchantNormalised: string; merchantRaw: str
 
   // 1. A rule the household confirmed always wins.
   const mapping = mappings.find((m) => m.isActive && m.merchantKey === merchant)
-  if (mapping) return { category: mapping.category, source: 'user-mapping', reason: `Your rule for "${mapping.merchantKey}"`, reviewStatus: 'confirmed' }
+  if (mapping) return { category: mapping.category, subcategoryId: mapping.subcategoryId, source: 'user-mapping', reason: `Your rule for "${mapping.merchantKey}"`, reviewStatus: 'confirmed' }
 
   const selfHint = selfTransferHints.find((k) => hasKeyword(raw, k) || hasKeyword(merchant, k))
   if (selfHint)
@@ -551,11 +553,13 @@ export const countsAsSpending = (t: UpiTransaction) => t.reviewStatus === 'confi
 /** Everyday UPI spending: confirmed debits that aren't already counted as a bill or subscription payment, and aren't investments (SIP). */
 export const everydaySpending = (t: UpiTransaction) => countsAsSpending(t) && !t.linkedPaymentId && t.category !== 'sip'
 
-export function spendingByCategory(list: UpiTransaction[]): { category: UpiCategory; total: number; count: number }[] {
-  const totals = new Map<UpiCategory, { total: number; count: number }>()
+/** Confirmed spending per category; `keyOf` says which (the app's one list: lib/categories `choiceOf`). */
+export function spendingByCategory<K extends string = UpiCategory>(list: UpiTransaction[], keyOf: (t: UpiTransaction) => K = (t) => t.category as K): { category: K; total: number; count: number }[] {
+  const totals = new Map<K, { total: number; count: number }>()
   for (const t of list.filter(countsAsSpending)) {
-    const cur = totals.get(t.category) ?? { total: 0, count: 0 }
-    totals.set(t.category, { total: cur.total + t.amount, count: cur.count + 1 })
+    const k = keyOf(t)
+    const cur = totals.get(k) ?? { total: 0, count: 0 }
+    totals.set(k, { total: cur.total + t.amount, count: cur.count + 1 })
   }
   return [...totals.entries()].map(([category, v]) => ({ category, ...v })).sort((a, b) => b.total - a.total)
 }
@@ -570,7 +574,8 @@ export interface PeriodTotal {
   end: ISODate
   total: number
   count: number
-  byCategory: Partial<Record<UpiCategory, number>>
+  /** Keyed by the app's category (lib/categories `choiceOf`) when a key is given, else the UPI category. */
+  byCategory: Partial<Record<string, number>>
 }
 
 /** Monday of the week the date falls in. */
@@ -580,7 +585,7 @@ export const weekStartOf = (d: ISODate): ISODate => addDays(d, -((parseISO(d).ge
  * Confirmed spending between two dates (inclusive), grouped into Monday–Sunday weeks or calendar
  * months. Every period in the range is listed, including ones with nothing spent, so gaps show.
  */
-export function spendingPeriods(list: UpiTransaction[], from: ISODate, to: ISODate, grouping: Grouping): PeriodTotal[] {
+export function spendingPeriods(list: UpiTransaction[], from: ISODate, to: ISODate, grouping: Grouping, keyOf: (t: UpiTransaction) => string = (t) => t.category): PeriodTotal[] {
   if (from > to) return []
   const periods: PeriodTotal[] = []
   let start = grouping === 'week' ? weekStartOf(from) : startOfMonth(from)
@@ -595,7 +600,8 @@ export function spendingPeriods(list: UpiTransaction[], from: ISODate, to: ISODa
     if (!p) continue
     p.total += t.amount
     p.count++
-    p.byCategory[t.category] = (p.byCategory[t.category] ?? 0) + t.amount
+    const k = keyOf(t)
+    p.byCategory[k] = (p.byCategory[k] ?? 0) + t.amount
   }
   return periods
 }

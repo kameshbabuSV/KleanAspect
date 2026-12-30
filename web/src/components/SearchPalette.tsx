@@ -1,10 +1,11 @@
 import { documentNumberText } from '../lib/documents'
+import { billCategoryName } from '../lib/plan'
 import { Car, CreditCard, FileText, PiggyBank, Repeat, Search, Smartphone, StickyNote, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { formatDate } from '../lib/dates'
-import { billCategoryLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from '../lib/format'
-import { upiCategoryLabel } from '../lib/upi'
+import { householdDocumentKindLabel, money, subscriptionCategoryLabel } from '../lib/format'
+import { choiceLabel, choiceOf } from '../lib/categories'
 import { useStore } from '../store/AppStore'
 import { cx } from './ui'
 
@@ -57,7 +58,7 @@ function Palette({ onClose, pages }: { onClose: () => void; pages: PageLink[] })
 
     for (const p of pages) add({ key: `page:${p.to}`, icon: p.icon, title: p.label, detail: 'Page', href: p.to, group: 'Pages' }, q ? score(p.label) : -1)
     for (const b of data.bills)
-      add({ key: `b:${b.id}`, icon: CreditCard, title: b.name, detail: `${billCategoryLabel[b.category]} · ${money(b.amount)}${b.status !== 'active' ? ` · ${b.status}` : ''}`, href: `/bills/${b.id}`, group: 'Bills' }, score(b.name, b.notes, billCategoryLabel[b.category], b.loan?.lender, b.card?.issuer, b.payeeUpiId))
+      add({ key: `b:${b.id}`, icon: CreditCard, title: b.name, detail: `${billCategoryName(data, b)} · ${money(b.amount)}${b.status !== 'active' ? ` · ${b.status}` : ''}`, href: `/bills/${b.id}`, group: 'Bills' }, score(b.name, b.notes, billCategoryName(data, b), b.loan?.lender, b.card?.issuer, b.payeeUpiId))
     for (const s of data.subscriptions)
       add({ key: `s:${s.id}`, icon: Repeat, title: s.name, detail: `${subscriptionCategoryLabel[s.category]} · ${money(s.price)} · renews ${formatDate(s.nextRenewalDate)}`, href: `/subscriptions/${s.id}`, group: 'Subscriptions' }, score(s.name, s.notes))
     for (const v of data.vehicles)
@@ -74,7 +75,7 @@ function Palette({ onClose, pages }: { onClose: () => void; pages: PageLink[] })
       const r = score(t.merchantRaw, t.merchantNormalised, t.upiReference, t.note)
       if (r < 0) continue
       upiCount++
-      add({ key: `u:${t.id}`, icon: Smartphone, title: t.merchantRaw, detail: `${money(t.amount)} · ${formatDate(t.date)} · ${upiCategoryLabel[t.category]}`, href: `/upi?q=${encodeURIComponent(t.merchantNormalised)}&m=${t.date.slice(0, 7)}`, group: 'UPI payments' }, r + 1)
+      add({ key: `u:${t.id}`, icon: Smartphone, title: t.merchantRaw, detail: `${money(t.amount)} · ${formatDate(t.date)} · ${choiceLabel(choiceOf(data, t))}`, href: `/upi?q=${encodeURIComponent(t.merchantNormalised)}&m=${t.date.slice(0, 7)}`, group: 'UPI payments' }, r + 1)
     }
     if (!q) return pages.map((p): Hit => ({ key: `page:${p.to}`, icon: p.icon, title: p.label, detail: 'Page', href: p.to, group: 'Go to', rank: 0 }))
     const order = ['Pages', 'Bills', 'Subscriptions', 'Documents', 'Vehicles', 'Savings', 'Reminders', 'UPI payments']

@@ -130,7 +130,10 @@ export type BillStatus = 'active' | 'paused' | 'archived'
 export interface Bill extends Ownership {
   id: Id
   name: string
+  /** The older bill category, kept for the server and earlier versions; derived from subcategoryId when set. */
   category: BillCategory
+  /** Its Monthly budget category or subcategory ("family", "utilities.electricity"). Missing: from `category`. */
+  subcategoryId?: string
   amountType: 'fixed' | 'variable'
   /** Fixed amount, or the expected amount for variable bills. */
   amount: number
@@ -564,6 +567,8 @@ export interface MerchantMapping {
   id: Id
   merchantKey: string
   category: UpiCategory
+  /** The budget category when the UPI category can't say it (Family support…); see lib/categories. */
+  subcategoryId?: string
   isActive: boolean
   createdByUserId: Id
   createdAt: string

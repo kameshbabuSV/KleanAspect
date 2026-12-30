@@ -24,7 +24,10 @@ public interface IPrivatable : IRecord
 public class Bill : OwnedItem
 {
     public string Name { get; set; } = "";
+    /// <summary>The older bill category, kept for earlier app versions; <see cref="SubcategoryId"/> says more when set.</summary>
     public BillCategory Category { get; set; }
+    /// <summary>Its Monthly budget category or subcategory ("family", "utilities.electricity"). Null: from <see cref="Category"/>.</summary>
+    public string? SubcategoryId { get; set; }
     public AmountType AmountType { get; set; }
     /// <summary>Fixed amount, or the expected amount for variable bills.</summary>
     public decimal Amount { get; set; }
@@ -446,6 +449,8 @@ public class MerchantMapping : Record
 {
     public string MerchantKey { get; set; } = "";
     public UpiCategory Category { get; set; }
+    /// <summary>The budget category when the UPI category can't say it (Family support…), as on a UPI payment.</summary>
+    public string? SubcategoryId { get; set; }
     public bool IsActive { get; set; } = true;
     public string CreatedByUserId { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }

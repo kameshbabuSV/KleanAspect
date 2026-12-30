@@ -15,13 +15,11 @@ import {
   countsAsSpending,
   spendingByCategory,
   spendingPeriods,
-  upiCategories,
-  upiCategoryColor,
-  upiCategoryLabel,
   weekStartOf,
   type PeriodTotal,
 } from "../lib/upi";
 import { useStore } from "../store/AppStore";
+import { allChoices, choiceInfo, choiceOf, type Choice } from "../lib/categories";
 import type { ISODate } from "../types";
 import { ExportMenu } from "./ExportMenu";
 import {
@@ -119,10 +117,10 @@ export function UpiReport({ onReview }: { onReview: () => void }) {
     (t) => t.reviewStatus === "needs-review" && t.direction === "debit",
   );
   const periods =
-    valid && view !== "category" ? spendingPeriods(all, from, to, view) : [];
+    valid && view !== "category" ? spendingPeriods(all, from, to, view, (t) => choiceOf(data, t)) : [];
   const shown = [...periods].reverse(); // newest first
   const max = Math.max(1, ...periods.map((p) => p.total));
-  const breakdown = spendingByCategory(inRange);
+  const breakdown = spendingByCategory(inRange, (t) => choiceOf(data, t));
   const periodCount = view === "category" ? 0 : periods.length;
 
   return (
@@ -344,7 +342,7 @@ function PeriodRow({
   onToggle: () => void;
 }) {
   const { title, sub } = periodLabel(p, view);
-  const cats = upiCategories
+  const cats = allChoices
     .filter((c) => p.byCategory[c.value])
     .map((c) => ({
       category: c.value,
@@ -401,9 +399,9 @@ function PeriodRow({
             {cats.map((c) => (
               <span
                 key={c.category}
-                className={upiCategoryColor[c.category]}
+                className={choiceInfo(c.category).color}
                 style={{ width: `${(c.total / p.total) * 100}%` }}
-                title={`${upiCategoryLabel[c.category]}: ${money(c.total)}`}
+                title={`${choiceInfo(c.category).label}: ${money(c.total)}`}
               />
             ))}
           </div>
@@ -426,7 +424,7 @@ function CategoryBars({
   className,
 }: {
   items: {
-    category: (typeof upiCategories)[number]["value"];
+    category: Choice;
     total: number;
     count: number;
   }[];
@@ -442,10 +440,10 @@ function CategoryBars({
               <span
                 className={cx(
                   "size-2.5 rounded-full",
-                  upiCategoryColor[c.category],
+                  choiceInfo(c.category).color,
                 )}
               />
-              {upiCategoryLabel[c.category]}
+              {choiceInfo(c.category).label}
               {c.count > 0 && (
                 <span className="text-xs text-slate-400">{c.count}</span>
               )}
@@ -461,7 +459,7 @@ function CategoryBars({
             <div
               className={cx(
                 "h-full rounded-full",
-                upiCategoryColor[c.category],
+                choiceInfo(c.category).color,
               )}
               style={{ width: `${(c.total / total) * 100}%` }}
             />
