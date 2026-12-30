@@ -44,7 +44,8 @@ export function Savings() {
     { invested: 0, value: 0, gain: 0, valued: 0 },
   )
   const planned = Math.round(activeAll.reduce((s, g) => s + goalMonthly(g), 0))
-  const thisMonth = data.savingsTransactions.filter((t) => t.type === 'contribution' && sameMonth(t.date, today)).reduce((s, t) => s + t.amount, 0)
+  // A starting balance was saved before the goal was added, so it isn't this month's saving.
+  const thisMonth = data.savingsTransactions.filter((t) => t.type === 'contribution' && !isOpening(t) && sameMonth(t.date, today)).reduce((s, t) => s + t.amount, 0)
 
   const confirmDelete = (g: SavingsGoal) => {
     const saved = goalProgress(g, data.savingsTransactions, today).saved
@@ -113,7 +114,7 @@ export function Savings() {
           tone="brand"
         />
         <StatCard label="Planned per month" value={money(planned)} hint={`${activeAll.length} active · goals & SIPs`} icon={Target} />
-        <StatCard label="Put aside this month" value={money(thisMonth)} hint={`${Math.round(planned ? (thisMonth / planned) * 100 : 0)}% of plan`} tone={thisMonth >= planned ? 'success' : 'default'} />
+        <StatCard label="Put aside this month" value={money(thisMonth)} hint={planned ? `${Math.round((thisMonth / planned) * 100)}% of the ${money(planned)} planned` : 'Nothing planned each month'} tone={thisMonth >= planned ? 'success' : 'default'} />
       </div>
 
       {all.length === 0 ? (
@@ -327,8 +328,8 @@ function GoalDetail({
         ? 'Goal reached — well done.'
         : p.monthsLeft !== undefined && p.requiredMonthly !== undefined
           ? p.onTrack
-            ? `At ${money(goal.plannedMonthly)} a month you'll reach ${money(goal.targetAmount)} within ${p.monthsLeft} months.`
-            : `To hit the target in ${p.monthsLeft} months you'd need about ${money(Math.ceil(p.requiredMonthly))} a month — ${money(Math.ceil(p.requiredMonthly - goal.plannedMonthly))} more than planned.`
+            ? `At ${money(goal.plannedMonthly)} a month you'll reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} (${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left).`
+            : `To reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} you'd need about ${money(Math.ceil(p.requiredMonthly))} a month for the ${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left — ${money(Math.ceil(p.requiredMonthly - goal.plannedMonthly))} more than planned.`
           : `Planned contribution ${goal.contributionDay >= 31 ? 'on the last day' : `on day ${goal.contributionDay}`} of each month${goal.contributionDay > 28 && goal.contributionDay < 31 ? ' (or its last day)' : ''}.`
   }
 

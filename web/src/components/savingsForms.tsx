@@ -3,8 +3,8 @@ import { addDays, diffDays } from '../lib/dates'
 import { money, savingsKindLabel } from '../lib/format'
 import { goalSaved, pastLimit } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
-import { instalmentDates, scheduleText, sipFrequencyLabel, monthlyEquivalent } from '../lib/sip'
-import type { Id, ISODate, SavingsGoal, SavingsGoalKind, SipFrequency } from '../types'
+import { instalmentDates, savingsLeft, scheduleText, sipFrequencyLabel, monthlyEquivalent } from '../lib/sip'
+import type { Id, ISODate, SavingsGoal, SavingsGoalKind, SavingsTransaction, SipFrequency } from '../types'
 import { ErrorText, NotificationTimeField, OwnerField, PastDuesField, PrivateField, useMembers, useNotificationTime } from './forms'
 import { Button, Field, Input, Modal, MoneyInput, Select, Toggle } from './ui'
 
@@ -55,7 +55,9 @@ export function GoalFormModal({
         )
       : []
 
-  const saved = goal ? goalSaved(goal.id, raw.savingsTransactions) : Number(initial) || 0
+  // A new goal's past savings (when ticked), as entries: they count as saved and can fill this month.
+  const pastTxs: SavingsTransaction[] = paidPast && monthly !== '' ? pastDates.map((d) => ({ id: d, goalId: '', type: 'contribution', amount: monthly, date: d, byUserId: '' })) : []
+  const saved = goal ? goalSaved(goal.id, raw.savingsTransactions) : (Number(initial) || 0) + pastTxs.reduce((s, t) => s + t.amount, 0)
 
   const save = () => {
     if (!name.trim()) return setError(sip ? 'Enter the fund or scheme name.' : 'Give the goal a name.')
@@ -98,7 +100,13 @@ export function GoalFormModal({
     const months = Math.ceil((target - saved) / perMonth)
     hint = `At ${money(Math.round(perMonth))} a month you’ll get there in about ${months} month${months === 1 ? '' : 's'}.`
     if (targetDate) {
-      const monthsLeft = Math.max(Math.ceil(diffDays(today, targetDate) / 30.44), 1)
+      // Count the savings left on the chosen day (this month's included unless already recorded).
+      const left = savingsLeft(
+        { id: goal?.id ?? '', targetDate, contributionDay: day, frequency: freq === 'monthly' ? undefined : freq } as SavingsGoal,
+        goal ? raw.savingsTransactions : pastTxs,
+        today,
+      )
+      const monthsLeft = Math.max(left ?? Math.ceil(diffDays(today, targetDate) / 30.44), 1)
       const needed = Math.ceil((target - saved) / monthsLeft)
       if (needed > perMonth) hint = `To reach it by the target date you’d need about ${money(needed)} a month.`
     }

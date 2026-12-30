@@ -217,3 +217,16 @@ export function spreadMonthly(amount: number, each: number, day: number, until: 
     amount: i === 0 ? amount - each * (n - 1) : each,
   }))
 }
+
+/**
+ * How many monthly savings are still to come up to the target date (inclusive): one on the goal's day in
+ * each month. This month counts until its saving is recorded, even if its day has passed. Undefined for
+ * goals without a target date or with a non-monthly schedule.
+ */
+export function savingsLeft(g: SavingsGoal, txs: SavingsTransaction[], today: ISODate): number | undefined {
+  if (!g.targetDate || frequencyOf(g) !== 'monthly') return undefined
+  const done = txs.some((t) => isInstalment(t, g) && sameMonth(t.date, today))
+  const from = done ? addMonths(startOfMonth(today), 1) : startOfMonth(today)
+  if (from > g.targetDate) return 0
+  return instalmentDates({ ...g, startDate: from }, from, g.targetDate).length
+}
