@@ -113,3 +113,56 @@ test('a phone that already holds the key (restored from a backup) is recognised,
   await page.getByRole('button', { name: /Kamesh/ }).click()
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
 })
+
+test('opening the app again is one unlock: straight to fingerprint, and Switch profile still shows everyone', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop' && test.info().project.name !== 'phone', 'Chromium only')
+  const first = await sensor(page)
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('new')
+  await page.locator('input[autocomplete="current-password"]').fill('new')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByLabel('Your name').fill('Arun')
+  await page.getByLabel('PIN', { exact: true }).fill('2468')
+  await page.getByLabel('Confirm PIN').fill('2468')
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  await page.getByRole('button', { name: 'Turn on' }).click()
+  await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Arun/ })).toBeVisible()
+
+  // The app opened again (a new tab: the open profile lives in the tab), on the same phone with the same fingerprint:
+  // no "Who's using KleanAspect?", the fingerprint opens it.
+  const again = await page.context().newPage()
+  const { credentials } = await first.cdp.send('WebAuthn.getCredentials', { authenticatorId: first.authenticatorId })
+  const second = await sensor(again)
+  for (const credential of credentials) await second.cdp.send('WebAuthn.addCredential', { authenticatorId: second.authenticatorId, credential })
+  await again.goto('/')
+  await expect(again.getByRole('heading', { name: /Good (morning|afternoon|evening), Arun/ })).toBeVisible()
+  await expect(again.getByText('Who’s using KleanAspect?').or(again.getByText("Who's using KleanAspect?"))).toHaveCount(0)
+
+  // Switch profile is for someone else: it shows every profile.
+  if (isPhone(again)) await again.getByRole('button', { name: 'Open menu' }).click()
+  await again.getByRole('button', { name: /Arun (Admin|Member)$/ }).last().click()
+  await again.getByRole('button', { name: 'Switch profile' }).click()
+  await expect(again.getByText(/Who.s using KleanAspect\?/)).toBeVisible()
+})
+
+test('with one profile and no fingerprint, the app opens on its PIN pad', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('new')
+  await page.locator('input[autocomplete="current-password"]').fill('new')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByLabel('Your name').fill('Arun')
+  await page.getByLabel('PIN', { exact: true }).fill('2468')
+  await page.getByLabel('Confirm PIN').fill('2468')
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  const home = page.getByRole('heading', { name: /Good (morning|afternoon|evening), Arun/ })
+  const notNow = page.getByRole('button', { name: 'Not now' })
+  await expect(home.or(notNow)).toBeVisible()
+  if (await notNow.isVisible()) await notNow.click()
+  await expect(home).toBeVisible()
+
+  const again = await page.context().newPage()
+  await again.goto('/')
+  await expect(again.getByRole('heading', { name: 'Hi, Arun' })).toBeVisible()
+  await again.keyboard.type('2468')
+  await expect(again.getByRole('heading', { name: /Good (morning|afternoon|evening), Arun/ })).toBeVisible()
+})

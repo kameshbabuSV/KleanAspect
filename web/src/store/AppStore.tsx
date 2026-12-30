@@ -1353,7 +1353,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     raw: data,
     data,
     isAdmin,
-    switchProfile: lock,
+    switchProfile: () => lock(true),
     dashboardScope,
     setDashboardScope,
     changeMyPin,

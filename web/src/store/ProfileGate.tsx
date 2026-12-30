@@ -41,7 +41,8 @@ interface ProfileSession {
   remote: boolean
   backend: ProfileBackend
   /** Back to the profile picker ("Switch profile", or when the server no longer accepts this profile). */
-  lock(): void
+  /** `choose`: "Switch profile", so the picker shows every profile instead of going straight to one. */
+  lock(choose?: boolean): void
 }
 
 const ProfileContext = createContext<ProfileSession | null>(null)
@@ -61,11 +62,17 @@ export function ProfileGate({ children }: { children: ReactNode }) {
     return saved
   })
 
-  const lock = useCallback(() => {
-    sessionStorage.removeItem(sessionKey(accountId))
-    setProfileToken(null)
-    setOpen(null)
-  }, [accountId])
+  // Why the picker is showing: someone asked to switch (show every profile), or the app locked or just opened.
+  const [choosing, setChoosing] = useState(false)
+  const lock = useCallback(
+    (choose?: boolean) => {
+      sessionStorage.removeItem(sessionKey(accountId))
+      setProfileToken(null)
+      setChoosing(choose === true)
+      setOpen(null)
+    },
+    [accountId],
+  )
 
   // The profile open before the picker showed (switching, or locked after 5 minutes).
   const last = useRef<string | null>(open?.profileId ?? null)
@@ -131,7 +138,8 @@ export function ProfileGate({ children }: { children: ReactNode }) {
     [open, remote, backend, lock],
   )
 
-  if (!value) return <ProfileScreens backend={backend} remote={remote} onOpened={opened} />
+  // eslint-disable-next-line react-hooks/refs -- read once to pick the screen to open on
+  if (!value) return <ProfileScreens backend={backend} remote={remote} onOpened={opened} choosing={choosing} prefer={last.current ?? undefined} />
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>
 }
 

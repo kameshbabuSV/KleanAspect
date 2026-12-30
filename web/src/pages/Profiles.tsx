@@ -28,21 +28,45 @@ type Screen =
   | { kind: 'claim'; profile: ProfileCard }
   | { kind: 'offer-biometric'; opened: Opened }
 
-export function ProfileScreens({ backend, remote, onOpened }: { backend: ProfileBackend; remote: boolean; onOpened: (o: Opened, created?: boolean, to?: string) => void }) {
+export function ProfileScreens({
+  backend,
+  remote,
+  onOpened,
+  choosing,
+  prefer,
+}: {
+  backend: ProfileBackend
+  remote: boolean
+  onOpened: (o: Opened, created?: boolean, to?: string) => void
+  /** "Switch profile": show every profile, don't go straight to one. */
+  choosing?: boolean
+  /** The profile open before the app locked: the same person is most likely back. */
+  prefer?: string
+}) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [profiles, setProfiles] = useState<ProfileCard[]>([])
-  const { reviewer } = useAuth()
+  const { reviewer, session } = useAuth()
+  const accountId = session?.accountId ?? ''
 
   const load = useCallback(async () => {
     setScreen({ kind: 'loading' })
     try {
       const list = await backend.list()
       setProfiles(list.profiles)
-      setScreen(list.profiles.length ? { kind: 'list' } : { kind: 'create', owner: true })
+      // One unlock, not two: go straight to the profile that uses fingerprint or face on this device (when just
+      // one does), or to the only profile there is. "All profiles" is one tap away for anyone else.
+      const ready = list.profiles.filter((p) => p.hasPin && !p.forYou)
+      const enrolled = ready.filter((p) => enrolledHere(accountId, p.id))
+      const only = choosing
+        ? undefined
+        : (ready.find((p) => p.id === prefer) ?? (enrolled.length === 1 ? enrolled[0] : list.profiles.length === 1 && ready.length === 1 ? ready[0] : undefined))
+      setScreen(!list.profiles.length ? { kind: 'create', owner: true } : only ? { kind: 'pin', profile: only } : { kind: 'list' })
     } catch (e) {
       setScreen({ kind: 'error', message: e instanceof Error ? e.message : "Couldn't load the profiles." })
     }
-  }, [backend])
+    // Only when the screen first loads: "Try again" after an error keeps the same choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, accountId])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading the list is the point of this screen
