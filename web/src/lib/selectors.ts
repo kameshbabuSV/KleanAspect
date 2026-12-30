@@ -17,7 +17,7 @@ import type {
 import { addDays, addMonths, diffDays, formatDate } from './dates'
 import { billCategoryLabel, documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
 import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
-import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly } from './sip'
+import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, savingsLeft } from './sip'
 
 // ---------------------------------------------------------------------------
 // Bills & occurrences
@@ -434,7 +434,8 @@ export function goalProgress(goal: SavingsGoal, txs: SavingsTransaction[], today
   const remaining = Math.max(goal.targetAmount - saved, 0)
   const percent = goal.targetAmount > 0 ? Math.min((saved / goal.targetAmount) * 100, 100) : 0
   if (!goal.targetDate || remaining === 0) return { saved, remaining, percent }
-  const monthsLeft = Math.max(Math.ceil(diffDays(today, goal.targetDate) / 30.44), 1)
+  // Count the savings actually left (31 Dec, 31 Jan … 30 Apr), not days ÷ an average month.
+  const monthsLeft = Math.max(savingsLeft(goal, txs, today) ?? Math.ceil(diffDays(today, goal.targetDate) / 30.44), 1)
   const requiredMonthly = remaining / monthsLeft
   return { saved, remaining, percent, monthsLeft, requiredMonthly, onTrack: goalMonthly(goal) >= requiredMonthly }
 }

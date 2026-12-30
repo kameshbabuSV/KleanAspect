@@ -24,6 +24,11 @@ test('an already-saved amount is a starting balance that can be spread over the 
 
   const main = page.getByRole('main')
   await expect(main.getByText('Starting balance', { exact: true })).toBeVisible()
+  // Not money put aside this month: the card leaves it out (it used to show 500%).
+  const putAside = main.getByText('Put aside this month').locator('../..')
+  await expect(putAside).toContainText('planned')
+  await expect(putAside).not.toContainText('₹50,000')
+  await expect(putAside).not.toContainText('500%')
 
   await page.getByRole('listitem').filter({ hasText: 'Starting balance' }).getByRole('button', { name: /Actions for the entry on/ }).click()
   await page.getByRole('menuitem', { name: 'Spread over past months…' }).click()
@@ -64,4 +69,26 @@ test('a goal on day 31 falls on the last day of shorter months', async ({ page }
     const lastDay = addMonths(first, k, 31)
     await expect(page.getByRole('listitem').filter({ hasText: 'Contribution' }).filter({ hasText: formatDateLong(lastDay) })).toHaveCount(1)
   }
+})
+
+test('needed per month counts the savings left up to the target, this month included until it is recorded', async ({ page }) => {
+  const first = today.slice(0, 8) + '01'
+  const dialog = await newGoal(page, 'Target fund')
+  await dialog.getByLabel('Planned each month').fill('5000')
+  await dialog.getByLabel('Contribution day').selectOption('31')
+  await dialog.getByLabel('Already saved (optional)').fill('50000')
+  // Target: the last day of the month 4 months on, so 5 savings are left (this month and the next 4).
+  await dialog.getByLabel('Target date (optional)').fill(addMonths(first, 4, 31))
+  await expect(dialog.getByText('To reach it by the target date you’d need about ₹10,000 a month.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Create goal' }).click()
+
+  const main = page.getByRole('main')
+  await expect(main.getByText(/you'd need about ₹10,000 a month for the 5 savings left/)).toBeVisible()
+
+  // This month's saving recorded: 4 left, and ₹40,000 to go is still ₹10,000 a month.
+  await main.getByRole('button', { name: 'Add entry' }).click()
+  const entry = page.getByRole('dialog', { name: 'Update Target fund' })
+  await entry.getByLabel('Amount').fill('10000')
+  await entry.getByRole('button', { name: 'Add contribution' }).click()
+  await expect(main.getByText(/you'd need about ₹10,000 a month for the 4 savings left/)).toBeVisible()
 })

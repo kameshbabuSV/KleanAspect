@@ -30,7 +30,7 @@ import {
 import { addDays, formatDate, relativeDay, sameMonth } from '../lib/dates'
 import { money } from '../lib/format'
 import { allOccurrenceViews, goalProgress, monthlyCommitments, nextDueFor, type ModuleKey } from '../lib/selectors'
-import { monthlyEquivalent as goalMonthly, nextInstalment } from '../lib/sip'
+import { isOpening, monthlyEquivalent as goalMonthly, nextInstalment } from '../lib/sip'
 import { useStore, type ResponsibleKind } from '../store/AppStore'
 import { roleOf } from '../store/profiles'
 import { useItemActions } from '../components/ItemMenu'
@@ -246,7 +246,7 @@ export function Household() {
     const user = raw.users.find((u) => u.id === m.userId)
     const paid = data.payments.filter((p) => p.paidByUserId === m.userId && sameMonth(p.paidOn, today)).reduce((s, p) => s + p.amount, 0)
     const saved = data.savingsTransactions
-      .filter((t) => t.byUserId === m.userId && t.type === 'contribution' && sameMonth(t.date, today))
+      .filter((t) => t.byUserId === m.userId && t.type === 'contribution' && !isOpening(t) && sameMonth(t.date, today))
       .reduce((s, t) => s + t.amount, 0)
     const payer = (e: { vehicleId: Id; paidByUserId?: Id }) => e.paidByUserId ?? vehicleOf.get(e.vehicleId)?.responsibleUserId
     const vehicle =
