@@ -183,3 +183,14 @@ export function markSettleSeen(me: Id, at = new Date().toISOString()) {
     // Private browsing: the badge just stays until the next visit.
   }
 }
+
+/**
+ * The "For" choice on a payment, said from the payer's side: "Just me" (nobody owes) or "Priya (owes me)".
+ * `nameOf` gives a member's name; `me` is whoever is looking.
+ */
+export function forLabel(forUserId: Id, payerId: Id, me: Id, nameOf: (id: Id) => string): string {
+  const who = (id: Id) => (id === me ? 'me' : nameOf(id))
+  if (forUserId === payerId) return payerId === me ? 'Just me' : `Just ${nameOf(payerId)}`
+  if (forUserId === me) return `Me (I owe ${nameOf(payerId)})`
+  return `${nameOf(forUserId)} (owes ${who(payerId)})`
+}

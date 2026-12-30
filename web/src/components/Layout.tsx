@@ -58,7 +58,7 @@ const nav: NavItem[] = [
   { to: '/reminders', label: 'Reminders', icon: Bell, group: 'overview' },
   { to: '/bills', label: 'Bills & Payments', icon: Receipt, group: 'money' },
   { to: '/subscriptions', label: 'Subscription Tracker', icon: Repeat, group: 'money' },
-  { to: '/upi', label: 'UPI Payments', icon: Smartphone, group: 'money' },
+  { to: '/upi', label: 'Spending', icon: Smartphone, group: 'money' },
   { to: '/income', label: 'Income', icon: Wallet, group: 'money' },
   { to: '/savings', label: 'Savings Commitments', icon: PiggyBank, group: 'money' },
   { to: '/settle-up', label: 'Settle up', icon: HandCoins, group: 'money' },

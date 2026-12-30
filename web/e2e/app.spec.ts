@@ -13,7 +13,7 @@ test('dashboard shows the money summary and the UPI match', async ({ page }) => 
 })
 
 test('a UPI payment can be confirmed as the electricity bill payment', async ({ page }) => {
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   await expect(page.getByText('→ Electricity')).toBeVisible()
   await page.getByRole('button', { name: 'Mark paid' }).first().click()
   await expect(page.getByText('→ Electricity')).toHaveCount(0)
@@ -39,7 +39,7 @@ test('paying a bill with a payee UPI ID offers the UPI app link', async ({ page 
 })
 
 test('the UPI page sends budgets to the monthly budget page', async ({ page }) => {
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   await page.getByRole('main').getByRole('link', { name: 'Monthly budget' }).click()
   await expect(page.getByRole('heading', { name: 'Monthly budget' })).toBeVisible()
   await expect(page.getByText('Spent against the plan')).toBeVisible()

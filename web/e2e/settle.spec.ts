@@ -63,7 +63,7 @@ test('paid on behalf, a query, then settling up', async ({ page }) => {
 })
 
 test('matching a UPI payment to a bill someone else is responsible for adds it to Settle up', async ({ page }) => {
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   const card = page.getByRole('listitem').filter({ hasText: '→ Electricity' })
   await expect(card).toContainText('Lekhaa will owe you ₹2,140 (Settle up)')
   await card.getByRole('button', { name: 'Mark paid' }).click()
@@ -73,9 +73,9 @@ test('matching a UPI payment to a bill someone else is responsible for adds it t
 })
 
 const upiRow = async (page: Page, merchant: string, rowText: string = merchant) => {
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   const main = page.getByRole('main')
-  await main.getByPlaceholder('Merchant or reference').fill(merchant)
+  await main.getByPlaceholder('Search payments').fill(merchant)
   // The page can still be settling on its first view, so make sure "All" took.
   await expect(async () => {
     await main.getByRole('button', { name: 'All', exact: true }).click()
@@ -89,7 +89,7 @@ test('setting "For" on a UPI payment adds it to Settle up, and setting it back r
   const bms = await upiRow(page, 'BOOKMYSHOW')
   const forChip = bms.getByRole('combobox', { name: 'For' })
   await expect(forChip).toHaveValue('u_kamesh')
-  await forChip.selectOption({ label: 'Lekhaa' })
+  await forChip.selectOption({ label: 'Lekhaa (owes me)' })
   await expect(bms.getByRole('link', { name: 'Settle up' })).toBeVisible()
 
   await openPage(page, 'Settle up')
@@ -98,7 +98,7 @@ test('setting "For" on a UPI payment adds it to Settle up, and setting it back r
   await expect(entry).toContainText('You paid for Lekhaa')
 
   const again = await upiRow(page, 'BOOKMYSHOW')
-  await again.getByRole('combobox', { name: 'For' }).selectOption({ label: 'Me' })
+  await again.getByRole('combobox', { name: 'For' }).selectOption({ label: 'Just me' })
   await expect(again.getByRole('link', { name: 'Settle up' })).toHaveCount(0)
   await openPage(page, 'Settle up')
   await expect(page.getByRole('main').getByText('BOOKMYSHOW')).toHaveCount(0)

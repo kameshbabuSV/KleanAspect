@@ -3,7 +3,7 @@ import { openPage, signIn } from './helpers'
 
 // Not part of `npm run test:e2e`: `npm run screenshots` saves a picture of every page (light and dark).
 
-const pages = ['Dashboard', 'Bills & Payments', 'Subscription Tracker', 'UPI Payments', 'Household', 'Vehicle Companion', 'Savings Commitments', 'Calendar', 'Documents', 'Reminders', 'Activity', 'Settings']
+const pages = ['Dashboard', 'Bills & Payments', 'Subscription Tracker', 'Spending', 'Household', 'Vehicle Companion', 'Savings Commitments', 'Calendar', 'Documents', 'Reminders', 'Activity', 'Settings']
 
 for (const theme of ['light', 'dark'] as const) {
   test(`every page (${theme})`, async ({ page }, info) => {

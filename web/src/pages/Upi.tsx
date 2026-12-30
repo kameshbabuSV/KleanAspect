@@ -29,7 +29,7 @@ import { UpiReport } from "../components/UpiReport";
 import { UpiMatches } from "../components/UpiMatches";
 import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
-import { canSetUpiFor, creditFromMember, usualFor } from "../lib/settle";
+import { canSetUpiFor, creditFromMember, forLabel, usualFor } from "../lib/settle";
 import {
   Badge,
   Button,
@@ -107,6 +107,8 @@ export function UpiPayments() {
     params.get("m") ?? today.slice(0, 7),
   );
   const [category, setCategory] = useState<Choice | "">("");
+  // UPI statements, or cash and card spends added by hand.
+  const [source, setSource] = useState<"" | "upi" | "manual">("");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [selected, setSelected] = useState<Set<Id>>(new Set());
   const [prompt, setPrompt] = useState<{
@@ -144,6 +146,10 @@ export function UpiPayments() {
     )
     .filter((t) => view === "review" || !month || t.date.startsWith(month))
     .filter((t) => !category || choiceOf(data, t) === category)
+    .filter(
+      (t) =>
+        !source || (source === "manual") === (t.sourceType === "manual"),
+    )
     .filter(
       (t) =>
         !q ||
@@ -229,8 +235,8 @@ export function UpiPayments() {
   return (
     <>
       <PageHeader
-        title="UPI Payments"
-        description="Everyday spending from your UPI statements, sorted into categories. Only confirmed payments count in totals."
+        title="Spending"
+        description="UPI payments from your statements and the cash or card spends you add, sorted into categories. Only confirmed ones count in totals."
         actions={
           // With no payments yet, the empty state below carries these actions.
           all.length > 0 && (
@@ -377,13 +383,13 @@ export function UpiPayments() {
                     ]}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:grid-cols-3 sm:px-5">
+                <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:grid-cols-4 sm:px-5">
                   <div className="relative col-span-2 sm:col-span-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Merchant or reference"
+                      placeholder="Search payments"
                       className="pl-9"
                     />
                   </div>
@@ -410,6 +416,18 @@ export function UpiPayments() {
                     <option value="">All categories</option>
                     <option value="uncategorized">Not sorted yet</option>
                     <ChoiceOptions />
+                  </Select>
+                  <Select
+                    value={source}
+                    onChange={(e) =>
+                      setSource(e.target.value as "" | "upi" | "manual")
+                    }
+                    aria-label="Source"
+                    className="col-span-2 sm:col-span-1"
+                  >
+                    <option value="">UPI and cash / card</option>
+                    <option value="upi">UPI statements only</option>
+                    <option value="manual">Cash / card only</option>
                   </Select>
                 </div>
 
@@ -699,6 +717,9 @@ function UpiRow({
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
   const choice = choiceOf(raw, t);
+  const manual = t.sourceType === "manual";
+  const nameOf = (id: Id) =>
+    members.find((m) => m.id === id)?.name ?? "Someone";
   const forUser =
     settleEntry?.kind === "expense" ? settleEntry.forUserId : t.paidByUserId;
   const forOther = forUser !== t.paidByUserId;
@@ -715,7 +736,8 @@ function UpiRow({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate font-medium text-slate-900">
-              {t.merchantNormalised}
+              {/* A spend added by hand keeps its name as typed, not a statement's capitalised merchant key. */}
+              {manual ? t.merchantRaw : t.merchantNormalised}
               {t.isPrivate && <PrivateMark />}
             </p>
             <p
@@ -725,7 +747,7 @@ function UpiRow({
               {formatDate(t.date)}
               {t.time ? ` ${t.time}` : ""}
               {t.upiReference ? ` · Ref ${t.upiReference}` : ""}
-              {t.sourceType === "manual" ? " · Added by hand" : ""}
+              {manual ? " · Cash / card, added by hand" : " · UPI"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -811,8 +833,7 @@ function UpiRow({
               >
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.id === me ? "Me" : m.name}
-                    {m.id === t.paidByUserId && m.id !== me ? " (own)" : ""}
+                    {forLabel(m.id, t.paidByUserId, me, nameOf)}
                   </option>
                 ))}
               </Select>
@@ -863,7 +884,10 @@ function UpiRow({
         {choice === "uncategorized" ? (
           <NoteInput value={t.note ?? ""} onSave={onNote} />
         ) : (
-          t.note && <p className="mt-1 text-xs text-slate-500">{t.note}</p>
+          t.note &&
+          t.note !== t.merchantRaw && (
+            <p className="mt-1 text-xs text-slate-500">{t.note}</p>
+          )
         )}
       </div>
     </li>

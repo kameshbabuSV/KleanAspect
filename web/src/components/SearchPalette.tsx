@@ -75,10 +75,10 @@ function Palette({ onClose, pages }: { onClose: () => void; pages: PageLink[] })
       const r = score(t.merchantRaw, t.merchantNormalised, t.upiReference, t.note)
       if (r < 0) continue
       upiCount++
-      add({ key: `u:${t.id}`, icon: Smartphone, title: t.merchantRaw, detail: `${money(t.amount)} · ${formatDate(t.date)} · ${choiceLabel(choiceOf(data, t))}`, href: `/upi?q=${encodeURIComponent(t.merchantNormalised)}&m=${t.date.slice(0, 7)}`, group: 'UPI payments' }, r + 1)
+      add({ key: `u:${t.id}`, icon: Smartphone, title: t.merchantRaw, detail: `${money(t.amount)} · ${formatDate(t.date)} · ${choiceLabel(choiceOf(data, t))}`, href: `/upi?q=${encodeURIComponent(t.merchantNormalised)}&m=${t.date.slice(0, 7)}`, group: 'Spending' }, r + 1)
     }
     if (!q) return pages.map((p): Hit => ({ key: `page:${p.to}`, icon: p.icon, title: p.label, detail: 'Page', href: p.to, group: 'Go to', rank: 0 }))
-    const order = ['Pages', 'Bills', 'Subscriptions', 'Documents', 'Vehicles', 'Savings', 'Reminders', 'UPI payments']
+    const order = ['Pages', 'Bills', 'Subscriptions', 'Documents', 'Vehicles', 'Savings', 'Reminders', 'Spending']
     return out.sort((a, b) => a.rank - b.rank || order.indexOf(a.group) - order.indexOf(b.group)).slice(0, 30)
   }, [data, pages, query])
 

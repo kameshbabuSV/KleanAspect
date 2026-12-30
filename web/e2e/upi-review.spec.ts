@@ -6,7 +6,7 @@ const statement = fileURLToPath(new URL('./fixtures/upi-statement.csv', import.m
 
 async function importStatement(page: import('@playwright/test').Page) {
   await signIn(page)
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   await page.getByRole('button', { name: 'Import statement' }).first().click()
   await page.locator('input[type=file]').setInputFiles(statement)
   return page.getByRole('dialog', { name: /^Review/ })

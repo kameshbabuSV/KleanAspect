@@ -33,7 +33,7 @@ test('bills use the same categories as the budget, Family support included', asy
 })
 
 test('UPI payments use the same list: Health replaces Medical / Pharmacy and Healthcare, and Family support counts in the budget', async ({ page }) => {
-  await openPage(page, 'UPI Payments')
+  await openPage(page, 'Spending')
   await page.getByRole('button', { name: 'Import statement' }).first().click()
   await page.locator('input[type=file]').setInputFiles(statement)
   const dialog = page.getByRole('dialog', { name: /^Review/ })

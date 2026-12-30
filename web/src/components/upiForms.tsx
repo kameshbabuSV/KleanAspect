@@ -4,7 +4,7 @@ import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
 import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, type ParsedRow, type ParseResult } from '../lib/upi'
 import { choiceFrom, choiceInfo, choiceLabel, notSpendingChoices, spendingChoices, storeChoice, type Choice, type ChoiceInfo } from '../lib/categories'
-import { canSetUpiFor, usualFor } from '../lib/settle'
+import { canSetUpiFor, forLabel, usualFor } from '../lib/settle'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
@@ -161,7 +161,7 @@ function ReviewOneByOne({
             >
               {members.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {name(u.id)}
+                  {forLabel(u.id, paidBy, raw.currentUserId, (id) => members.find((m) => m.id === id)?.name ?? 'Someone')}
                 </option>
               ))}
             </Select>
@@ -430,7 +430,7 @@ function ReviewCards({
                 >
                   {members.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {name(u.id)}
+                      {forLabel(u.id, paidBy, raw.currentUserId, (id) => members.find((m) => m.id === id)?.name ?? 'Someone')}
                     </option>
                   ))}
                 </Select>
