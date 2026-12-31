@@ -105,9 +105,18 @@ export function UpiPayments() {
     reviewCount && !params.get("q") ? "review" : "all",
   );
   const [section, setSection] = useState<"payments" | "report">("payments");
-  const [month, setMonth] = useState<string>(
-    params.get("m") ?? today.slice(0, 7),
-  );
+  // The month shown ("" = all months). Opening on payments to review that are all from earlier months: all months.
+  const [month, setMonth] = useState<string>(() => {
+    const m = params.get("m");
+    if (m !== null) return m;
+    const thisMonth = today.slice(0, 7);
+    const reviewFirst = reviewCount > 0 && !params.get("q");
+    return reviewFirst && !all.some((t) => t.reviewStatus === "needs-review" && t.date.startsWith(thisMonth)) ? "" : thisMonth;
+  });
+  // The tabs count what the chosen month holds.
+  const inMonth = (t: UpiTransaction) => !month || t.date.startsWith(month);
+  const reviewInMonth = all.filter((t) => t.reviewStatus === "needs-review" && inMonth(t)).length;
+  const excludedInMonth = all.filter((t) => t.reviewStatus === "excluded" && inMonth(t)).length;
   const [category, setCategory] = useState<UpiCategory | "">("");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [selected, setSelected] = useState<Set<Id>>(new Set());
@@ -144,7 +153,7 @@ export function UpiPayments() {
           ? t.reviewStatus === "excluded"
           : true,
     )
-    .filter((t) => view === "review" || !month || t.date.startsWith(month))
+    .filter(inMonth)
     .filter((t) => !category || t.category === category)
     .filter(
       (t) =>
@@ -299,7 +308,7 @@ export function UpiPayments() {
           value={reviewCount}
           hint={
             reviewCount
-              ? "Not counted until you choose a category"
+              ? "All months · not counted until you choose a category"
               : "All sorted"
           }
           icon={AlertTriangle}
@@ -367,14 +376,13 @@ export function UpiPayments() {
                       {
                         value: "review",
                         label: "Needs review",
-                        count: reviewCount,
+                        count: reviewInMonth,
                       },
                       { value: "all", label: "All" },
                       {
                         value: "excluded",
                         label: "Excluded",
-                        count: all.filter((t) => t.reviewStatus === "excluded")
-                          .length,
+                        count: excludedInMonth,
                       },
                     ]}
                   />
@@ -390,12 +398,11 @@ export function UpiPayments() {
                     />
                   </div>
                   <Select
-                    value={view === "review" ? "" : month}
+                    value={month}
                     onChange={(e) => setMonth(e.target.value)}
-                    disabled={view === "review"}
                     aria-label="Month"
                   >
-                    {view === "review" && <option value="">All months</option>}
+                    <option value="">All months</option>
                     {months.map((m) => (
                       <option key={m} value={m}>
                         {formatMonth(`${m}-01`)}
@@ -571,14 +578,24 @@ export function UpiPayments() {
                         ? "Nothing waiting for review"
                         : "No payments match"
                     }
-                  />
+                  >
+                    {month && view !== "all" && (view === "review" ? reviewCount : all.filter((t) => t.reviewStatus === "excluded").length) > 0 && (
+                      <button
+                        type="button"
+                        className="font-medium text-brand-700 hover:underline"
+                        onClick={() => setMonth("")}
+                      >
+                        Some are in other months: show all months
+                      </button>
+                    )}
+                  </EmptyState>
                 )}
               </Card>
 
               <div className="space-y-6">
                 <Card>
                   <CardHeader
-                    title={`Spending · ${formatMonth(`${month}-01`)}`}
+                    title={`Spending · ${month ? formatMonth(`${month}-01`) : "All months"}`}
                     subtitle={`${money(monthTotal)} confirmed`}
                     icon={Wallet}
                   />

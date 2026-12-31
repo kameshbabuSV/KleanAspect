@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { openPage, signIn } from './helpers'
 
@@ -199,4 +200,55 @@ test('a saved payment’s amount can be changed from its ⋯ menu', async ({ pag
   await main.getByPlaceholder('Merchant or reference').fill('RAJESH')
   await main.getByRole('button', { name: 'All', exact: true }).click()
   await expect(main.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).first()).toContainText('₹1,350')
+})
+
+test('the Needs review and Excluded counts are for the month chosen', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'UPI Payments')
+  // Something to review last month, and something left out this month.
+  const day = (back: number) => {
+    const d = new Date(Date.now() + 5.5 * 3600_000)
+    d.setUTCDate(1)
+    d.setUTCMonth(d.getUTCMonth() - back)
+    return `05/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`
+  }
+  await page.getByRole('button', { name: 'Import statement' }).first().click()
+  const csv = ['Date,Description,Debit,Credit', `${day(1)},UPI/DR/775012349991/QWERTY TRADERS/HDFC/qwerty@okhdfc/Payment,640.00,`].join('\n')
+  await page.locator('input[type=file]').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  const review = page.getByRole('dialog', { name: /^Review/ })
+  await review.getByRole('button', { name: /^Save 1 payment/ }).click()
+  await expect(review).toBeHidden()
+
+  const main = page.getByRole('main')
+  const month = main.getByRole('combobox', { name: 'Month' })
+  // Payment rows have a Select box (the merchant rules card has category boxes too).
+  const rows = main.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: 'Select', exact: true }) })
+  const tab = (name: string) => main.getByRole('button', { name: new RegExp(`^${name} \\d+$`) })
+  const countOf = async (name: string) => Number((await tab(name).innerText()).match(/(\d+)\s*$/)![1])
+  for (const name of ['Needs review', 'Excluded']) {
+    await tab(name).click()
+    for (const index of [0, 1, 2, 3]) {
+      await month.selectOption({ index })
+      const n = await countOf(name)
+      await expect(rows, `${name}, month option ${index}`).toHaveCount(n)
+    }
+  }
+  // Last month holds the payment to review; all months hold at least as many as any one month.
+  await tab('Needs review').click()
+  await month.selectOption({ index: 2 })
+  const lastMonth = await countOf('Needs review')
+  expect(lastMonth).toBeGreaterThan(0)
+  await month.selectOption({ index: 0 })
+  expect(await countOf('Needs review')).toBeGreaterThanOrEqual(lastMonth)
+})
+
+test('the UPI payments Excel has no category source, status or person columns', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'UPI Payments')
+  await page.getByRole('main').getByRole('button', { name: 'Export' }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /All UPI payments/ }).click()])
+  // Stored uncompressed, so the sheet's XML reads as text.
+  const text = readFileSync(await download.path()).toString('utf8')
+  for (const kept of ['Date', 'Merchant', 'Amount', 'Category', 'UPI reference', 'Note']) expect(text).toContain(`>${kept}</t>`)
+  for (const gone of ['Category source', 'Status', 'Person']) expect(text).not.toContain(`>${gone}</t>`)
 })

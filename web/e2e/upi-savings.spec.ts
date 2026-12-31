@@ -18,7 +18,8 @@ const upiRow = async (page: Page, text: string, monthsBack = 0) => {
   const main = page.getByRole('main')
   await main.getByPlaceholder('Merchant or reference').fill(text)
   await main.getByRole('button', { name: 'All', exact: true }).click()
-  if (monthsBack) await main.getByRole('combobox', { name: 'Month' }).selectOption({ index: monthsBack })
+  // The first option is All months, then this month, then each month before.
+  if (monthsBack) await main.getByRole('combobox', { name: 'Month' }).selectOption({ index: monthsBack + 1 })
   return main.getByRole('listitem').filter({ hasText: text }).filter({ has: page.getByRole('combobox', { name: 'Category', exact: true }) }).first()
 }
 

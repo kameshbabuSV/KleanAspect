@@ -17,7 +17,6 @@ import {
 import { everyLabel, everyOf, notSpendingGroups, planCategories, planCategory, subcategoriesOf, type PlanCategory, type SubGroup } from "./plan";
 import { owingLines } from "./settle";
 import {
-  categorySourceLabel,
   countsAsSpending,
   reviewStatusLabel,
   spendingPeriods,
@@ -476,7 +475,6 @@ export function exportUpiTransactions(
   today: string,
   list = data.upiTransactions,
 ) {
-  const who = person(data);
   downloadCsv(
     "upi-payments",
     today,
@@ -488,11 +486,8 @@ export function exportUpiTransactions(
       "Amount",
       "Direction",
       "Category",
-      "Category source",
-      "Status",
       "UPI reference",
       "Account",
-      "Person",
       "Note",
     ],
     [...list]
@@ -505,11 +500,8 @@ export function exportUpiTransactions(
         t.amount,
         t.direction === "credit" ? "Money in" : "Money out",
         upiCategoryLabel[t.category],
-        categorySourceLabel[t.categorySource],
-        reviewStatusLabel[t.reviewStatus],
         t.upiReference,
         t.accountLabel,
-        who(t.paidByUserId),
         t.note,
       ]),
   );
