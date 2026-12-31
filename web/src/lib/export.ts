@@ -14,7 +14,7 @@ import {
   paymentMethodLabel,
   savingsKindLabel,
 } from "./format";
-import { everyLabel, everyOf, planCategories, planCategory, subcategoriesOf, type PlanCategory } from "./plan";
+import { everyLabel, everyOf, notSpendingGroups, planCategories, planCategory, subcategoriesOf, type PlanCategory, type SubGroup } from "./plan";
 import { owingLines } from "./settle";
 import {
   categorySourceLabel,
@@ -739,8 +739,12 @@ export function exportMonthPlans(data: AppData, today: string) {
 }
 
 export function exportSubcategories(data: AppData, today: string) {
-  const rows: CsvValue[][] = planCategories.flatMap((c) =>
-    subcategoriesOf(data, c.value, true).map((s) => [c.label, s.name, s.builtIn ? "Ready-made" : "Added", s.hidden ? "Hidden" : "Shown"]),
+  const groups: [SubGroup, string][] = [
+    ...planCategories.map((c): [SubGroup, string] => [c.value, c.label]),
+    ...Object.entries(notSpendingGroups).map(([k, g]): [SubGroup, string] => [k as SubGroup, `${g.label} (not spending)`]),
+  ];
+  const rows: CsvValue[][] = groups.flatMap(([group, label]) =>
+    subcategoriesOf(data, group, true).map((s) => [label, s.name, s.builtIn ? "Ready-made" : "Added", s.hidden ? "Hidden" : "Shown"]),
   );
   downloadCsv("subcategories", today, ["Category", "Subcategory", "Type", "Shown"], rows);
 }

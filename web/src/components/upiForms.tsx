@@ -5,7 +5,7 @@ import { money } from '../lib/format'
 import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { recordedPaymentsFor, type RecordedMatch } from '../lib/matching'
-import { upiToPlan } from '../lib/plan'
+import { subGroupOfUpi } from '../lib/plan'
 import { SubcategoryChips } from './SpendForm'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
@@ -180,10 +180,10 @@ function ReviewOneByOne({
         </label>
 
         {/* A payment that already has a category (recognised, or come back to): its subcategory, before moving on. */}
-        {st.category !== 'uncategorized' && upiToPlan[st.category] && (
+        {st.category !== 'uncategorized' && subGroupOfUpi(st.category) && (
           <div className="mt-3">
             <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">{upiCategoryLabel[st.category]}: which kind? (optional)</p>
-            <SubcategoryChips category={upiToPlan[st.category]!} value={st.subcategoryId ?? ''} onChange={(id) => set(current.key, { subcategoryId: id || undefined })} />
+            <SubcategoryChips category={subGroupOfUpi(st.category)!} value={st.subcategoryId ?? ''} onChange={(id) => set(current.key, { subcategoryId: id || undefined })} />
           </div>
         )}
         {/* Before the categories: tapping one moves on to the next payment. */}
@@ -352,7 +352,9 @@ function ReviewCards({
   const [firstUnsorted] = useState(() => new Set(groups.filter(unsorted).map((g) => g.merchant)))
   const toSort = groups.filter((g) => firstUnsorted.has(g.merchant))
   const sorted = groups.filter((g) => !firstUnsorted.has(g.merchant))
-  const others = rows.filter((r) => r.direction === 'credit' || r.duplicate)
+  // Money in, and rows already in the app (left unticked so nothing counts twice), each in a list of its own.
+  const received = rows.filter((r) => r.direction === 'credit' && !r.duplicate)
+  const already = rows.filter((r) => r.duplicate)
   const left = rows.filter((r) => state[r.key] && needsReview(r)).length
 
   const card = (g: { merchant: string; list: ParsedRow[] }) => {
@@ -362,6 +364,9 @@ function ReviewCards({
     const total = g.list.reduce((n, r) => n + r.amount, 0)
     const cats = new Set(sts.map((x) => x.category))
     const category = cats.size === 1 ? sts[0].category : undefined
+    // The card's subcategory is only shown as picked when every payment has the same one.
+    const subs = new Set(sts.map((x) => x.subcategoryId ?? ''))
+    const subcategory = subs.size === 1 ? [...subs][0] : ''
     const chosen = sts.some((x) => x.changed)
     const needs = unsorted(g)
     const dates = g.list.map((r) => r.date).sort()
@@ -454,9 +459,9 @@ function ReviewCards({
                 </Select>
               </label>
             )}
-            {category && category !== 'uncategorized' && upiToPlan[category] && (
+            {category && category !== 'uncategorized' && subGroupOfUpi(category) && (
               <div className="basis-full" role="group" aria-label={`Subcategory for ${g.merchant}`}>
-                <SubcategoryChips category={upiToPlan[category]!} value={sts[0].subcategoryId ?? ''} onChange={(id) => setAll({ subcategoryId: id || undefined })} />
+                <SubcategoryChips category={subGroupOfUpi(category)!} value={subcategory} onChange={(id) => setAll({ subcategoryId: id || undefined })} />
               </div>
             )}
             {category && (
@@ -476,24 +481,37 @@ function ReviewCards({
           <>
             <button type="button" className="mt-2 text-xs font-medium text-brand-700" onClick={() => setExpanded((x) => toggle(x, g.merchant))} aria-expanded={expanded.has(g.merchant)}>
               {expanded.has(g.merchant) ? 'Hide the payments' : `See the ${g.list.length} payments`}
-              {cats.size > 1 ? ' · different categories' : ''}
+              {cats.size > 1 ? ' · different categories' : subs.size > 1 ? ' · different subcategories' : ''}
             </button>
             {expanded.has(g.merchant) && (
               <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-100">
-                {g.list.map((r) => (
-                  <li key={r.key} className="flex items-center gap-2 px-2.5 py-2 text-sm">
-                    <input
-                      type="checkbox"
-                      aria-label={`Save ${g.merchant} on ${formatDate(r.date)}`}
-                      className="size-4 rounded border-slate-300 accent-brand-600"
-                      checked={state[r.key].include}
-                      onChange={(e) => set(r.key, { include: e.target.checked })}
-                    />
-                    <span className="flex-1 text-slate-600">{formatDate(r.date)}</span>
-                    <span className="tabular font-medium text-slate-900">{money(r.amount)}</span>
-                    <CategorySelect value={state[r.key].category} onChange={(c) => set(r.key, { category: c, changed: true })} compact className="!w-36" />
-                  </li>
-                ))}
+                {g.list.map((r) => {
+                  const rowPlan = state[r.key].category === 'uncategorized' ? null : subGroupOfUpi(state[r.key].category)
+                  return (
+                    <li key={r.key} className="flex flex-wrap items-center gap-2 px-2.5 py-2 text-sm">
+                      <input
+                        type="checkbox"
+                        aria-label={`Save ${g.merchant} on ${formatDate(r.date)}`}
+                        className="size-4 rounded border-slate-300 accent-brand-600"
+                        checked={state[r.key].include}
+                        onChange={(e) => set(r.key, { include: e.target.checked })}
+                      />
+                      <span className="flex-1 text-slate-600">{formatDate(r.date)}</span>
+                      <span className="tabular font-medium text-slate-900">{money(r.amount)}</span>
+                      <CategorySelect
+                        value={state[r.key].category}
+                        onChange={(c) => set(r.key, { category: c, changed: true, ...(c !== state[r.key].category ? { subcategoryId: undefined } : {}) })}
+                        compact
+                        className="!w-36"
+                      />
+                      {rowPlan && (
+                        <div className="basis-full pl-6" role="group" aria-label={`Subcategory for ${g.merchant} on ${formatDate(r.date)}`}>
+                          <SubcategoryChips category={rowPlan} value={state[r.key].subcategoryId ?? ''} onChange={(id) => set(r.key, { subcategoryId: id || undefined })} />
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </>
@@ -547,11 +565,18 @@ function ReviewCards({
         </>
       )}
 
-      {others.length > 0 && (
-        <>
-          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Not counted as spending ({others.length})</p>
+      {(
+        [
+          ['Money received', received, ''],
+          ['Already in the app', already, 'From an earlier import. Left unticked so they aren’t counted twice.'],
+        ] as const
+      ).map(([title, list, hint]) =>
+        list.length > 0 && (
+        <section key={title} aria-label={title}>
+          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">{title} ({list.length})</p>
+          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
           <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {others.map((r) => (
+            {list.map((r) => (
               <li key={r.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
                 <input
                   type="checkbox"
@@ -562,9 +587,7 @@ function ReviewCards({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-slate-900">{r.merchantNormalised}</span>
-                  <span className="block text-xs text-slate-500">
-                    {formatDate(r.date)} · {r.duplicate ? 'Already imported' : 'Money received'}
-                  </span>
+                  <span className="block text-xs text-slate-500">{formatDate(r.date)}</span>
                 </span>
                 <span className={cx('tabular font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
                   {r.direction === 'credit' ? '+' : ''}
@@ -573,7 +596,8 @@ function ReviewCards({
               </li>
             ))}
           </ul>
-        </>
+        </section>
+        ),
       )}
     </div>
   )

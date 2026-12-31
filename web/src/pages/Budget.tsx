@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, Share2, Link2, PieChart, Pencil, Plus, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, Share2, Link2, PieChart, Pencil, Plus, Target, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AddSpendModal, SubcategoryChips } from '../components/SpendForm'
 import { MessageBanner } from '../components/BudgetTone'
 import { toneStyle } from '../lib/toneStyle'
-import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Tabs, cx } from '../components/ui'
+import { Avatar, Button, Card, CardHeader, EmptyState, Input, MoneyInput, PageHeader, PersonName, Tabs, cx, useConfirm } from '../components/ui'
+import { canManage } from '../lib/ownership'
 import { formatDate, formatMonth } from '../lib/dates'
 import { money } from '../lib/format'
 import {
@@ -27,11 +28,13 @@ import {
   planFor,
   savedTrend,
   spendsIn,
+  notSpendingGroups,
   subcategoriesOf,
   upiToPlan,
   type CategoryResult,
   type MonthReport,
   type PlanCategory,
+  type SubGroup,
   type Tone,
 } from '../lib/plan'
 import { findDoubleCounts } from '../lib/matching'
@@ -825,12 +828,17 @@ function SalaryRow({ userId, canEdit }: { userId: Id; canEdit: boolean }) {
 // ---------------------------------------------------------------- Subcategories
 
 function Subcategories() {
-  const [open, setOpen] = useState<PlanCategory | null>('groceries')
+  const [open, setOpen] = useState<SubGroup | null>('groceries')
+  // Spending categories, then money out that isn't spending (sorted all the same, never counted against the plan).
+  const groups: { value: SubGroup; label: string; emoji: string }[] = [
+    ...planCategories,
+    ...(Object.entries(notSpendingGroups) as [SubGroup, (typeof notSpendingGroups)[keyof typeof notSpendingGroups]][]).map(([value, g]) => ({ value, label: `${g.label} (not spending)`, emoji: g.emoji })),
+  ]
   return (
     <Card>
-      <CardHeader title="Subcategories" subtitle="Ready-made ones for each category. Add your own, rename them, or hide the ones you don’t use." icon={PieChart} />
+      <CardHeader title="Subcategories" subtitle="Ready-made ones for each category. Add your own, rename them, hide the ready-made ones you don’t use, or delete the ones you added." icon={PieChart} />
       <ul className="divide-y divide-slate-100">
-        {planCategories.map((c) => (
+        {groups.map((c) => (
           <li key={c.value}>
             <button type="button" onClick={() => setOpen(open === c.value ? null : c.value)} aria-expanded={open === c.value} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50/70">
               <span className="text-lg" aria-hidden>
@@ -848,20 +856,34 @@ function Subcategories() {
   )
 }
 
-function SubCount({ category }: { category: PlanCategory }) {
+function SubCount({ category }: { category: SubGroup }) {
   const { data } = useStore()
   return <span className="text-xs text-slate-400">{subcategoriesOf(data, category).length}</span>
 }
 
-function SubList({ category }: { category: PlanCategory }) {
-  const { data, saveSubcategory } = useStore()
+function SubList({ category }: { category: SubGroup }) {
+  const { data, raw, isAdmin, saveSubcategory, deleteSubcategory } = useStore()
   const all = subcategoriesOf(data, category, true)
+  const [confirm, dialog] = useConfirm()
+  // Ready-made ones can only be hidden; one the household added can also be deleted, by whoever added it or the admin.
+  const remove = (s: (typeof all)[number]) => {
+    const used = raw.upiTransactions.filter((t) => t.subcategoryId === s.id).length
+    confirm({
+      title: `Delete “${s.name}”?`,
+      message: used
+        ? `${used} payment${used === 1 ? ' is' : 's are'} sorted under it. They stay in their category, just without a subcategory.`
+        : 'No payments are sorted under it.',
+      confirmLabel: 'Delete subcategory',
+      onConfirm: () => deleteSubcategory(s.id),
+    })
+  }
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
   if (category === 'subscriptions')
     return <p className="px-5 pb-4 pl-14 text-sm text-slate-500">These follow each subscription’s type on the Subscriptions page.</p>
   return (
     <div className="space-y-1 px-5 pb-4 pl-14">
+      {dialog}
       {all.map((s) => (
         <div key={s.id} className="flex items-center gap-2 text-sm">
           {renaming === s.id ? (
@@ -888,6 +910,11 @@ function SubList({ category }: { category: PlanCategory }) {
               <button type="button" onClick={() => saveSubcategory({ id: s.id, category, name: s.name, hidden: !s.hidden })} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={s.hidden ? `Show ${s.name}` : `Hide ${s.name}`} title={s.hidden ? 'Show' : 'Hide'}>
                 {s.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
               </button>
+              {!s.builtIn && canManage(raw.subcategories.find((x) => x.id === s.id)?.createdByUserId, raw.currentUserId, isAdmin) && (
+                <button type="button" onClick={() => remove(s)} className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Delete ${s.name}`} title="Delete">
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
             </>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { normaliseMerchant } from '../lib/upi'
-import { planCategories, planCategory, planCategoryOfUpi, planNoteExample, planToUpi, subcategoriesOf, upiToPlan, type PlanCategory } from '../lib/plan'
+import { planCategories, planCategory, planCategoryOfUpi, planNoteExample, planToUpi, subcategoriesOf, subGroupInfo, subGroupOfUpi, type PlanCategory, type SubGroup } from '../lib/plan'
 import { useStore } from '../store/AppStore'
 import type { Id, UpiTransaction } from '../types'
 import { Button, Field, Input, Modal, MoneyInput, Select, cx } from './ui'
@@ -36,7 +36,7 @@ export function CategoryGrid({ value, onChange }: { value: PlanCategory | ''; on
 }
 
 /** Subcategory chips for one category, plus "＋ New" to add one on the spot. */
-export function SubcategoryChips({ category, value, onChange, addOnly }: { category: PlanCategory; value: string; onChange: (id: string) => void; addOnly?: boolean }) {
+export function SubcategoryChips({ category, value, onChange, addOnly }: { category: SubGroup; value: string; onChange: (id: string) => void; addOnly?: boolean }) {
   const { data, saveSubcategory } = useStore()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -70,6 +70,8 @@ export function SubcategoryChips({ category, value, onChange, addOnly }: { categ
             value={name}
             maxLength={80}
             onChange={(e) => setName(e.target.value)}
+            // Clicking away from an empty box puts the "New" button back.
+            onBlur={() => !name.trim() && setAdding(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -185,18 +187,18 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
   )
 }
 
-/** The subcategory of one UPI payment, from its category's list. Hidden for money in, SIPs and transfers. */
+/** The subcategory of one UPI payment, from its category's list (SIPs and transfers have their own). Hidden for money in. */
 export function UpiSubcategorySelect({ t }: { t: UpiTransaction }) {
   const { data, updateUpiTransactions, saveSubcategory } = useStore()
   // "＋ New subcategory…" turns the list into a box for the name.
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
-  const category = t.direction === 'debit' ? planCategoryOfUpi(data, t) : null
+  const category: SubGroup | null = t.direction === 'debit' ? (planCategoryOfUpi(data, t) ?? subGroupOfUpi(t.category)) : null
   if (!category) return null
   // Spends added by hand can sit in a category the UPI one doesn't map to (housing, loans…): keep it.
   const subs = subcategoriesOf(data, category)
   const value = t.subcategoryId && t.subcategoryId !== category ? t.subcategoryId : ''
-  const fallback = upiToPlan[t.category]
+  const fallback = subGroupOfUpi(t.category)
   const add = () => {
     if (name.trim()) updateUpiTransactions([t.id], { subcategoryId: saveSubcategory({ category, name: name.trim() }) })
     setName('')
@@ -210,11 +212,12 @@ export function UpiSubcategorySelect({ t }: { t: UpiTransaction }) {
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
+          onBlur={() => !name.trim() && setAdding(false)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') add()
             if (e.key === 'Escape') setAdding(false)
           }}
-          placeholder={`New ${planCategory[category].noun} subcategory`}
+          placeholder={`New ${subGroupInfo(category).noun} subcategory`}
           aria-label="New subcategory"
           className="h-7 w-44 !py-1 !text-xs"
         />
@@ -233,7 +236,7 @@ export function UpiSubcategorySelect({ t }: { t: UpiTransaction }) {
       aria-label="Subcategory"
       className={cx('!w-auto !py-1 !text-xs', !value && 'text-slate-400')}
     >
-      <option value="">{planCategory[category].label}: subcategory…</option>
+      <option value="">{subGroupInfo(category).label}: subcategory…</option>
       {subs.map((s) => (
         <option key={s.id} value={s.id}>
           {s.name}

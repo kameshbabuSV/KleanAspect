@@ -130,20 +130,38 @@ const subscriptionLabel: Record<SubscriptionCategory, string> = {
 
 // ---------------------------------------------------------------- Subcategories
 
+/** Money out that isn't spending can be sorted too ("Mutual fund", "To my own account"); it still never counts against the plan. */
+export const notSpendingGroups = {
+  sip: { label: 'SIP / Investments', noun: 'investment', emoji: '📈', subs: [['mutual-fund', 'Mutual fund'], ['stocks', 'Stocks'], ['gold', 'Gold'], ['retirement', 'PPF / NPS'], ['deposit', 'FD / RD']] as [string, string][] },
+  transfers: { label: 'Transfers', noun: 'transfer', emoji: '🔁', subs: [['own', 'To my own account'], ['family', 'To family'], ['cash', 'Cash withdrawal']] as [string, string][] },
+}
+
+/** What a subcategory sits under: a plan category, or a kind of money out that isn't spending. */
+export type SubGroup = PlanCategory | keyof typeof notSpendingGroups
+
+export const isSubGroup = (c: string): c is SubGroup => c in planCategory || c in notSpendingGroups
+
+/** Label, noun, emoji and ready-made subcategories of a group. */
+export const subGroupInfo = (g: SubGroup): { label: string; noun: string; emoji: string; subs: [string, string][] } =>
+  g in notSpendingGroups ? notSpendingGroups[g as keyof typeof notSpendingGroups] : planCategory[g as PlanCategory]
+
+/** The subcategory list a UPI category picks from (null: money in, or nothing to sort by). */
+export const subGroupOfUpi = (c: UpiCategory): SubGroup | null => upiToPlan[c] ?? (c in notSpendingGroups ? (c as SubGroup) : null)
+
 export interface SubcategoryView {
   id: string
-  category: PlanCategory
+  category: SubGroup
   name: string
   builtIn: boolean
   hidden: boolean
 }
 
 /** Built-in subcategories, with the household's renames and hides applied, then the ones it added. */
-export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: PlanCategory, includeHidden = false): SubcategoryView[] {
+export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: SubGroup, includeHidden = false): SubcategoryView[] {
   const saved = new Map(data.subcategories.map((s) => [s.id, s]))
   const builtIn = (category === 'subscriptions'
     ? (Object.entries(subscriptionLabel) as [string, string][])
-    : planCategory[category].subs
+    : subGroupInfo(category).subs
   ).map(([key, name]): SubcategoryView => {
     const id = key.includes('.') ? key : `${category}.${key}`
     const s = saved.get(id)
@@ -158,22 +176,27 @@ export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: 
 
 /** A subcategory's name, hidden or not ("" when it no longer exists). */
 export function subcategoryName(data: Pick<AppData, 'subcategories'>, id: string | undefined): string {
-  if (!id) return ''
-  const category = categoryOfSub(data, id)
-  if (!category || !planCategory[category]) return ''
-  return subcategoriesOf(data, category, true).find((s) => s.id === id)?.name ?? ''
+  const group = groupOfSub(data, id)
+  return group ? (subcategoriesOf(data, group, true).find((s) => s.id === id)?.name ?? '') : ''
 }
 
 /** Ready-made subcategories listed under another category than their id says (see "travel"). */
 const movedSubs = new Map<string, PlanCategory>(planCategories.flatMap((c) => c.subs.filter(([key]) => key.includes('.')).map(([key]): [string, PlanCategory] => [key, c.value])))
 
-/** The plan category of a subcategory id, if it's known. */
+/** The plan category of a subcategory id, if it's known. A SIP or transfer subcategory has none: it isn't spending. */
 export function categoryOfSub(data: Pick<AppData, 'subcategories'>, id: string | undefined): PlanCategory | undefined {
   if (!id) return undefined
   // A spend added by hand without a subcategory carries just its category.
   if (id in planCategory) return id as PlanCategory
+  const g = groupOfSub(data, id)
+  return g && g in planCategory ? (g as PlanCategory) : undefined
+}
+
+/** The group a subcategory id belongs to: a plan category, SIP / investment or transfers. */
+export function groupOfSub(data: Pick<AppData, 'subcategories'>, id: string | undefined): SubGroup | undefined {
+  if (!id || isSubGroup(id)) return undefined
   const c = movedSubs.get(id) ?? (id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category)
-  return c && c in planCategory ? (c as PlanCategory) : undefined
+  return c && isSubGroup(c) ? c : undefined
 }
 
 // ---------------------------------------------------------------- Spends
