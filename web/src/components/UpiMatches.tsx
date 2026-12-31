@@ -7,6 +7,8 @@ const monthOf = (due: string) => formatMonth(`${due.slice(0, 7)}-01`)
 import { money } from '../lib/format'
 import { billChoicesFor, findMatches, needsMonthChoice, targetKey, targetName, type MatchSuggestion, type MatchTarget } from '../lib/matching'
 import { owerFor } from '../lib/settle'
+import { savingsChoicesFor } from '../lib/savingsMatch'
+import { scheduleText } from '../lib/sip'
 import { useStore } from '../store/AppStore'
 import type { UpiTransaction } from '../types'
 import { Badge, Button, Card, CardHeader, Input, Modal, TextLink, cx } from './ui'
@@ -116,6 +118,67 @@ export function UpiMatches({ compact = false, className }: { compact?: boolean; 
  * (the statement says "PAYMENTMonth", or it was paid weeks from the due date). An unpaid one is marked paid on
  * the UPI payment's date; one already marked paid is linked to that payment. Either way it then counts once.
  */
+/** "This was a savings instalment…": the goal or SIP a UPI payment went into, so it counts once, as saved. */
+export function LinkToSavingsModal({ tx, onClose }: { tx: UpiTransaction; onClose: () => void }) {
+  const { data, linkUpiToSavings } = useStore()
+  const { recorded, goals } = useMemo(() => savingsChoicesFor(data, tx), [data, tx])
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shownRecorded = recorded.filter((c) => !q || c.goal.name.toLowerCase().includes(q)).slice(0, 8)
+  const shownGoals = goals.filter((c) => !q || c.goal.name.toLowerCase().includes(q)).slice(0, 12)
+  const row = 'flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-brand-300 hover:bg-brand-50/40'
+  const pick = (link: Parameters<typeof linkUpiToSavings>[1]) => {
+    linkUpiToSavings(tx.id, link)
+    onClose()
+  }
+  return (
+    <Modal open onClose={onClose} title="Which savings goal or SIP was this?" description={`${money(tx.amount)} to ${tx.merchantNormalised || tx.merchantRaw} on ${formatDate(tx.date)}`}>
+      {goals.length + recorded.length > 4 && (
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search savings goals and SIPs" aria-label="Search savings goals and SIPs" autoFocus />
+      )}
+      {shownRecorded.length > 0 && (
+        <>
+          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Already recorded · linked so it counts once</p>
+          <ul className="mt-2 space-y-1.5">
+            {shownRecorded.map(({ entry, goal, same }) => (
+              <li key={entry.id}>
+                <button type="button" className={row} onClick={() => pick({ entryId: entry.id })}>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-slate-900">{goal.name}</span>
+                    <span className="block text-xs text-slate-500">
+                      {entry.source === 'auto' ? 'Auto-debit instalment' : entry.source === 'top-up' ? 'Top-up' : 'Instalment'} of {formatDate(entry.date)}
+                    </span>
+                  </span>
+                  <span className={cx('tabular shrink-0', same ? 'font-semibold text-emerald-700' : 'text-slate-700')}>{money(entry.amount)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Record as a new instalment · on {formatDate(tx.date)}</p>
+      {shownGoals.length ? (
+        <ul className="mt-2 space-y-1.5">
+          {shownGoals.map(({ goal, same }) => (
+            <li key={goal.id}>
+              <button type="button" className={row} onClick={() => pick({ goalId: goal.id })}>
+                <span className="min-w-0">
+                  <span className="block font-medium text-slate-900">{goal.name}</span>
+                  <span className="block text-xs text-slate-500">{goal.plannedMonthly > 0 ? scheduleText(goal, money(goal.plannedMonthly)) : 'No fixed instalment'}</span>
+                </span>
+                <span className={cx('tabular shrink-0', same ? 'font-semibold text-emerald-700' : 'text-slate-700')}>{money(tx.amount)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">{q ? 'No savings goal or SIP with that name.' : 'No active savings goal or SIP. Add one on the Savings page first.'}</p>
+      )}
+      <p className="mt-4 text-xs text-slate-500">The payment is sorted as SIP / Investments and counts once, as saved: not again from the statement.</p>
+    </Modal>
+  )
+}
+
 export function LinkToBillModal({ tx, onClose }: { tx: UpiTransaction; onClose: () => void }) {
   const { data, today, linkUpiPayment, linkUpiToPayment } = useStore()
   const { unpaid, recorded } = useMemo(() => billChoicesFor(data, today, tx), [data, today, tx])

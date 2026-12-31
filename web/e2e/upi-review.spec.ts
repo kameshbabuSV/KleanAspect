@@ -124,7 +124,7 @@ for (const withRefs of [true, false])
       return page.getByRole('dialog', { name: /^Review/ })
     }
     const review = await upload()
-    await expect(review.getByRole('listitem').filter({ hasText: 'ABC MUTUAL FUND' }).first()).toContainText('₹2,800')
+    await expect(review.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Change ABC MUTUAL FUND' }) })).toContainText('₹2,800')
     await expect(review.getByRole('region', { name: 'Already in the app' })).toHaveCount(0)
     await review.getByRole('button', { name: 'Save 3 payments' }).click()
     await expect(review).toBeHidden()

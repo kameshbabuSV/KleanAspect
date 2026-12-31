@@ -5,6 +5,7 @@ import { money } from '../lib/format'
 import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { recordedPaymentsFor, type RecordedMatch } from '../lib/matching'
+import { savingsChoicesFor, suggestSavingsLinks, type SavingsLink } from '../lib/savingsMatch'
 import { subGroupOfUpi } from '../lib/plan'
 import { SubcategoryChips } from './SpendForm'
 import { useStore, type UpiImportRow } from '../store/AppStore'
@@ -54,7 +55,12 @@ interface RowState {
   subcategoryId?: string
   /** The amount typed in place of the statement's (a misread PDF, a part refund…). */
   amount?: number
+  /** A SIP payment's savings goal: a recorded instalment to link, or a goal to record it on. */
+  savingsLink?: SavingsLink
 }
+
+const linkValue = (l?: SavingsLink) => (!l ? '' : 'entryId' in l ? `e:${l.entryId}` : `g:${l.goalId}`)
+const linkFrom = (v: string): SavingsLink | undefined => (v.startsWith('e:') ? { entryId: v.slice(2) } : v.startsWith('g:') ? { goalId: v.slice(2) } : undefined)
 
 /** The amount a row is saved with: the one typed in, else the statement's. */
 const amountOf = (r: ParsedRow, st: RowState | undefined) => st?.amount ?? r.amount
@@ -692,7 +698,10 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
     if (parsed.error) return setError(parsed.error)
     if (!parsed.rows.length) return setError('No transactions found in that file.')
     // Bills and subscriptions already marked paid: the same money on the statement is linked, not counted again.
-    const found = recordedPaymentsFor(raw, parsed.rows.filter((r) => r.direction === 'debit' && !r.duplicate))
+    // SIP payments first: the instalment already recorded, or the one goal of that amount, when there's no doubt.
+    // One that goes to savings isn't offered as a bill of the same amount (a ₹5,000 SIP isn't a ₹5,000 gym plan).
+    const toSavings = suggestSavingsLinks(raw, parsed.rows.filter((r) => r.direction === 'debit' && !r.duplicate && r.suggestion.category === 'sip'))
+    const found = recordedPaymentsFor(raw, parsed.rows.filter((r) => r.direction === 'debit' && !r.duplicate && !toSavings.has(r.key)))
     setFileName(name)
     setSourceType(type)
     setResult(parsed)
@@ -710,6 +719,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
               remember: false,
               note: '',
               linkPaymentId: paid?.payment.id,
+              savingsLink: toSavings.get(r.key),
             },
           ]
         }),
@@ -789,6 +799,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         categoryReason: st.changed ? undefined : r.suggestion.reason,
         reviewStatus: st.linkPaymentId ? 'confirmed' : savedStatus(r.direction, st.category),
         linkedPaymentId: st.linkPaymentId,
+        savingsLink: st.category === 'sip' && !st.linkPaymentId ? st.savingsLink : undefined,
         subcategoryId: st.subcategoryId && st.category !== 'uncategorized' ? st.subcategoryId : undefined,
         sourceType,
         // Private payments are always the importer's own.
@@ -955,6 +966,54 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
                         <span className="block text-xs text-slate-500">{m.reasons.join(' · ')}</span>
                       </span>
                     </label>
+                  </li>
+                )
+              })}
+          </ul>
+        </div>
+      )}
+
+      {raw.savingsGoals.length > 0 && rows.some((r) => state[r.key]?.include && state[r.key].category === 'sip' && !state[r.key].linkPaymentId && r.direction === 'debit' && !r.duplicate) && (
+        <div className="mt-4 rounded-xl border border-lime-200 bg-lime-50/50 p-3" role="region" aria-label="Savings instalments">
+          <p className="text-sm font-medium text-slate-900">Savings instalments</p>
+          <p className="mt-0.5 text-xs text-slate-600">Pick the goal or SIP each payment went into. It counts once, as saved, and a new instalment is recorded on the goal when there isn’t one yet.</p>
+          <ul className="mt-2 space-y-2">
+            {rows
+              .filter((r) => state[r.key]?.include && state[r.key].category === 'sip' && !state[r.key].linkPaymentId && r.direction === 'debit' && !r.duplicate)
+              .map((r) => {
+                const st = state[r.key]
+                const { recorded: entries, goals } = savingsChoicesFor(raw, { date: r.date, amount: amountOf(r, st) })
+                return (
+                  <li key={r.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="min-w-0 flex-1 text-slate-700">
+                      <span className="tabular font-medium">{money(amountOf(r, st))}</span> to {r.merchantNormalised} on {formatDate(r.date)}
+                    </span>
+                    <Select
+                      value={linkValue(st.savingsLink)}
+                      onChange={(e) => set(r.key, { savingsLink: linkFrom(e.target.value) })}
+                      aria-label={`Savings goal for ${r.merchantNormalised} on ${formatDate(r.date)}`}
+                      className="!w-auto max-w-full !py-1 !text-xs"
+                    >
+                      <option value="">Not linked to a goal</option>
+                      {entries.length > 0 && (
+                        <optgroup label="Already recorded">
+                          {entries.map(({ entry, goal }) => (
+                            <option key={entry.id} value={`e:${entry.id}`}>
+                              {goal.name} · {money(entry.amount)} on {formatDate(entry.date)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {goals.length > 0 && (
+                        <optgroup label="Record as a new instalment">
+                          {goals.map(({ goal }) => (
+                            <option key={goal.id} value={`g:${goal.id}`}>
+                              {goal.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </Select>
                   </li>
                 )
               })}

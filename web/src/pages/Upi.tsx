@@ -7,7 +7,9 @@ import {
   FileSpreadsheet,
   HandCoins,
   Link2,
+  Link2Off,
   IndianRupee,
+  PiggyBank,
   NotebookPen,
   Plus,
   RotateCcw,
@@ -27,7 +29,8 @@ import {
   UpiEntryModal,
 } from "../components/upiForms";
 import { UpiReport } from "../components/UpiReport";
-import { LinkToBillModal, UpiMatches } from "../components/UpiMatches";
+import { LinkToBillModal, LinkToSavingsModal, UpiMatches } from "../components/UpiMatches";
+import { savingsEntryOf } from "../lib/savingsMatch";
 import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
 import { canSetUpiFor, creditFromMember, usualFor } from "../lib/settle";
@@ -696,7 +699,7 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw, data, setUpiAmount } = useStore();
+  const { raw, data, setUpiAmount, unlinkUpiFromSavings } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
@@ -706,6 +709,10 @@ function UpiRow({
   // A sorted payment's note is shown as text; "Add a note" in ⋯ (or tapping the note) opens the box.
   const [editingNote, setEditingNote] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [savingTo, setSavingTo] = useState(false);
+  // The savings instalment this payment paid, if it's linked to one.
+  const savingsEntry = credit ? undefined : savingsEntryOf(data, t.id);
+  const savingsGoal = savingsEntry ? data.savingsGoals.find((g) => g.id === savingsEntry.goalId) : undefined;
   // "Change amount" in ⋯: the amount turns into a box. Enter or leaving it saves; empty, zero or Escape keeps it.
   const [draftAmount, setDraftAmount] = useState<number | "" | null>(null);
   const saveAmount = () => {
@@ -790,11 +797,26 @@ function UpiRow({
                   },
                 !credit &&
                   !t.linkedPaymentId &&
+                  !savingsEntry &&
                   t.reviewStatus !== "excluded" && {
                     label: "This paid a bill…",
                     icon: Link2,
                     onClick: () => setLinking(true),
                   },
+                !credit &&
+                  !t.linkedPaymentId &&
+                  !savingsEntry &&
+                  t.reviewStatus !== "excluded" &&
+                  data.savingsGoals.length > 0 && {
+                    label: "This was a savings instalment…",
+                    icon: PiggyBank,
+                    onClick: () => setSavingTo(true),
+                  },
+                savingsEntry && {
+                  label: "Not this savings instalment",
+                  icon: Link2Off,
+                  onClick: () => unlinkUpiFromSavings(t.id),
+                },
                 t.category !== "uncategorized" &&
                   !editingNote && {
                     label: t.note ? "Edit note" : "Add a note",
@@ -873,6 +895,13 @@ function UpiRow({
               </Select>
             </label>
           )}
+          {savingsEntry && (
+            <Link to="/savings">
+              <Badge tone="emerald" icon={PiggyBank}>
+                Saved · {savingsGoal?.name ?? "deleted goal"}
+              </Badge>
+            </Link>
+          )}
           {paidItem && (
             <Link to={paidItem.to}>
               <Badge tone="emerald" icon={Link2}>
@@ -948,6 +977,7 @@ function UpiRow({
         )}
       </div>
       {linking && <LinkToBillModal tx={t} onClose={() => setLinking(false)} />}
+      {savingTo && <LinkToSavingsModal tx={t} onClose={() => setSavingTo(false)} />}
     </li>
   );
 }
