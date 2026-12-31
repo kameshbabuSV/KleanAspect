@@ -27,6 +27,7 @@ import { useAuth } from '../store/Auth'
 import { InviteModal } from './InviteModal'
 import { emiFor } from '../lib/loans'
 import { isPhone, isUpiId, upiPayLink } from '../lib/upiPay'
+import { findMatches } from '../lib/matching'
 
 /** Active profiles in the household (or just the current user). */
 export function useMembers() {
@@ -435,6 +436,9 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const { raw, today, recordPayment } = useStore()
   const members = useMembers()
   const { bill, occurrence } = view
+  // A UPI payment already imported for this bill period: recording the payment links it, so the money counts once.
+  const [upiTx] = useState(() => findMatches(raw, today).find((m) => m.target.kind === 'bill' && m.target.occurrenceId === occurrence.id)?.tx)
+  const [linkUpi, setLinkUpi] = useState(!!upiTx)
   const needsActual = occurrence.estimated && view.paid === 0
   const [actual, setActual] = useState<number | ''>(needsActual ? '' : occurrence.amountDue)
   const due = needsActual ? (actual === '' ? 0 : actual) : occurrence.amountDue
@@ -442,8 +446,9 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const [amount, setAmount] = useState<number | ''>(needsActual ? '' : view.remaining)
   // A due date from before the bill was added (catching up on last month) was most likely paid on that day.
   // Anything else defaults to today, so a late payment shows as late. Either can be changed.
-  const [paidOn, setPaidOn] = useState<ISODate>(occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
-  const [method, setMethod] = useState<PaymentMethod | ''>(bill.paymentMethod ?? '')
+  // The UPI payment's own date, when there is one.
+  const [paidOn, setPaidOn] = useState<ISODate>(upiTx ? upiTx.date : occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
+  const [method, setMethod] = useState<PaymentMethod | ''>(upiTx ? 'upi' : (bill.paymentMethod ?? ''))
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   // Settle up: someone paying a bill another member is responsible for is owed by them (changeable).
   const [onBehalf, setOnBehalf] = useState<Id | ''>(defaultOnBehalf(raw.currentUserId, bill.responsibleUserId))
@@ -482,6 +487,7 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
       note: note.trim() || undefined,
       actualAmount: needsActual ? Number(actual) : undefined,
       onBehalfOfUserId: !bill.isPrivate && onBehalf ? onBehalf : undefined,
+      upiTransactionId: upiTx && linkUpi ? upiTx.id : undefined,
     })
     onClose()
   }
@@ -501,7 +507,16 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
         </>
       }
     >
-      {bill.payeeUpiId && (
+      {upiTx && (
+        <label className="mb-4 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-sm text-slate-700">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 rounded border-slate-300" checked={linkUpi} onChange={(e) => setLinkUpi(e.target.checked)} />
+          <span>
+            Paid with the UPI payment of <span className="tabular font-medium">{money(upiTx.amount)}</span> to {upiTx.merchantNormalised || upiTx.merchantRaw} on {formatDate(upiTx.date)}
+            <span className="block text-xs text-slate-500">It's already in your UPI payments. Linked, it counts once instead of twice.</span>
+          </span>
+        </label>
+      )}
+      {bill.payeeUpiId && !upiTx && (
         <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-sm">

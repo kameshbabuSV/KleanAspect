@@ -115,42 +115,89 @@ export interface DoubleCount {
   reasons: string[]
 }
 
-/** A recorded payment and the same money on a UPI statement are at most this many days apart. */
-const SAME_PAYMENT_DAYS = 7
+/** A recorded payment and the same money on a UPI statement are at most this many days apart … */
+const SAME_PAYMENT_DAYS = 10
+/** … and an amount this big that matches exactly is a strong enough sign on its own (₹199 could be anything). */
+const BIG_AMOUNT = 500
+
+/** A UPI payment, imported or about to be. `key` is its id, or the import row's key. */
+export interface UpiLike {
+  key: string
+  date: ISODate
+  amount: number
+  merchantRaw: string
+  merchantNormalised: string
+}
+
+export interface RecordedMatch {
+  payment: Payment
+  /** The bill or subscription the payment was recorded on. */
+  name: string
+  reasons: string[]
+}
+
+/**
+ * The bill or subscription payment already recorded for each of these UPI payments, if any: the same money
+ * that would otherwise count twice (once as the bill, once as UPI spending). Each payment is used once, and
+ * payments already linked to a UPI payment are left out. A match needs the same amount (or a payment to the
+ * bill's UPI ID) within 10 days of the payment, or around the bill's due date.
+ */
+export function recordedPaymentsFor(data: Pick<AppData, 'payments' | 'bills' | 'subscriptions' | 'occurrences' | 'upiTransactions'>, txs: UpiLike[]): Map<string, RecordedMatch> {
+  const linked = new Set(data.upiTransactions.map((t) => t.linkedPaymentId).filter(Boolean))
+  const bills = new Map(data.bills.map((b) => [b.id, b]))
+  const subs = new Map(data.subscriptions.map((s) => [s.id, s]))
+  const occurrences = new Map(data.occurrences.map((o) => [o.id, o]))
+  const payments = data.payments.filter((p) => !linked.has(p.id))
+  const all: (RecordedMatch & { key: string; score: number; gap: number })[] = []
+  for (const tx of txs) {
+    const text = `${tx.merchantRaw} ${tx.merchantNormalised}`.toUpperCase()
+    for (const p of payments) {
+      const gap = Math.abs(daysBetween(tx.date, p.paidOn))
+      const due = p.occurrenceId ? occurrences.get(p.occurrenceId)?.dueDate : undefined
+      const dueGap = due ? daysBetween(tx.date, due) : undefined
+      const nearDue = dueGap !== undefined && dueGap >= -EARLY_DAYS && dueGap <= LATE_DAYS
+      if (gap > SAME_PAYMENT_DAYS && !nearDue) continue
+      const bill = p.itemKind === 'bill' ? bills.get(p.itemId) : undefined
+      const sub = p.itemKind === 'subscription' ? subs.get(p.itemId) : undefined
+      const name = bill?.name ?? sub?.name ?? 'Deleted item'
+      const exact = Math.abs(tx.amount - p.amount) <= Math.max(1, p.amount * 0.005)
+      const upiHit = !!bill?.payeeUpiId && text.includes(bill.payeeUpiId.toUpperCase())
+      const nameHit = words(name).some((w) => text.includes(w))
+      if (!exact && !upiHit) continue
+      // A small exact amount needs something more: the bill's name, its UPI ID or the same few days.
+      if (!upiHit && !nameHit && tx.amount < BIG_AMOUNT && gap > 2) continue
+      const reasons: string[] = []
+      let score = 0
+      const hit = (points: number, reason: string) => {
+        score += points
+        reasons.push(reason)
+      }
+      if (upiHit) hit(4, 'paid to its UPI ID')
+      if (nameHit) hit(2, 'name matches')
+      if (exact) hit(3, 'same amount')
+      if (gap <= 3) hit(1, gap === 0 ? 'same day' : 'a few days apart')
+      else if (nearDue) hit(0, 'around its due date')
+      all.push({ key: tx.key, payment: p, name, reasons, score, gap })
+    }
+  }
+  all.sort((a, b) => b.score - a.score || a.gap - b.gap)
+  const usedPayment = new Set<Id>()
+  const out = new Map<string, RecordedMatch>()
+  for (const m of all) {
+    if (out.has(m.key) || usedPayment.has(m.payment.id)) continue
+    usedPayment.add(m.payment.id)
+    out.set(m.key, { payment: m.payment, name: m.name, reasons: m.reasons })
+  }
+  return out
+}
 
 /**
  * UPI payments in a month that look like a bill or subscription payment already recorded by hand, so the same
  * money counts twice: once as the bill, once as UPI spending. Nothing changes until someone says they're the same.
  */
 export function findDoubleCounts(data: AppData, month: string): DoubleCount[] {
-  const linked = new Set(data.upiTransactions.map((t) => t.linkedPaymentId).filter(Boolean))
-  const bills = new Map(data.bills.map((b) => [b.id, b]))
-  const subs = new Map(data.subscriptions.map((s) => [s.id, s]))
-  const payments = data.payments.filter((p) => !linked.has(p.id) && Math.abs(daysBetween(p.paidOn, `${month}-15`)) <= 31)
   const txs = data.upiTransactions.filter((t) => t.date.startsWith(month) && everydaySpending(t) && !t.matchDismissed)
-  const all: (DoubleCount & { score: number; gap: number })[] = []
-  for (const tx of txs) {
-    for (const p of payments) {
-      const gap = daysBetween(tx.date, p.paidOn)
-      if (Math.abs(gap) > SAME_PAYMENT_DAYS) continue
-      const bill = p.itemKind === 'bill' ? bills.get(p.itemId) : undefined
-      const sub = p.itemKind === 'subscription' ? subs.get(p.itemId) : undefined
-      const name = bill?.name ?? sub?.name ?? 'Deleted item'
-      const r = scoreFor(tx, name, p.amount, p.paidOn, false, bill?.payeeUpiId)
-      // Said of a payment date, not a due date.
-      const reasons = r?.reasons.map((x) => (x === 'on the due date' ? 'same day' : x === 'near the due date' ? 'a few days apart' : x))
-      if (r && reasons) all.push({ tx, payment: p, name, reasons, score: r.score, gap: Math.abs(gap) })
-    }
-  }
-  all.sort((a, b) => b.score - a.score || a.gap - b.gap)
-  const usedTx = new Set<Id>()
-  const usedPayment = new Set<Id>()
-  const out: DoubleCount[] = []
-  for (const m of all) {
-    if (usedTx.has(m.tx.id) || usedPayment.has(m.payment.id)) continue
-    usedTx.add(m.tx.id)
-    usedPayment.add(m.payment.id)
-    out.push({ tx: m.tx, payment: m.payment, name: m.name, reasons: m.reasons })
-  }
-  return out.sort((a, b) => b.tx.date.localeCompare(a.tx.date))
+  const byId = new Map(txs.map((t) => [t.id, t]))
+  const found = recordedPaymentsFor(data, txs.map((t) => ({ ...t, key: t.id })))
+  return [...found].map(([id, m]) => ({ tx: byId.get(id)!, ...m })).sort((a, b) => b.tx.date.localeCompare(a.tx.date))
 }

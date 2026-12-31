@@ -78,6 +78,8 @@ export interface PaymentInput {
   receipt?: ReceiptFile
   /** Settle up: the member who owes the payer for this payment. */
   onBehalfOfUserId?: Id
+  /** The imported UPI payment this was paid with: linked, so the money counts once. */
+  upiTransactionId?: Id
 }
 
 /** A Settle up line as entered in a form. */
@@ -573,7 +575,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         input.actualAmount !== undefined
           ? s.occurrences.map((o) => (o.id === occ.id ? { ...o, amountDue: input.actualAmount!, estimated: false } : o))
           : s.occurrences
-      return { ...s, occurrences, payments: [...s.payments, payment] }
+      // The UPI payment it was paid with stops counting as everyday spending.
+      const upiTransactions = input.upiTransactionId
+        ? s.upiTransactions.map((t) =>
+            t.id === input.upiTransactionId && !t.linkedPaymentId
+              ? { ...t, linkedPaymentId: payment.id, category: t.category === 'uncategorized' ? 'bills' : t.category, categorySource: t.category === 'uncategorized' ? 'manual' : t.categorySource }
+              : t,
+          )
+        : s.upiTransactions
+      return { ...s, occurrences, payments: [...s.payments, payment], upiTransactions }
     })
   }, [setRaw])
 

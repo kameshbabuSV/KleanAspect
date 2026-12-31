@@ -4,6 +4,7 @@ import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
 import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
+import { recordedPaymentsFor, type RecordedMatch } from '../lib/matching'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
@@ -45,6 +46,8 @@ interface RowState {
   forUserId?: Id
   /** "What was this for?" — asked when there's no category. */
   note: string
+  /** A bill or subscription payment already recorded for this same money: saved linked to it, so it counts once. */
+  linkPaymentId?: Id
 }
 
 const categoryEmoji: Partial<Record<UpiCategory, string>> = {
@@ -568,6 +571,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
   const [result, setResult] = useState<ParseResult | null>(null)
+  const [recorded, setRecorded] = useState<Map<string, RecordedMatch>>(new Map())
   const [state, setState] = useState<Record<string, RowState>>({})
   const [paidBy, setPaidBy] = useState(raw.currentUserId)
   const [isPrivate, setIsPrivate] = useState(false)
@@ -585,21 +589,28 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const show = (name: string, parsed: ParseResult, type: 'csv' | 'pdf') => {
     if (parsed.error) return setError(parsed.error)
     if (!parsed.rows.length) return setError('No transactions found in that file.')
+    // Bills and subscriptions already marked paid: the same money on the statement is linked, not counted again.
+    const found = recordedPaymentsFor(raw, parsed.rows.filter((r) => r.direction === 'debit' && !r.duplicate))
     setFileName(name)
     setSourceType(type)
     setResult(parsed)
+    setRecorded(found)
     setState(
       Object.fromEntries(
-        parsed.rows.map((r) => [
-          r.key,
-          {
-            include: !r.duplicate,
-            category: r.suggestion.category,
-            changed: false,
-            remember: false,
-            note: '',
-          },
-        ]),
+        parsed.rows.map((r) => {
+          const paid = found.get(r.key)
+          return [
+            r.key,
+            {
+              include: !r.duplicate,
+              category: paid && r.suggestion.category === 'uncategorized' ? 'bills' : r.suggestion.category,
+              changed: false,
+              remember: false,
+              note: '',
+              linkPaymentId: paid?.payment.id,
+            },
+          ]
+        }),
       ),
     )
   }
@@ -642,7 +653,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const set = (key: string, patch: Partial<RowState>) => setState((s) => ({ ...s, [key]: { ...s[key], ...patch } }))
   const needsReview = (r: ParsedRow) => {
     const st = state[r.key]
-    return st.include && r.direction === 'debit' && (st.category === 'uncategorized' || (!st.changed && r.suggestion.reviewStatus === 'needs-review' && r.suggestion.source === 'unresolved'))
+    return st.include && r.direction === 'debit' && !st.linkPaymentId && (st.category === 'uncategorized' || (!st.changed && r.suggestion.reviewStatus === 'needs-review' && r.suggestion.source === 'unresolved'))
   }
   const included = rows.filter((r) => state[r.key]?.include)
   const counts = useMemo(
@@ -672,15 +683,17 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         amount: r.amount,
         direction: r.direction,
         category: st.category,
-        categorySource: st.changed ? 'manual' : r.suggestion.source,
+        categorySource: st.changed || (st.linkPaymentId && r.suggestion.category === 'uncategorized') ? 'manual' : r.suggestion.source,
         categoryReason: st.changed ? undefined : r.suggestion.reason,
-        reviewStatus: savedStatus(r.direction, st.category),
+        reviewStatus: st.linkPaymentId ? 'confirmed' : savedStatus(r.direction, st.category),
+        linkedPaymentId: st.linkPaymentId,
         sourceType,
         // Private payments are always the importer's own.
         paidByUserId: isPrivate ? raw.currentUserId : paidBy,
         isPrivate: isPrivate || undefined,
         note: st.note.trim() || undefined,
-        forUserId: shared && st.forUserId && st.forUserId !== payer ? st.forUserId : undefined,
+        // Settle up for a bill payment goes with the bill's own payment, not the UPI one.
+        forUserId: shared && !st.linkPaymentId && st.forUserId && st.forUserId !== payer ? st.forUserId : undefined,
       }
     })
     importUpiTransactions(fileName, toSave)
@@ -807,6 +820,44 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         )}
         <PrivateField checked={isPrivate} onChange={setIsPrivate} what="these payments" className="w-full sm:w-auto" />
       </div>
+
+      {recorded.size > 0 && (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3" role="region" aria-label="Already marked paid">
+          <p className="text-sm font-medium text-slate-900">Already marked paid, so counted once</p>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {recorded.size === 1 ? 'This payment is a bill' : `These ${recorded.size} payments are bills`} you already marked paid. Each is saved linked to that payment, so the money isn't counted twice. Untick one that isn't the same payment.
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {rows
+              .filter((r) => recorded.has(r.key))
+              .map((r) => {
+                const m = recorded.get(r.key)!
+                const st = state[r.key]
+                return (
+                  <li key={r.key}>
+                    <label className="flex items-start gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 rounded border-slate-300"
+                        checked={!!st?.linkPaymentId}
+                        onChange={(e) =>
+                          set(r.key, e.target.checked
+                            ? { linkPaymentId: m.payment.id, category: st.category === 'uncategorized' ? 'bills' : st.category }
+                            : { linkPaymentId: undefined, category: st.changed ? st.category : r.suggestion.category })
+                        }
+                        aria-label={`${r.merchantNormalised} is the ${m.name} payment`}
+                      />
+                      <span>
+                        <span className="tabular font-medium">{money(r.amount)}</span> to {r.merchantNormalised} on {formatDate(r.date)} is the <span className="font-medium">{m.name}</span> payment of {formatDate(m.payment.paidOn)}
+                        <span className="block text-xs text-slate-500">{m.reasons.join(' · ')}</span>
+                      </span>
+                    </label>
+                  </li>
+                )
+              })}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 sm:max-w-sm" role="group" aria-label="How to review">
         {([['cards', 'All as cards'], ['steps', 'One at a time']] as const).map(([mode, label]) => (
