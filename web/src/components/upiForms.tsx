@@ -5,6 +5,8 @@ import { money } from '../lib/format'
 import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { recordedPaymentsFor, type RecordedMatch } from '../lib/matching'
+import { upiToPlan } from '../lib/plan'
+import { SubcategoryChips } from './SpendForm'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
@@ -48,6 +50,8 @@ interface RowState {
   note: string
   /** A bill or subscription payment already recorded for this same money: saved linked to it, so it counts once. */
   linkPaymentId?: Id
+  /** Finer than the category: "Milk & dairy" under Groceries, or one the household added. */
+  subcategoryId?: string
 }
 
 const categoryEmoji: Partial<Record<UpiCategory, string>> = {
@@ -106,7 +110,7 @@ function ReviewOneByOne({
     const forUser = forOf(current.key)
     const usual = canFor && forUser === paidBy ? usualFor(raw, current.merchantNormalised, paidBy) : undefined
     const choose = (category: UpiCategory) => {
-      set(current.key, { category, changed: true, include: true })
+      set(current.key, { category, changed: true, include: true, subcategoryId: category === st.category ? st.subcategoryId : undefined })
       // "Always use": the same merchant's other payments in the queue get it too, and are skipped.
       if (st.remember) {
         const same = queue.filter((k, i) => i > step && byKey.get(k)?.merchantNormalised === current.merchantNormalised)
@@ -175,6 +179,13 @@ function ReviewOneByOne({
           Always use for {current.merchantNormalised}
         </label>
 
+        {/* A payment that already has a category (recognised, or come back to): its subcategory, before moving on. */}
+        {st.category !== 'uncategorized' && upiToPlan[st.category] && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">{upiCategoryLabel[st.category]}: which kind? (optional)</p>
+            <SubcategoryChips category={upiToPlan[st.category]!} value={st.subcategoryId ?? ''} onChange={(id) => set(current.key, { subcategoryId: id || undefined })} />
+          </div>
+        )}
         {/* Before the categories: tapping one moves on to the next payment. */}
         <Input
           value={st.note}
@@ -390,7 +401,7 @@ function ReviewCards({
             <button
               key={c}
               type="button"
-              onClick={() => setAll({ category: c, changed: true })}
+              onClick={() => setAll({ category: c, changed: true, ...(c !== category ? { subcategoryId: undefined } : {}) })}
               aria-pressed={category === c}
               className={cx(
                 'inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] transition active:scale-95',
@@ -403,7 +414,7 @@ function ReviewCards({
           ))}
           <Select
             value=""
-            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true })}
+            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true, subcategoryId: undefined })}
             aria-label={`More categories for ${g.merchant}`}
             className="!w-auto !rounded-full !py-1 !text-[13px]"
           >
@@ -442,6 +453,11 @@ function ReviewCards({
                   ))}
                 </Select>
               </label>
+            )}
+            {category && category !== 'uncategorized' && upiToPlan[category] && (
+              <div className="basis-full" role="group" aria-label={`Subcategory for ${g.merchant}`}>
+                <SubcategoryChips category={upiToPlan[category]!} value={sts[0].subcategoryId ?? ''} onChange={(id) => setAll({ subcategoryId: id || undefined })} />
+              </div>
             )}
             {category && (
               <Input
@@ -687,6 +703,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         categoryReason: st.changed ? undefined : r.suggestion.reason,
         reviewStatus: st.linkPaymentId ? 'confirmed' : savedStatus(r.direction, st.category),
         linkedPaymentId: st.linkPaymentId,
+        subcategoryId: st.subcategoryId && st.category !== 'uncategorized' ? st.subcategoryId : undefined,
         sourceType,
         // Private payments are always the importer's own.
         paidByUserId: isPrivate ? raw.currentUserId : paidBy,

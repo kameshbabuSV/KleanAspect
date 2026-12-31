@@ -187,17 +187,49 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
 
 /** The subcategory of one UPI payment, from its category's list. Hidden for money in, SIPs and transfers. */
 export function UpiSubcategorySelect({ t }: { t: UpiTransaction }) {
-  const { data, updateUpiTransactions } = useStore()
+  const { data, updateUpiTransactions, saveSubcategory } = useStore()
+  // "＋ New subcategory…" turns the list into a box for the name.
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
   const category = t.direction === 'debit' ? planCategoryOfUpi(data, t) : null
   if (!category) return null
   // Spends added by hand can sit in a category the UPI one doesn't map to (housing, loans…): keep it.
   const subs = subcategoriesOf(data, category)
   const value = t.subcategoryId && t.subcategoryId !== category ? t.subcategoryId : ''
   const fallback = upiToPlan[t.category]
+  const add = () => {
+    if (name.trim()) updateUpiTransactions([t.id], { subcategoryId: saveSubcategory({ category, name: name.trim() }) })
+    setName('')
+    setAdding(false)
+  }
+  if (adding)
+    return (
+      <span className="flex items-center gap-1">
+        <Input
+          autoFocus
+          value={name}
+          maxLength={80}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') add()
+            if (e.key === 'Escape') setAdding(false)
+          }}
+          placeholder={`New ${planCategory[category].noun} subcategory`}
+          aria-label="New subcategory"
+          className="h-7 w-44 !py-1 !text-xs"
+        />
+        <Button size="sm" variant="secondary" onClick={add}>
+          Add
+        </Button>
+      </span>
+    )
   return (
     <Select
       value={value}
-      onChange={(e) => updateUpiTransactions([t.id], { subcategoryId: e.target.value || (category !== fallback ? category : null) })}
+      onChange={(e) => {
+        if (e.target.value === NEW_SUB) return setAdding(true)
+        updateUpiTransactions([t.id], { subcategoryId: e.target.value || (category !== fallback ? category : null) })
+      }}
       aria-label="Subcategory"
       className={cx('!w-auto !py-1 !text-xs', !value && 'text-slate-400')}
     >
@@ -207,6 +239,9 @@ export function UpiSubcategorySelect({ t }: { t: UpiTransaction }) {
           {s.name}
         </option>
       ))}
+      <option value={NEW_SUB}>＋ New subcategory…</option>
     </Select>
   )
 }
+
+const NEW_SUB = '__new'
