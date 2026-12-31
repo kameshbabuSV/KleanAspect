@@ -33,10 +33,10 @@ export function Vehicles() {
       {data.vehicles.length > 0 && (
         <ExportMenu
           options={[
-            { label: 'Vehicles', hint: `${data.vehicles.length}`, run: () => exportVehicles(data, today) },
+            { label: 'Vehicles', hint: `${data.vehicles.length}`, whole: true, run: () => exportVehicles(data, today) },
             { label: 'Fuel log', hint: `${data.fuelLogs.length}`, run: () => exportFuelLogs(data, today) },
             { label: 'Service history', hint: `${data.maintenance.length}`, run: () => exportMaintenance(data, today) },
-            { label: 'Documents', hint: `${data.vehicleDocuments.length}`, run: () => exportVehicleDocuments(data, today) },
+            { label: 'Documents', hint: `${data.vehicleDocuments.length}`, whole: true, run: () => exportVehicleDocuments(data, today) },
           ]}
         />
       )}

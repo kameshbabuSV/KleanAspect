@@ -91,6 +91,59 @@ const SUMMED = /^(amount|cost|total cost|price|total spent|spent|paid|planned|sa
 let gathering: SheetSpec[] | null = null;
 let household = "";
 
+// ---------------------------------------------------------------- one month
+
+/** While set ("2026-11"), lists with dates keep that month's rows; lists without (bills, vehicles…) go out whole. */
+let period: string | undefined;
+
+/** The exports that have dates, so a month narrows them. */
+const datedSheets = new Set(["payments", "renewals", "upi-payments", "fuel-log", "vehicle-service", "savings-transactions", "incomes", "settle-up", "month-plans", "reminders"]);
+
+/** Runs exports for one month (undefined: all months). */
+export function exportingMonth(month: string | undefined, run: () => void) {
+  period = month || undefined;
+  try {
+    run();
+  } finally {
+    period = undefined;
+  }
+}
+
+/** The data as the month being exported sees it: its dated rows only. A monthly income counts in every month it runs. */
+function forPeriod(data: AppData): AppData {
+  const m = period;
+  if (!m) return data;
+  const end = `${m}-31`;
+  const start = `${m}-01`;
+  const inM = (d: string | undefined) => !!d && d.startsWith(m);
+  return {
+    ...data,
+    payments: data.payments.filter((p) => inM(p.paidOn)),
+    upiTransactions: data.upiTransactions.filter((t) => inM(t.date)),
+    fuelLogs: data.fuelLogs.filter((f) => inM(f.date)),
+    maintenance: data.maintenance.filter((x) => inM(x.date)),
+    savingsTransactions: data.savingsTransactions.filter((t) => inM(t.date)),
+    incomes: data.incomes.filter((i) => inM(i.receivedOn) || (i.repeatsMonthly && i.receivedOn <= end && (!i.endedOn || i.endedOn >= start))),
+    settleEntries: data.settleEntries.filter((e) => inM(e.date)),
+    monthPlans: data.monthPlans.filter((p) => p.id === m),
+    customReminders: data.customReminders.filter((r) => inM(r.date)),
+  };
+}
+
+/** Months there is something dated to export from, newest first, this month included (at most 36). */
+export function exportMonths(data: AppData, today: string): string[] {
+  const set = new Set<string>([today.slice(0, 7)]);
+  const add = (d: string | undefined) => d && d.length >= 7 && d <= today && set.add(d.slice(0, 7));
+  for (const p of data.payments) add(p.paidOn);
+  for (const t of data.upiTransactions) add(t.date);
+  for (const f of data.fuelLogs) add(f.date);
+  for (const x of data.maintenance) add(x.date);
+  for (const t of data.savingsTransactions) add(t.date);
+  for (const i of data.incomes) add(i.receivedOn);
+  for (const e of data.settleEntries) add(e.date);
+  return [...set].sort().reverse().slice(0, 36);
+}
+
 /** One sheet, as its own Excel file (or into the workbook being gathered). */
 export function downloadCsv(
   name: string,
@@ -98,16 +151,23 @@ export function downloadCsv(
   columns: string[],
   rows: CsvValue[][],
 ) {
-  const title = exportTitles[name] ?? name;
+  const base = exportTitles[name] ?? name;
+  // A month's export says so; a list without dates says it's whole.
+  const monthName = period ? formatMonth(`${period}-01`) : "";
+  const dated = period && datedSheets.has(name);
+  const title = dated ? `${base} · ${monthName}` : base;
   const sheet: SheetSpec = {
-    name: title,
+    name: base,
     title: household ? `${title} · ${household}` : title,
-    notes: [`Exported from KleanAspect on ${formatDateLong(today)} · ${rows.length} ${rows.length === 1 ? "row" : "rows"}`],
+    notes: [
+      `Exported from KleanAspect on ${formatDateLong(today)} · ${rows.length} ${rows.length === 1 ? "row" : "rows"}${dated ? ` in ${monthName}` : ""}`,
+      ...(period && !dated ? [`The whole list: it isn't by month (exported with ${monthName})`] : []),
+    ],
     columns: columns.map((header) => ({ header, total: SUMMED.test(header) })),
     rows,
   };
   if (gathering) gathering.push(sheet);
-  else downloadXlsx(excelFileName(title, formatDateLong(today)), [sheet]);
+  else downloadXlsx(excelFileName(base, dated ? monthName : formatDateLong(today)), [sheet]);
 }
 
 /** Runs exports with the household's name in each sheet's title. */
@@ -143,7 +203,7 @@ export function exportEverything(data: AppData, today: string) {
       exportDocuments(data, today);
       exportReminders(data, today);
     });
-    downloadXlsx(excelFileName(data.household?.name ?? "", "All data", formatDateLong(today)), gathering);
+    downloadXlsx(excelFileName(data.household?.name ?? "", "All data", period ? formatMonth(`${period}-01`) : formatDateLong(today)), gathering);
   } finally {
     gathering = null;
   }
@@ -203,10 +263,11 @@ export function exportBills(data: AppData, today: string) {
 
 /** Every recorded payment (bills and subscription renewals), newest first. */
 export function exportPayments(
-  data: AppData,
+  all: AppData,
   today: string,
   kind?: "bill" | "subscription",
 ) {
+  const data = forPeriod(all);
   const who = person(data);
   const bills = new Map(data.bills.map((b) => [b.id, b.name]));
   const subs = new Map(data.subscriptions.map((s) => [s.id, s.name]));
@@ -310,7 +371,8 @@ export function exportVehicles(data: AppData, today: string) {
   );
 }
 
-export function exportFuelLogs(data: AppData, today: string) {
+export function exportFuelLogs(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   const vehicles = new Map(data.vehicles.map((v) => [v.id, v]));
   downloadCsv(
@@ -346,7 +408,8 @@ export function exportFuelLogs(data: AppData, today: string) {
   );
 }
 
-export function exportMaintenance(data: AppData, today: string) {
+export function exportMaintenance(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   const vehicles = new Map(data.vehicles.map((v) => [v.id, v]));
   downloadCsv(
@@ -450,7 +513,8 @@ export function exportSavingsGoals(data: AppData, today: string) {
   );
 }
 
-export function exportSavingsTransactions(data: AppData, today: string) {
+export function exportSavingsTransactions(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   const goals = new Map(data.savingsGoals.map((g) => [g.id, g.name]));
   downloadCsv(
@@ -490,7 +554,8 @@ export function exportUpiTransactions(
       "Account",
       "Note",
     ],
-    [...list]
+    list
+      .filter((t) => !period || t.date.startsWith(period))
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((t) => [
         t.date,
@@ -633,7 +698,8 @@ export function exportUpiRange(data: AppData, from: string, to: string) {
   ]);
 }
 
-export function exportIncomes(data: AppData, today: string) {
+export function exportIncomes(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   downloadCsv(
     "incomes",
@@ -677,7 +743,8 @@ export function exportDocuments(data: AppData, today: string) {
   );
 }
 
-export function exportSettleUp(data: AppData, today: string) {
+export function exportSettleUp(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   downloadCsv(
     "settle-up",
@@ -699,7 +766,8 @@ export function exportSettleUp(data: AppData, today: string) {
   );
 }
 
-export function exportReminders(data: AppData, today: string) {
+export function exportReminders(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   downloadCsv(
     "reminders",
@@ -719,7 +787,8 @@ export function exportReminders(data: AppData, today: string) {
 }
 
 /** Each month's plan, a row per category, with the salaries it remembered. */
-export function exportMonthPlans(data: AppData, today: string) {
+export function exportMonthPlans(all: AppData, today: string) {
+  const data = forPeriod(all);
   const who = person(data);
   const rows: CsvValue[][] = [];
   for (const p of [...data.monthPlans].sort((a, b) => b.id.localeCompare(a.id))) {

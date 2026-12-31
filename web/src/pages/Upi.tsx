@@ -254,13 +254,14 @@ export function UpiPayments() {
                     run: () => exportUpiTransactions(data, today, rows),
                   },
                   {
-                    label: "All UPI payments",
+                    label: "Every UPI payment",
                     hint: `${all.length}`,
                     run: () => exportUpiTransactions(data, today),
                   },
                   {
                     label: "Merchant rules",
                     hint: `${data.merchantMappings.length}`,
+                    whole: true,
                     run: () => exportMerchantRules(data, today),
                   },
                 ]}

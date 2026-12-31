@@ -246,7 +246,7 @@ test('the UPI payments Excel has no category source, status or person columns', 
   await signIn(page)
   await openPage(page, 'UPI Payments')
   await page.getByRole('main').getByRole('button', { name: 'Export' }).click()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /All UPI payments/ }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /Every UPI payment/ }).click()])
   // Stored uncompressed, so the sheet's XML reads as text.
   const text = readFileSync(await download.path()).toString('utf8')
   for (const kept of ['Date', 'Merchant', 'Amount', 'Category', 'UPI reference', 'Note']) expect(text).toContain(`>${kept}</t>`)

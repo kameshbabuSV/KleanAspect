@@ -76,7 +76,7 @@ export function Savings() {
       {data.savingsGoals.length > 0 && (
         <ExportMenu
           options={[
-            { label: 'Goals & SIPs', hint: `${data.savingsGoals.length}`, run: () => exportSavingsGoals(data, today) },
+            { label: 'Goals & SIPs', hint: `${data.savingsGoals.length}`, whole: true, run: () => exportSavingsGoals(data, today) },
             { label: 'Contributions', hint: `${data.savingsTransactions.length}`, run: () => exportSavingsTransactions(data, today) },
           ]}
         />
