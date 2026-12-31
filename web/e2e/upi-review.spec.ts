@@ -171,3 +171,32 @@ test('an amount can be corrected before saving, on a card and on one payment of 
   await main.getByRole('button', { name: 'All', exact: true }).click()
   await expect(main.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).first()).toContainText('₹1,250')
 })
+
+test('a saved payment’s amount can be changed from its ⋯ menu', async ({ page }) => {
+  const dialog = await importStatement(page)
+  await dialog.getByRole('button', { name: 'Save 10 payments' }).click()
+  await expect(dialog).toBeHidden()
+  const main = page.getByRole('main')
+  await main.getByPlaceholder('Merchant or reference').fill('RAJESH')
+  await main.getByRole('button', { name: 'All', exact: true }).click()
+  const row = main.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).filter({ has: page.getByRole('combobox', { name: 'Category', exact: true }) }).first()
+  await expect(row).toContainText('₹1,200')
+
+  // Escape leaves it as it was.
+  await row.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Change amount' }).click()
+  await row.getByLabel('Amount: RAJESH KUMAR').fill('999')
+  await row.getByLabel('Amount: RAJESH KUMAR').press('Escape')
+  await expect(row).toContainText('₹1,200')
+
+  await row.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Change amount' }).click()
+  await row.getByLabel('Amount: RAJESH KUMAR').fill('1350')
+  await row.getByLabel('Amount: RAJESH KUMAR').press('Enter')
+  await expect(row.getByLabel('Amount: RAJESH KUMAR')).toHaveCount(0)
+  await expect(row).toContainText('₹1,350')
+  await page.reload()
+  await main.getByPlaceholder('Merchant or reference').fill('RAJESH')
+  await main.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(main.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).first()).toContainText('₹1,350')
+})
