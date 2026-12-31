@@ -38,6 +38,7 @@ import {
   CardHeader,
   EmptyState,
   Input,
+  MoneyInput,
   PageHeader,
   Person,
   PersonName,
@@ -695,7 +696,7 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw, data } = useStore();
+  const { raw, data, setUpiAmount } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
@@ -705,6 +706,12 @@ function UpiRow({
   // A sorted payment's note is shown as text; "Add a note" in ⋯ (or tapping the note) opens the box.
   const [editingNote, setEditingNote] = useState(false);
   const [linking, setLinking] = useState(false);
+  // "Change amount" in ⋯: the amount turns into a box. Enter or leaving it saves; empty, zero or Escape keeps it.
+  const [draftAmount, setDraftAmount] = useState<number | "" | null>(null);
+  const saveAmount = () => {
+    if (draftAmount !== null && draftAmount !== "" && draftAmount > 0 && draftAmount !== t.amount) setUpiAmount(t.id, draftAmount);
+    setDraftAmount(null);
+  };
   // The bill or subscription payment this UPI payment paid, if it's linked to one.
   const linkedPayment = t.linkedPaymentId ? data.payments.find((p) => p.id === t.linkedPaymentId) : undefined;
   const paidItem = linkedPayment
@@ -739,6 +746,25 @@ function UpiRow({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {draftAmount !== null ? (
+              <span className="inline-block w-32">
+                <MoneyInput
+                  autoFocus
+                  value={draftAmount}
+                  onChange={setDraftAmount}
+                  onBlur={saveAmount}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveAmount();
+                    }
+                    if (e.key === "Escape") setDraftAmount(null);
+                  }}
+                  aria-label={`Amount: ${t.merchantNormalised}`}
+                  className="!py-1 text-right"
+                />
+              </span>
+            ) : (
             <span
               className={cx(
                 "tabular text-sm font-semibold",
@@ -752,6 +778,7 @@ function UpiRow({
               {credit ? "+" : ""}
               {money(t.amount)}
             </span>
+            )}
             <RowMenu
               items={[
                 t.reviewStatus !== "confirmed" &&
@@ -774,6 +801,11 @@ function UpiRow({
                     icon: NotebookPen,
                     onClick: () => setEditingNote(true),
                   },
+                draftAmount === null && {
+                  label: "Change amount",
+                  icon: IndianRupee,
+                  onClick: () => setDraftAmount(t.amount),
+                },
                 t.reviewStatus !== "excluded" && {
                   label: "Exclude from totals",
                   icon: CircleSlash,

@@ -232,6 +232,8 @@ interface Store {
   addUpiTransaction(input: UpiTransactionInput): void
   /** Changing the category marks it as chosen by the user. Only the payer can make a row private. */
   updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }): void
+  /** Corrects a saved UPI payment's amount; a Settle up entry made from it follows. */
+  setUpiAmount(id: Id, amount: number): void
   deleteUpiTransactions(ids: Id[]): void
   /** Records a UPI payment as the payment of a bill period or a subscription renewal. */
   linkUpiPayment(txId: Id, target: { kind: 'bill'; occurrenceId: Id } | { kind: 'subscription'; subscriptionId: Id }): void
@@ -1070,6 +1072,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [setRaw])
 
+  const setUpiAmount = useCallback((id: Id, amount: number) => {
+    const value = Math.round(amount * 100) / 100
+    if (!(value > 0)) return
+    setRaw((s) => ({
+      ...s,
+      upiTransactions: s.upiTransactions.map((t) => (t.id === id ? { ...t, amount: value } : t)),
+      settleEntries: s.settleEntries.map((e) => (e.upiTransactionId === id ? { ...e, amount: value } : e)),
+    }))
+  }, [setRaw])
+
   const deleteUpiTransactions = useCallback((ids: Id[]) => {
     const set = new Set(ids)
     // A Settle up entry made from a deleted UPI payment goes with it.
@@ -1420,6 +1432,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     importUpiTransactions,
     addUpiTransaction,
     updateUpiTransactions,
+    setUpiAmount,
     deleteUpiTransactions,
     linkUpiPayment,
     dismissUpiMatches,
