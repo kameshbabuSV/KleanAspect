@@ -87,3 +87,49 @@ test('the import review has no table: cards by default, or one payment at a time
   await dialog.getByRole('button', { name: 'One at a time' }).click()
   await expect(dialog.getByText('1 of 1 to sort')).toBeVisible()
 })
+
+test('money received has a list of its own, apart from payments already in the app', async ({ page }) => {
+  const dialog = await importStatement(page)
+  const received = dialog.getByRole('region', { name: 'Money received' })
+  await expect(received).toContainText('Money received (1)')
+  await expect(received).toContainText('ANAND S')
+  await expect(received).toContainText('+₹500')
+  await expect(dialog.getByRole('region', { name: 'Already in the app' })).toHaveCount(0)
+  await expect(dialog.getByText(/Not counted as spending/)).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Save 10 payments' }).click()
+  await expect(dialog).toBeHidden()
+
+  // The same statement again: every row is already in the app, and none is ticked.
+  await page.getByRole('button', { name: 'Import statement' }).first().click()
+  await page.locator('input[type=file]').setInputFiles(statement)
+  const again = page.getByRole('dialog', { name: /^Review/ })
+  const already = again.getByRole('region', { name: 'Already in the app' })
+  await expect(already).toContainText('Already in the app (10)')
+  await expect(already).toContainText('aren’t counted twice')
+  await expect(already.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(again.getByRole('region', { name: 'Money received' })).toHaveCount(0)
+})
+
+for (const withRefs of [true, false])
+  test(`a SIP debited twice for the same amount on one day is two payments, ${withRefs ? 'with' : 'without'} UPI references`, async ({ page }) => {
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).split('-').reverse().join('/')
+    // The reference in a column of its own, as UPI apps print it: the description is the same for both ₹800 rows.
+    const row = (n: number, amount: string) => `${day},ABC MUTUAL FUND SIP AUTODEBIT,${withRefs ? `77501234995${n}` : ''},${amount},`
+    const csv = Buffer.from(['Date,Description,UPI Ref No,Debit,Credit', row(1, '800.00'), row(2, '1200.00'), row(3, '800.00')].join('\n'))
+    await signIn(page)
+    await openPage(page, 'UPI Payments')
+    const upload = async () => {
+      await page.getByRole('button', { name: 'Import statement' }).first().click()
+      await page.locator('input[type=file]').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv', buffer: csv })
+      return page.getByRole('dialog', { name: /^Review/ })
+    }
+    const review = await upload()
+    await expect(review.getByRole('listitem').filter({ hasText: 'ABC MUTUAL FUND' }).first()).toContainText('₹2,800')
+    await expect(review.getByRole('region', { name: 'Already in the app' })).toHaveCount(0)
+    await review.getByRole('button', { name: 'Save 3 payments' }).click()
+    await expect(review).toBeHidden()
+
+    // The same statement again: all three are already in the app.
+    const again = await upload()
+    await expect(again.getByRole('region', { name: 'Already in the app' })).toContainText('Already in the app (3)')
+  })

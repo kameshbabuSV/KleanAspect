@@ -370,22 +370,42 @@ interface RawRow {
   direction: 'debit' | 'credit'
 }
 
-type Seen = { refs: Set<string | undefined>; keys: Set<string> }
+// Payments already saved, to find a statement's rows that are already in the app. A UPI reference is one payment, so
+// two rows with different references are two payments even when the date, amount and text match (a SIP that debits
+// ₹800 twice on a Monday). Without references, matches are counted: two ₹800 rows are new when one is saved.
+type Seen = { refs: Set<string>; keys: Map<string, number>; keysNoRef: Map<string, number> }
+
+const rowKey = (date: string, amount: number, text: string) => `${date}|${amount}|${text}`
+
+const countKeys = (list: UpiTransaction[]) => {
+  const m = new Map<string, number>()
+  for (const t of list) m.set(rowKey(t.date, t.amount, t.merchantRaw), (m.get(rowKey(t.date, t.amount, t.merchantRaw)) ?? 0) + 1)
+  return m
+}
 
 const seenFrom = (existing: UpiTransaction[]): Seen => ({
-  refs: new Set(existing.map((t) => t.upiReference).filter(Boolean)),
-  keys: new Set(existing.map((t) => `${t.date}|${t.amount}|${t.merchantRaw}`)),
+  refs: new Set(existing.flatMap((t) => (t.upiReference ? [t.upiReference] : []))),
+  keys: countKeys(existing),
+  keysNoRef: countKeys(existing.filter((t) => !t.upiReference)),
 })
+
+/** Uses up one saved payment with this key, if any is left. */
+const take = (pool: Map<string, number>, key: string) => {
+  const n = pool.get(key) ?? 0
+  if (n > 0) pool.set(key, n - 1)
+  return n > 0
+}
 
 /** Shared last step for every statement format: merchant key, category suggestion, duplicate check. */
 function finishRow(r: RawRow, mappings: MerchantMapping[], seen: Seen): ParsedRow {
   const merchantNormalised = normaliseMerchant(r.payee || r.narration)
   const upiReference = r.reference || extractUpiReference(r.narration)
   const suggestion = categorise({ merchantNormalised, merchantRaw: r.narration, direction: r.direction }, mappings)
-  const dupKey = `${r.date}|${r.amount}|${r.narration}`
-  const duplicate = (!!upiReference && seen.refs.has(upiReference)) || seen.keys.has(dupKey)
+  const key = rowKey(r.date, r.amount, r.narration)
+  // With a reference: the same reference again (saved, or earlier in this statement), or a saved payment that has none.
+  // Without one: a saved payment with the same date, amount and text that no earlier row has matched.
+  const duplicate = upiReference ? seen.refs.has(upiReference) || (take(seen.keysNoRef, key) && take(seen.keys, key)) : take(seen.keys, key)
   if (upiReference) seen.refs.add(upiReference)
-  seen.keys.add(dupKey)
   return {
     key: `r${r.line}`,
     line: r.line,

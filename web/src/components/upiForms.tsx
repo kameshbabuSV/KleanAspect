@@ -352,7 +352,9 @@ function ReviewCards({
   const [firstUnsorted] = useState(() => new Set(groups.filter(unsorted).map((g) => g.merchant)))
   const toSort = groups.filter((g) => firstUnsorted.has(g.merchant))
   const sorted = groups.filter((g) => !firstUnsorted.has(g.merchant))
-  const others = rows.filter((r) => r.direction === 'credit' || r.duplicate)
+  // Money in, and rows already in the app (left unticked so nothing counts twice), each in a list of its own.
+  const received = rows.filter((r) => r.direction === 'credit' && !r.duplicate)
+  const already = rows.filter((r) => r.duplicate)
   const left = rows.filter((r) => state[r.key] && needsReview(r)).length
 
   const card = (g: { merchant: string; list: ParsedRow[] }) => {
@@ -563,11 +565,18 @@ function ReviewCards({
         </>
       )}
 
-      {others.length > 0 && (
-        <>
-          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">Not counted as spending ({others.length})</p>
+      {(
+        [
+          ['Money received', received, ''],
+          ['Already in the app', already, 'From an earlier import. Left unticked so they aren’t counted twice.'],
+        ] as const
+      ).map(([title, list, hint]) =>
+        list.length > 0 && (
+        <section key={title} aria-label={title}>
+          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">{title} ({list.length})</p>
+          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
           <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {others.map((r) => (
+            {list.map((r) => (
               <li key={r.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
                 <input
                   type="checkbox"
@@ -578,9 +587,7 @@ function ReviewCards({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-slate-900">{r.merchantNormalised}</span>
-                  <span className="block text-xs text-slate-500">
-                    {formatDate(r.date)} · {r.duplicate ? 'Already imported' : 'Money received'}
-                  </span>
+                  <span className="block text-xs text-slate-500">{formatDate(r.date)}</span>
                 </span>
                 <span className={cx('tabular font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
                   {r.direction === 'credit' ? '+' : ''}
@@ -589,7 +596,8 @@ function ReviewCards({
               </li>
             ))}
           </ul>
-        </>
+        </section>
+        ),
       )}
     </div>
   )
