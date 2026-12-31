@@ -252,3 +252,42 @@ test('the UPI payments Excel has no category source, status or person columns', 
   for (const kept of ['Date', 'Merchant', 'Amount', 'Category', 'UPI reference', 'Note']) expect(text).toContain(`>${kept}</t>`)
   for (const gone of ['Category source', 'Status', 'Person']) expect(text).not.toContain(`>${gone}</t>`)
 })
+
+test('confirming everything ticked leaves excluded and uncategorized payments as they are', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'UPI Payments')
+  const main = page.getByRole('main')
+  const tab = (name: string) => main.getByRole('button', { name: new RegExp(`^${name} \\d+$`) })
+  const countOf = async (name: string) => Number((await tab(name).innerText()).match(/(\d+)\s*$/)![1])
+  await main.getByRole('button', { name: 'All', exact: true }).click()
+  await main.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'All months' })
+  const excluded = await countOf('Excluded')
+  expect(excluded).toBeGreaterThan(0)
+
+  // Tick every payment, then Confirm.
+  await main.getByRole('checkbox', { name: 'Select', exact: true }).first().check()
+  await main.getByRole('button', { name: /^Select all \d+$/ }).click()
+  await expect(main.getByText(/^Confirm leaves .*excluded/)).toBeVisible()
+  await main.getByRole('button', { name: /^Confirm( \d+)?$/ }).click()
+
+  // Excluded ones stay excluded; those without a category still wait for one.
+  expect(await countOf('Excluded')).toBe(excluded)
+  await tab('Needs review').click()
+  const rows = main.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: 'Select', exact: true }) })
+  const n = await countOf('Needs review')
+  await expect(rows).toHaveCount(n)
+  for (const r of await rows.all()) await expect(r.getByRole('combobox', { name: 'Category', exact: true }).locator('option:checked')).toHaveText('Uncategorized')
+})
+
+test('a category set on ticked payments keeps excluded ones excluded', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'UPI Payments')
+  const main = page.getByRole('main')
+  const tab = (name: string) => main.getByRole('button', { name: new RegExp(`^${name} \\d+$`) })
+  await main.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'All months' })
+  await tab('Excluded').click()
+  const before = Number((await tab('Excluded').innerText()).match(/(\d+)\s*$/)![1])
+  await main.getByRole('checkbox', { name: 'Select', exact: true }).first().check()
+  await main.locator('.bg-slate-50').getByRole('combobox').first().selectOption({ label: 'Shopping' })
+  await expect(tab('Excluded')).toHaveText(new RegExp(`${before}$`))
+})

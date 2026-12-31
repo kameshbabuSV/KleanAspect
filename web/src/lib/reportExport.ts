@@ -66,7 +66,8 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     ['Other income', r.otherIncome, 'Rent, freelance, interest and more from the Income page'],
     [{ v: 'Total income', tone: 'bold' }, { v: r.income, tone: 'bold' }, ''],
     [{ v: 'Total spent', tone: 'bold' }, { v: r.spent, tone: 'bold' }, `${r.categories.filter((c) => c.spent).length} categories`],
-    [{ v: hasIncome ? (r.saved >= 0 ? 'Saved' : 'Overspent') : 'Saved', tone: 'bold' }, hasIncome ? signed(r.saved) : '', hasIncome ? 'Income − spent' : 'No income set'],
+    ...(r.unpaid > 0 ? [['Bills still unpaid', r.unpaid, `Due in ${monthName}, not paid yet: they count in ${monthName}, whenever they're paid`] as Cell[]] : []),
+    [{ v: hasIncome ? (r.saved >= 0 ? 'Saved' : 'Overspent') : 'Saved', tone: 'bold' }, hasIncome ? signed(r.saved) : '', hasIncome ? (r.unpaid > 0 ? 'Income − spent − bills still unpaid' : 'Income − spent') : 'No income set'],
     ['Saved % of income', hasIncome && r.income ? `${Math.round((r.saved / r.income) * 100)}%` : '', ''],
     ['Put into savings & SIPs', r.putAside, 'Part of what was saved: line by line in "Savings & SIPs"'],
     ['Not spending', notSpendingTotal, 'Transfers, payments left out and ones not sorted yet: see "Not spending"'],
@@ -74,7 +75,7 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
   ]
   if (r.current && hasIncome)
     summary.push(
-      ['Still due by month end', r.due, 'Unpaid bills, renewals and savings instalments'],
+      ['Still due by month end', r.due, `This month's unpaid bills, renewals and savings instalments${r.overdueEarlier.total > 0 ? ` (and ${money(Math.round(r.overdueEarlier.total))} overdue from earlier months, counted there)` : ''}`],
       [{ v: r.left >= 0 ? 'Left this month' : 'Short this month', tone: 'bold' }, signed(r.left), 'Income − spent − into savings − still due (same as the dashboard)'],
     )
   const doubles = findDoubleCounts(data, month).filter((d) => !userId || d.tx.paidByUserId === userId)
@@ -219,9 +220,11 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
       { header: 'Amount', type: 'money', total: true },
       { header: 'Paid by', width: 16 },
       { header: 'Recorded from', width: 16 },
+      { header: 'Bill due', type: 'date' },
     ],
     totalLabel: `${spends.length} spends`,
-    rows: spends.map((s) => [s.date, planCategory[s.category].label, s.subLabel, s.title, s.amount, name(s.userId), sourceLabel[s.source]]),
+    // A bill paid late or early is in the month it was due: its due date shows why.
+    rows: spends.map((s) => [s.date, planCategory[s.category].label, s.subLabel, s.title, s.amount, name(s.userId), sourceLabel[s.source], s.dueDate && !s.dueDate.startsWith(s.date.slice(0, 7)) ? s.dueDate : '']),
   })
 
   // Savings & SIPs

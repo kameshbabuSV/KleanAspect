@@ -180,6 +180,14 @@ export function MoneyFlowCard({ onlyUserId }: { onlyUserId?: Id }) {
             />
           </div>
         </dl>
+        {flow.overdueEarlier.total > 0 && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Also {money(Math.round(flow.overdueEarlier.total))} overdue from earlier months ({flow.overdueEarlier.count} bill{flow.overdueEarlier.count === 1 ? '' : 's'}). It counts in the month it was due, not in this one.{' '}
+            <Link to="/bills" className="font-medium underline">
+              See bills
+            </Link>
+          </p>
+        )}
         <p className="mt-3 text-xs text-slate-500">
           The same figure as on the <Link to="/budget" className="font-medium text-brand-600">Monthly budget</Link>.
         </p>

@@ -176,7 +176,11 @@ function Report({ initialMonth }: { initialMonth?: string }) {
               tone={report.saved >= 0 ? 'text-emerald-600' : 'text-rose-600'}
               iconTone={report.saved >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}
             >
-              {report.putAside > 0 ? `Income minus spending; ${money(Math.round(report.putAside))} of it into savings & SIPs` : 'Income minus spending'}
+              {report.unpaid > 0
+                ? `Income minus spending and ${money(Math.round(report.unpaid))} of bills still unpaid`
+                : report.putAside > 0
+                  ? `Income minus spending; ${money(Math.round(report.putAside))} of it into savings & SIPs`
+                  : 'Income minus spending'}
             </Tile>
           )
         ) : (
@@ -185,6 +189,8 @@ function Report({ initialMonth }: { initialMonth?: string }) {
           </Tile>
         )}
       </div>
+
+      <UnpaidNote report={report} />
 
       {hasIncome && report.spent > 0 && <SpendBar report={report} />}
 
@@ -244,6 +250,27 @@ function rank(c: CategoryResult, close: number) {
   if (c.planned !== undefined && planRatio(c) >= close) return 1
   if (c.planned) return 2
   return 3
+}
+
+/**
+ * Bills belong to the month they're due. A past month names what is still unpaid of its own bills; the running
+ * month names bills overdue from earlier months, which count there and not here.
+ */
+function UnpaidNote({ report: r }: { report: MonthReport }) {
+  const monthName = formatMonth(`${r.month}-01`)
+  const text = r.current
+    ? r.overdueEarlier.total > 0 &&
+      `${money(Math.round(r.overdueEarlier.total))} overdue from earlier months (${r.overdueEarlier.count} bill${r.overdueEarlier.count === 1 ? '' : 's'}). It counts in the month it was due, not in ${monthName}.`
+    : r.unpaid > 0 && `${money(Math.round(r.unpaid))} of ${monthName}’s bills is still unpaid. It counts in ${monthName}, whenever it’s paid.`
+  if (!text) return null
+  return (
+    <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800" role="note">
+      {text}{' '}
+      <Link to="/bills" className="font-medium underline">
+        See bills
+      </Link>
+    </p>
+  )
 }
 
 /** What "Left this month" is: the same number as the dashboard's. */

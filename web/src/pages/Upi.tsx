@@ -206,13 +206,31 @@ export function UpiPayments() {
   const visibleIds = new Set(rows.map((t) => t.id));
   const ids = [...selected].filter((id) => visibleIds.has(id));
   const allSelected = rows.length > 0 && ids.length === rows.length;
+  // A category for the ticked payments, as on one row: excluded ones stay excluded, money in keeps its status.
   const bulkCategory = (c: UpiCategory) => {
-    updateUpiTransactions(ids, {
-      category: c,
-      reviewStatus: c === "uncategorized" ? "needs-review" : "confirmed",
-    });
+    const picked = all.filter((t) => selected.has(t.id));
+    const keep = picked.filter((t) => t.reviewStatus === "excluded" || t.direction === "credit").map((t) => t.id);
+    const rest = picked.filter((t) => !keep.includes(t.id)).map((t) => t.id);
+    if (keep.length) updateUpiTransactions(keep, { category: c });
+    if (rest.length)
+      updateUpiTransactions(rest, {
+        category: c,
+        reviewStatus: c === "uncategorized" ? "needs-review" : "confirmed",
+      });
     setSelected(new Set());
   };
+  // Confirm only what is waiting for review and has a category: not excluded payments (they'd count again),
+  // not uncategorized ones (pick a category first), not money in.
+  const picked = all.filter((t) => selected.has(t.id));
+  const toConfirm = picked.filter((t) => t.direction === "debit" && t.reviewStatus === "needs-review" && t.category !== "uncategorized").map((t) => t.id);
+  const skipped = {
+    excluded: picked.filter((t) => t.reviewStatus === "excluded").length,
+    uncategorized: picked.filter((t) => t.reviewStatus !== "excluded" && t.direction === "debit" && t.category === "uncategorized").length,
+  };
+  const skippedText = [
+    skipped.excluded && `${skipped.excluded} excluded`,
+    skipped.uncategorized && `${skipped.uncategorized} without a category`,
+  ].filter(Boolean).join(" and ");
   const remove = (list: Id[]) => {
     const linked = data.settleEntries.filter(
       (e) => e.upiTransactionId && list.includes(e.upiTransactionId),
@@ -488,14 +506,20 @@ export function UpiPayments() {
                       size="sm"
                       variant="secondary"
                       icon={Check}
+                      disabled={!toConfirm.length}
+                      title={
+                        toConfirm.length
+                          ? `Confirm the ${toConfirm.length} waiting for review${skippedText ? `; ${skippedText} left as they are` : ""}`
+                          : "Nothing ticked is waiting for review with a category"
+                      }
                       onClick={() => (
-                        updateUpiTransactions(ids, {
+                        updateUpiTransactions(toConfirm, {
                           reviewStatus: "confirmed",
                         }),
                         setSelected(new Set())
                       )}
                     >
-                      Confirm
+                      {toConfirm.length && toConfirm.length !== ids.length ? `Confirm ${toConfirm.length}` : "Confirm"}
                     </Button>
                     <Button
                       size="sm"
@@ -528,6 +552,11 @@ export function UpiPayments() {
                     >
                       Delete
                     </Button>
+                    {skippedText && (
+                      <p className="basis-full text-xs text-slate-500">
+                        Confirm leaves {skippedText} as they are{skipped.excluded ? ": excluded ones stay out of the totals" : ""}.
+                      </p>
+                    )}
                   </div>
                 )}
 

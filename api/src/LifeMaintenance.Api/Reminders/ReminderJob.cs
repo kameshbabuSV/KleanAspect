@@ -268,6 +268,7 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
             Subcategories = await db.Subcategories.AsNoTracking().ToListAsync(ct),
             Payments = data.Payments,
             Bills = data.Bills,
+            Occurrences = data.Occurrences,
             Maintenance = data.Maintenance,
             FuelLogs = await db.FuelLogs.AsNoTracking().Where(f => f.Date >= since).ToListAsync(ct),
             UpiTransactions = await db.UpiTransactions.AsNoTracking().Where(t => t.Date >= since).ToListAsync(ct),
