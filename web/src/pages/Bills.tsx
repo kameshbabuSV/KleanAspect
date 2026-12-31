@@ -87,7 +87,7 @@ export function Bills() {
           <>
             <ExportMenu
               options={[
-                { label: 'Bills', hint: `${data.bills.length}`, run: () => exportBills(data, today) },
+                { label: 'Bills', hint: `${data.bills.length}`, whole: true, run: () => exportBills(data, today) },
                 { label: 'Payment history', hint: `${data.payments.filter((p) => p.itemKind === 'bill').length}`, run: () => exportPayments(data, today, 'bill') },
               ]}
             />

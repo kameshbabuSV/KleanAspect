@@ -1,11 +1,12 @@
 import type { AppData, Id, ISODate } from '../types'
-import { formatDateLong, formatMonth } from './dates'
+import { formatDate, formatDateLong, formatMonth } from './dates'
 import { incomeKindLabel, money, savingsKindLabel } from './format'
 import { countsIn } from './income'
 import { findDoubleCounts } from './matching'
 import { categoryMessage, everyLabel, headline, monthReport, planCategory, savedTrend, spendsIn, type SpendSource } from './plan'
 import { downloadXlsx, excelFileName, type Cell, type SheetSpec } from './xlsx'
 import { isOpening } from './sip'
+import { sipPayments } from './savingsMatch'
 import { upiCategoryLabel } from './upi'
 
 const sourceLabel: Record<SpendSource, string> = {
@@ -43,13 +44,10 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
   const mine = (id: Id) => !userId || id === userId
 
   // Savings & SIPs, line by line. The same money as "Put into savings & SIPs" (plan.savedInto): goal contributions
-  // less withdrawals, and SIPs seen on a UPI statement only in a month with no instalment recorded.
+  // less withdrawals, and SIP payments on a UPI statement that no savings entry stands for (savingsMatch.sipPayments).
   const goals = new Map(data.savingsGoals.map((g) => [g.id, g]))
   const saved = data.savingsTransactions.filter((t) => inMonth(t.date) && !isOpening(t) && mine(t.byUserId)).sort((a, b) => a.date.localeCompare(b.date))
-  const sipUpi = data.upiTransactions
-    .filter((t) => inMonth(t.date) && t.reviewStatus === 'confirmed' && t.direction === 'debit' && !t.linkedPaymentId && t.category === 'sip' && mine(t.paidByUserId))
-    .sort((a, b) => a.date.localeCompare(b.date))
-  const sipCounted = saved.length === 0
+  const sipUpi = sipPayments(data, month, userId)
 
   // Money out that isn't spending or saving: transfers to your own account, payments left out of the totals, and
   // ones not sorted yet (they count once they get a category). Bill payments made by UPI are in "All spends".
@@ -244,17 +242,20 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     rows: [
       ...saved.map((t): Cell[] => {
         const g = goals.get(t.goalId)
-        const what = t.type === 'withdrawal' ? 'Withdrawal' : t.source === 'auto' ? 'Auto-debit instalment' : t.source === 'top-up' ? 'Top-up' : 'Instalment'
+        const kind = t.type === 'withdrawal' ? 'Withdrawal' : t.source === 'auto' ? 'Auto-debit instalment' : t.source === 'top-up' ? 'Top-up' : 'Instalment'
+        const what = t.upiTransactionId ? `${kind} · paid by UPI` : kind
         return [t.date, g?.name ?? 'Deleted goal', g ? savingsKindLabel[g.kind] : '', what, t.type === 'withdrawal' ? bad(-t.amount) : t.amount, name(t.byUserId), t.note ?? '']
       }),
-      ...sipUpi.map((t): Cell[] => [
+      ...sipUpi.map(({ tx: t, counted, entry, linked }): Cell[] => [
         t.date,
         t.merchantNormalised || t.merchantRaw,
         'SIP',
         'UPI payment',
-        sipCounted ? t.amount : '',
+        counted ? t.amount : '',
         name(t.paidByUserId),
-        sipCounted ? (t.note ?? '') : 'Also on the UPI statement: not counted again, as instalments were recorded this month',
+        counted
+          ? (t.note ?? '')
+          : `Not counted again: it is the ${goals.get(entry!.goalId)?.name ?? 'savings'} instalment of ${formatDate(entry!.date)}${linked ? '' : ' (same amount)'}`,
       ]),
     ],
   })

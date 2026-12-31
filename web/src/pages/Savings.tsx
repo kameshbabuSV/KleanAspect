@@ -76,7 +76,7 @@ export function Savings() {
       {data.savingsGoals.length > 0 && (
         <ExportMenu
           options={[
-            { label: 'Goals & SIPs', hint: `${data.savingsGoals.length}`, run: () => exportSavingsGoals(data, today) },
+            { label: 'Goals & SIPs', hint: `${data.savingsGoals.length}`, whole: true, run: () => exportSavingsGoals(data, today) },
             { label: 'Contributions', hint: `${data.savingsTransactions.length}`, run: () => exportSavingsTransactions(data, today) },
           ]}
         />
@@ -402,6 +402,7 @@ function GoalDetail({
                 <p className="text-slate-800">
                   {isOpening(t) ? 'Starting balance' : t.source === 'top-up' ? 'Top-up' : t.type === 'contribution' ? (sip ? 'Instalment' : 'Contribution') : sip ? 'Redemption' : 'Withdrawal'}
                   {t.source === 'auto' && <span className="ml-1.5 text-xs text-slate-500">· auto-debit</span>}
+                  {t.upiTransactionId && <span className="ml-1.5 text-xs text-emerald-700">· paid by UPI</span>}
                 </p>
                 <p className="truncate text-xs text-slate-500">
                   {formatDateLong(t.date)}

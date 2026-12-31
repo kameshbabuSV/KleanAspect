@@ -50,7 +50,7 @@ export function Subscriptions() {
           <>
             <ExportMenu
               options={[
-                { label: 'Subscriptions', hint: `${data.subscriptions.length}`, run: () => exportSubscriptions(data, today) },
+                { label: 'Subscriptions', hint: `${data.subscriptions.length}`, whole: true, run: () => exportSubscriptions(data, today) },
                 { label: 'Renewal payments', hint: `${data.payments.filter((p) => p.itemKind === 'subscription').length}`, run: () => exportPayments(data, today, 'subscription') },
               ]}
             />

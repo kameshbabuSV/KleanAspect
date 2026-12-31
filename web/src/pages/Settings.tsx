@@ -869,20 +869,20 @@ export function Settings() {
                 label="Excel"
                 options={[
                   { label: 'Everything (one Excel file)', run: () => exportEverything(data, today) },
-                  { label: 'Bills', run: () => exportBills(data, today) },
+                  { label: 'Bills', whole: true, run: () => exportBills(data, today) },
                   { label: 'All payments', run: () => exportPayments(data, today) },
-                  { label: 'Subscriptions', run: () => exportSubscriptions(data, today) },
+                  { label: 'Subscriptions', whole: true, run: () => exportSubscriptions(data, today) },
                   { label: 'UPI payments', run: () => exportUpiTransactions(data, today) },
-                  { label: 'Vehicles', run: () => exportVehicles(data, today) },
+                  { label: 'Vehicles', whole: true, run: () => exportVehicles(data, today) },
                   { label: 'Fuel log', run: () => exportFuelLogs(data, today) },
                   { label: 'Service history', run: () => exportMaintenance(data, today) },
-                  { label: 'Savings goals & SIPs', run: () => exportSavingsGoals(data, today) },
+                  { label: 'Savings goals & SIPs', whole: true, run: () => exportSavingsGoals(data, today) },
                   { label: 'Savings contributions', run: () => exportSavingsTransactions(data, today) },
                   { label: 'Income', run: () => exportIncomes(data, today) },
                   { label: 'Monthly plans', run: () => exportMonthPlans(data, today) },
-                  { label: 'Subcategories', run: () => exportSubcategories(data, today) },
+                  { label: 'Subcategories', whole: true, run: () => exportSubcategories(data, today) },
                   { label: 'Settle up', run: () => exportSettleUp(data, today) },
-                  { label: 'Documents', run: () => exportDocuments(data, today) },
+                  { label: 'Documents', whole: true, run: () => exportDocuments(data, today) },
                   { label: 'Reminders', run: () => exportReminders(data, today) },
                 ]}
               />

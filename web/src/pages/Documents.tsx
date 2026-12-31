@@ -73,7 +73,7 @@ export function Documents() {
         description="Passports, insurance policies, warranties and agreements in one place — with a reminder before they expire."
         actions={
           <>
-            {data.documents.length > 0 && <ExportMenu options={[{ label: 'Documents', run: () => exportDocuments(data, today) }]} />}
+            {data.documents.length > 0 && <ExportMenu options={[{ label: 'Documents', whole: true, run: () => exportDocuments(data, today) }]} />}
             <Button icon={Plus} onClick={() => setEditing('new')}>
               Add document
             </Button>

@@ -386,6 +386,8 @@ export interface SavingsTransaction {
    * Missing: an instalment entered by hand.
    */
   source?: 'auto' | 'top-up' | 'opening'
+  /** The UPI payment this instalment was paid with, so the money counts once (as saved, not again from the statement). */
+  upiTransactionId?: Id
 }
 
 /** Money coming in besides each person's salary (salaries are set on the profile). */

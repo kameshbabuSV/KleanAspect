@@ -256,6 +256,8 @@ public class SavingsTransaction : Record
     public string? Note { get; set; }
     /// <summary>Auto: recorded by itself for an auto-debit SIP. TopUp: extra money, not the scheduled instalment. Null: entered by hand.</summary>
     public SavingsEntrySource? Source { get; set; }
+    /// <summary>The UPI payment this instalment was paid with, so the money counts once (as saved, not again from the statement).</summary>
+    public string? UpiTransactionId { get; set; }
 }
 
 /// <summary>Money received besides salaries: a bonus, rent from a tenant, interest, freelance work…</summary>

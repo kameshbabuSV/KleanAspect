@@ -138,6 +138,7 @@ export function UpiReport({ onReview }: { onReview: () => void }) {
         action={
           valid && (
             <ExportMenu
+              byMonth={false}
               options={[
                 {
                   label: "Week-wise totals",

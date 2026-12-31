@@ -140,3 +140,43 @@ test('a past month gets its own plan from its report, and this month keeps its p
   await page.getByRole('button', { name: 'This month', exact: true }).click()
   await expect(page.getByRole('button', { name: /Groceries/ }).first()).toHaveText(thisMonthsGroceries!)
 })
+
+test('an export can be for one month: dated lists keep that month, the others come whole', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Settings')
+  await page.getByRole('button', { name: 'Excel' }).click()
+  const month = page.getByRole('combobox', { name: 'Month to export' })
+  await expect(month.locator('option:checked')).toHaveText('All months')
+  await month.selectOption({ index: 2 })
+  const name = (await month.locator('option:checked').innerText()).trim()
+  expect(name).toMatch(/^\w+ \d{4}$/)
+  // Counts are for all months, so a month shows which lists come whole instead.
+  await expect(page.getByRole('menuitem', { name: /^Bills/ })).toContainText('whole list')
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /Everything/ }).click()])
+  expect(download.suggestedFilename()).toContain(`All data - ${name}.xlsx`)
+  if (process.env.EXPORT_DIR) await download.saveAs(`${process.env.EXPORT_DIR}/${download.suggestedFilename()}`)
+  const text = readFileSync(await download.path()).toString('utf8')
+  expect(text).toContain(`UPI payments · ${name}`)
+  expect(text).toContain(`Fuel log · ${name}`)
+  expect(text).toContain(`The whole list: it isn't by month (exported with ${name})`)
+
+  // The menu keeps the month picked; back to all months.
+  await page.getByRole('button', { name: 'Excel' }).click()
+  await expect(month.locator('option:checked')).toHaveText(name)
+  await month.selectOption({ label: 'All months' })
+  const [all] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /Everything/ }).click()])
+  expect(all.suggestedFilename()).not.toContain(name)
+  expect(readFileSync(await all.path()).toString('utf8')).not.toContain(`UPI payments · ${name}`)
+})
+
+test('a page’s export asks for the month too, even with one list', async ({ page }) => {
+  await signIn(page)
+  await openPage(page, 'Income')
+  await page.getByRole('main').getByRole('button', { name: 'Export' }).click()
+  const month = page.getByRole('combobox', { name: 'Month to export' })
+  await month.selectOption({ index: 1 })
+  const name = (await month.locator('option:checked').innerText()).trim()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Income' }).click()])
+  expect(download.suggestedFilename()).toBe(`KleanAspect - Income - ${name}.xlsx`)
+})

@@ -7,7 +7,9 @@ import {
   FileSpreadsheet,
   HandCoins,
   Link2,
+  Link2Off,
   IndianRupee,
+  PiggyBank,
   NotebookPen,
   Plus,
   RotateCcw,
@@ -27,7 +29,8 @@ import {
   UpiEntryModal,
 } from "../components/upiForms";
 import { UpiReport } from "../components/UpiReport";
-import { LinkToBillModal, UpiMatches } from "../components/UpiMatches";
+import { LinkToBillModal, LinkToSavingsModal, UpiMatches } from "../components/UpiMatches";
+import { savingsEntryOf } from "../lib/savingsMatch";
 import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
 import { canSetUpiFor, creditFromMember, usualFor } from "../lib/settle";
@@ -102,9 +105,18 @@ export function UpiPayments() {
     reviewCount && !params.get("q") ? "review" : "all",
   );
   const [section, setSection] = useState<"payments" | "report">("payments");
-  const [month, setMonth] = useState<string>(
-    params.get("m") ?? today.slice(0, 7),
-  );
+  // The month shown ("" = all months). Opening on payments to review that are all from earlier months: all months.
+  const [month, setMonth] = useState<string>(() => {
+    const m = params.get("m");
+    if (m !== null) return m;
+    const thisMonth = today.slice(0, 7);
+    const reviewFirst = reviewCount > 0 && !params.get("q");
+    return reviewFirst && !all.some((t) => t.reviewStatus === "needs-review" && t.date.startsWith(thisMonth)) ? "" : thisMonth;
+  });
+  // The tabs count what the chosen month holds.
+  const inMonth = (t: UpiTransaction) => !month || t.date.startsWith(month);
+  const reviewInMonth = all.filter((t) => t.reviewStatus === "needs-review" && inMonth(t)).length;
+  const excludedInMonth = all.filter((t) => t.reviewStatus === "excluded" && inMonth(t)).length;
   const [category, setCategory] = useState<UpiCategory | "">("");
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [selected, setSelected] = useState<Set<Id>>(new Set());
@@ -141,7 +153,7 @@ export function UpiPayments() {
           ? t.reviewStatus === "excluded"
           : true,
     )
-    .filter((t) => view === "review" || !month || t.date.startsWith(month))
+    .filter(inMonth)
     .filter((t) => !category || t.category === category)
     .filter(
       (t) =>
@@ -242,13 +254,14 @@ export function UpiPayments() {
                     run: () => exportUpiTransactions(data, today, rows),
                   },
                   {
-                    label: "All UPI payments",
+                    label: "Every UPI payment",
                     hint: `${all.length}`,
                     run: () => exportUpiTransactions(data, today),
                   },
                   {
                     label: "Merchant rules",
                     hint: `${data.merchantMappings.length}`,
+                    whole: true,
                     run: () => exportMerchantRules(data, today),
                   },
                 ]}
@@ -296,7 +309,7 @@ export function UpiPayments() {
           value={reviewCount}
           hint={
             reviewCount
-              ? "Not counted until you choose a category"
+              ? "All months · not counted until you choose a category"
               : "All sorted"
           }
           icon={AlertTriangle}
@@ -364,14 +377,13 @@ export function UpiPayments() {
                       {
                         value: "review",
                         label: "Needs review",
-                        count: reviewCount,
+                        count: reviewInMonth,
                       },
                       { value: "all", label: "All" },
                       {
                         value: "excluded",
                         label: "Excluded",
-                        count: all.filter((t) => t.reviewStatus === "excluded")
-                          .length,
+                        count: excludedInMonth,
                       },
                     ]}
                   />
@@ -387,12 +399,11 @@ export function UpiPayments() {
                     />
                   </div>
                   <Select
-                    value={view === "review" ? "" : month}
+                    value={month}
                     onChange={(e) => setMonth(e.target.value)}
-                    disabled={view === "review"}
                     aria-label="Month"
                   >
-                    {view === "review" && <option value="">All months</option>}
+                    <option value="">All months</option>
                     {months.map((m) => (
                       <option key={m} value={m}>
                         {formatMonth(`${m}-01`)}
@@ -568,14 +579,24 @@ export function UpiPayments() {
                         ? "Nothing waiting for review"
                         : "No payments match"
                     }
-                  />
+                  >
+                    {month && view !== "all" && (view === "review" ? reviewCount : all.filter((t) => t.reviewStatus === "excluded").length) > 0 && (
+                      <button
+                        type="button"
+                        className="font-medium text-brand-700 hover:underline"
+                        onClick={() => setMonth("")}
+                      >
+                        Some are in other months: show all months
+                      </button>
+                    )}
+                  </EmptyState>
                 )}
               </Card>
 
               <div className="space-y-6">
                 <Card>
                   <CardHeader
-                    title={`Spending · ${formatMonth(`${month}-01`)}`}
+                    title={`Spending · ${month ? formatMonth(`${month}-01`) : "All months"}`}
                     subtitle={`${money(monthTotal)} confirmed`}
                     icon={Wallet}
                   />
@@ -696,7 +717,7 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw, data, setUpiAmount } = useStore();
+  const { raw, data, setUpiAmount, unlinkUpiFromSavings } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
@@ -706,6 +727,10 @@ function UpiRow({
   // A sorted payment's note is shown as text; "Add a note" in ⋯ (or tapping the note) opens the box.
   const [editingNote, setEditingNote] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [savingTo, setSavingTo] = useState(false);
+  // The savings instalment this payment paid, if it's linked to one.
+  const savingsEntry = credit ? undefined : savingsEntryOf(data, t.id);
+  const savingsGoal = savingsEntry ? data.savingsGoals.find((g) => g.id === savingsEntry.goalId) : undefined;
   // "Change amount" in ⋯: the amount turns into a box. Enter or leaving it saves; empty, zero or Escape keeps it.
   const [draftAmount, setDraftAmount] = useState<number | "" | null>(null);
   const saveAmount = () => {
@@ -790,11 +815,26 @@ function UpiRow({
                   },
                 !credit &&
                   !t.linkedPaymentId &&
+                  !savingsEntry &&
                   t.reviewStatus !== "excluded" && {
                     label: "This paid a bill…",
                     icon: Link2,
                     onClick: () => setLinking(true),
                   },
+                !credit &&
+                  !t.linkedPaymentId &&
+                  !savingsEntry &&
+                  t.reviewStatus !== "excluded" &&
+                  data.savingsGoals.length > 0 && {
+                    label: "This was a savings instalment…",
+                    icon: PiggyBank,
+                    onClick: () => setSavingTo(true),
+                  },
+                savingsEntry && {
+                  label: "Not this savings instalment",
+                  icon: Link2Off,
+                  onClick: () => unlinkUpiFromSavings(t.id),
+                },
                 t.category !== "uncategorized" &&
                   !editingNote && {
                     label: t.note ? "Edit note" : "Add a note",
@@ -873,6 +913,13 @@ function UpiRow({
               </Select>
             </label>
           )}
+          {savingsEntry && (
+            <Link to="/savings">
+              <Badge tone="emerald" icon={PiggyBank}>
+                Saved · {savingsGoal?.name ?? "deleted goal"}
+              </Badge>
+            </Link>
+          )}
           {paidItem && (
             <Link to={paidItem.to}>
               <Badge tone="emerald" icon={Link2}>
@@ -948,6 +995,7 @@ function UpiRow({
         )}
       </div>
       {linking && <LinkToBillModal tx={t} onClose={() => setLinking(false)} />}
+      {savingTo && <LinkToSavingsModal tx={t} onClose={() => setSavingTo(false)} />}
     </li>
   );
 }

@@ -1475,6 +1475,11 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("type");
 
+                    b.Property<string>("UpiTransactionId")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("upi_transaction_id");
+
                     b.HasKey("AccountId", "Id")
                         .HasName("pk_savings_transactions");
 

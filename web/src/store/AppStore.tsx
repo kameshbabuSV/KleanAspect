@@ -9,6 +9,7 @@ import { previousRenewal, renewalDayOf, renewed } from '../lib/recurrence'
 import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { upiIdIn } from '../lib/matching'
+import type { SavingsLink } from '../lib/savingsMatch'
 import { everyOf, monthOf, planFor, planToUpi, type PlanCategory, type SubGroup } from '../lib/plan'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
@@ -93,7 +94,46 @@ export type DocumentInput = Omit<HouseholdDocument, 'id' | 'createdOn'>
 export type IncomeInput = Omit<Income, 'id' | 'createdOn' | 'ownerUserId'>
 export type UpiTransactionInput = Omit<UpiTransaction, 'id' | 'createdAt' | 'importBatchId'>
 /** An imported row, plus who it was for (when that's someone other than the payer it goes to Settle up). */
-export type UpiImportRow = UpiTransactionInput & { forUserId?: Id }
+export type UpiImportRow = UpiTransactionInput & { forUserId?: Id; savingsLink?: SavingsLink }
+
+/** A goal with a target completes itself once saved, and opens again if it drops below; SIPs and goals without a target don't. */
+function goalsAfter(goals: SavingsGoal[], txs: SavingsTransaction[], goalId: Id): SavingsGoal[] {
+  const saved = txs.filter((t) => t.goalId === goalId).reduce((sum, t) => sum + (t.type === 'contribution' ? t.amount : -t.amount), 0)
+  return goals.map((g) => {
+    if (g.id !== goalId || g.targetAmount <= 0) return g
+    if (g.status === 'active' && saved >= g.targetAmount) return { ...g, status: 'completed' as const }
+    if (g.status === 'completed' && saved < g.targetAmount) return { ...g, status: 'active' as const }
+    return g
+  })
+}
+
+/**
+ * A UPI payment went into savings: it is linked to an instalment already recorded, or recorded as a new one on the
+ * goal. Either way the money counts once, as saved, and the payment is sorted as a SIP / investment.
+ */
+function withSavingsLink(s: AppData, tx: UpiTransaction, link: SavingsLink): AppData {
+  // A payment stands for one entry: an earlier link of it goes.
+  let txs = s.savingsTransactions.map((e) => (e.upiTransactionId === tx.id ? { ...e, upiTransactionId: undefined } : e))
+  let goals = s.savingsGoals
+  if ('entryId' in link) {
+    const entry = txs.find((e) => e.id === link.entryId)
+    if (!entry || entry.upiTransactionId) return s
+    txs = txs.map((e) => (e.id === link.entryId ? { ...e, upiTransactionId: tx.id } : e))
+  } else {
+    if (!goals.some((g) => g.id === link.goalId)) return s
+    txs = [...txs, { id: newId('t'), goalId: link.goalId, type: 'contribution', amount: tx.amount, date: tx.date, byUserId: tx.paidByUserId, note: tx.note, upiTransactionId: tx.id }]
+    goals = goalsAfter(goals, txs, link.goalId)
+  }
+  const sorted = tx.category === 'sip' && tx.reviewStatus === 'confirmed'
+  return {
+    ...s,
+    savingsTransactions: txs,
+    savingsGoals: goals,
+    upiTransactions: sorted
+      ? s.upiTransactions
+      : s.upiTransactions.map((t) => (t.id === tx.id ? { ...t, category: 'sip', reviewStatus: 'confirmed', subcategoryId: t.category === 'sip' ? t.subcategoryId : undefined, categorySource: 'manual', categoryReason: undefined } : t)),
+  }
+}
 
 /** Sets who UPI payments were for: adds, re-points or removes their Settle up entries. */
 /**
@@ -232,7 +272,7 @@ interface Store {
   addUpiTransaction(input: UpiTransactionInput): void
   /** Changing the category marks it as chosen by the user. Only the payer can make a row private. */
   updateUpiTransactions(ids: Id[], patch: { category?: UpiCategory; reviewStatus?: ReviewStatus; note?: string; isPrivate?: boolean; subcategoryId?: string | null }): void
-  /** Corrects a saved UPI payment's amount; a Settle up entry made from it follows. */
+  /** Corrects a saved UPI payment's amount; a Settle up entry or savings instalment linked to it follows. */
   setUpiAmount(id: Id, amount: number): void
   deleteUpiTransactions(ids: Id[]): void
   /** Records a UPI payment as the payment of a bill period or a subscription renewal. */
@@ -247,6 +287,10 @@ interface Store {
   savePlan(lines: Partial<Record<PlanCategory, { amount: number; every?: number }>>, month?: string): void
   /** A UPI payment is the same money as a payment already recorded on a bill or subscription: count it once. */
   linkUpiToPayment(txId: Id, paymentId: Id): void
+  /** A UPI payment went into savings: link it to a recorded instalment, or record it as a new one on a goal. */
+  linkUpiToSavings(txId: Id, link: SavingsLink): void
+  /** The payment wasn't that instalment after all: the link goes, the savings entry stays. */
+  unlinkUpiFromSavings(txId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
   saveSubcategory(input: { id?: string; category: SubGroup; name: string; hidden?: boolean }): string
   /** Deletes a subcategory the household added; payments sorted under it keep just their category. */
@@ -744,16 +788,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const addSavingsTransaction = useCallback((tx: Omit<SavingsTransaction, 'id'>) => {
     setRaw((s) => {
       const savingsTransactions = [...s.savingsTransactions, { ...tx, id: newId('t') }]
-      const saved = savingsTransactions.filter((t) => t.goalId === tx.goalId).reduce((sum, t) => sum + (t.type === 'contribution' ? t.amount : -t.amount), 0)
-      const savingsGoals = s.savingsGoals.map((g) => {
-        if (g.id !== tx.goalId) return g
-        // Goals with a target complete themselves; SIPs (and goals without a target) don't.
-        if (g.targetAmount <= 0) return g
-        if (g.status === 'active' && saved >= g.targetAmount) return { ...g, status: 'completed' as const }
-        if (g.status === 'completed' && saved < g.targetAmount) return { ...g, status: 'active' as const }
-        return g
-      })
-      return { ...s, savingsTransactions, savingsGoals }
+      return { ...s, savingsTransactions, savingsGoals: goalsAfter(s.savingsGoals, savingsTransactions, tx.goalId) }
     })
   }, [setRaw])
 
@@ -1032,18 +1067,22 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       const now = stamp()
       const txs: UpiTransaction[] = []
       const entries: SettleEntry[] = []
-      for (const { forUserId, ...r } of rows) {
+      const links: [UpiTransaction, SavingsLink][] = []
+      for (const { forUserId, savingsLink, ...r } of rows) {
         const tx: UpiTransaction = { ...r, id: newId('ut'), importBatchId: batchId, createdAt: now }
         txs.push(tx)
         if (forUserId && forUserId !== tx.paidByUserId && canSetUpiFor(tx)) entries.push(upiSettleEntry(tx, forUserId, s.currentUserId, now))
+        if (savingsLink && tx.direction === 'debit' && !tx.linkedPaymentId) links.push([tx, savingsLink])
       }
-      return {
+      const next: AppData = {
         ...s,
         upiImports: [...s.upiImports, { id: batchId, fileName, importedAt: now, importedByUserId: s.currentUserId, rowCount: rows.length }],
         upiTransactions: [...s.upiTransactions, ...txs],
         settleEntries: entries.length ? [...s.settleEntries, ...entries] : s.settleEntries,
         bills: learnPayees(s, txs.flatMap((tx) => (tx.linkedPaymentId ? [{ paymentId: tx.linkedPaymentId, tx }] : []))),
       }
+      // SIP payments that went into a goal: linked to the instalment, or recorded as one.
+      return links.reduce((acc, [tx, link]) => withSavingsLink(acc, tx, link), next)
     })
     return rows.length
   }, [setRaw])
@@ -1079,6 +1118,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       ...s,
       upiTransactions: s.upiTransactions.map((t) => (t.id === id ? { ...t, amount: value } : t)),
       settleEntries: s.settleEntries.map((e) => (e.upiTransactionId === id ? { ...e, amount: value } : e)),
+      savingsTransactions: s.savingsTransactions.map((e) => (e.upiTransactionId === id ? { ...e, amount: value } : e)),
     }))
   }, [setRaw])
 
@@ -1089,6 +1129,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       ...s,
       upiTransactions: s.upiTransactions.filter((t) => !set.has(t.id)),
       settleEntries: s.settleEntries.filter((e) => !e.upiTransactionId || !set.has(e.upiTransactionId)),
+      // A savings instalment paid with it stays recorded, just no longer linked.
+      savingsTransactions: s.savingsTransactions.some((e) => e.upiTransactionId && set.has(e.upiTransactionId))
+        ? s.savingsTransactions.map((e) => (e.upiTransactionId && set.has(e.upiTransactionId) ? { ...e, upiTransactionId: undefined } : e))
+        : s.savingsTransactions,
     }))
   }, [setRaw])
 
@@ -1166,6 +1210,17 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         ),
       }
     })
+  }, [setRaw])
+
+  const linkUpiToSavings = useCallback((txId: Id, link: SavingsLink) => {
+    setRaw((s) => {
+      const tx = s.upiTransactions.find((t) => t.id === txId)
+      return tx && tx.direction === 'debit' && !tx.linkedPaymentId ? withSavingsLink(s, tx, link) : s
+    })
+  }, [setRaw])
+
+  const unlinkUpiFromSavings = useCallback((txId: Id) => {
+    setRaw((s) => ({ ...s, savingsTransactions: s.savingsTransactions.map((e) => (e.upiTransactionId === txId ? { ...e, upiTransactionId: undefined } : e)) }))
   }, [setRaw])
 
   const linkUpiToPayment = useCallback((txId: Id, paymentId: Id) => {
@@ -1437,6 +1492,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     linkUpiPayment,
     dismissUpiMatches,
     linkUpiToPayment,
+    linkUpiToSavings,
+    unlinkUpiFromSavings,
     saveBudgets,
     savePlan,
     saveSubcategory,
