@@ -1,11 +1,11 @@
 import { reviewerData } from '../lib/reviewer'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createEmptyData, createMockData } from '../data/mock'
-import { addDays, todayISO } from '../lib/dates'
+import { addDays, dayOfMonth, todayISO } from '../lib/dates'
 import { autoInstalmentId, autoInstalments } from '../lib/sip'
 import { newId } from '../lib/format'
 import { timezoneForCurrency } from '../lib/locale'
-import { nextRenewal, previousRenewal } from '../lib/recurrence'
+import { previousRenewal, renewalDayOf, renewed } from '../lib/recurrence'
 import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
@@ -592,8 +592,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           const kept = payments.filter((p) => p.itemKind === 'subscription' && p.itemId === sub.id).map((p) => p.paidOn).sort().at(-1)
           const back = mine.filter((p) => !kept || p.paidOn >= kept).length
           let next = sub.nextRenewalDate
-          for (let i = 0; i < back; i++) next = previousRenewal(next, sub.billingCycle)
-          return back ? { ...sub, nextRenewalDate: next } : sub
+          const day = renewalDayOf(sub)
+          for (let i = 0; i < back; i++) next = previousRenewal(next, sub.billingCycle, day)
+          return back ? { ...sub, nextRenewalDate: next, renewalDay: day } : sub
         })
         const upiTransactions = s.upiTransactions.some((t) => t.linkedPaymentId && gone.has(t.linkedPaymentId))
           ? s.upiTransactions.map((t) => (t.linkedPaymentId && gone.has(t.linkedPaymentId) ? { ...t, linkedPaymentId: undefined } : t))
@@ -621,13 +622,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setRaw((s) => {
         const existing = s.subscriptions.find((x) => x.id === subId)
         if (existing) {
+          // A new renewal date sets the day it renews on; otherwise the one it had stays.
+          const renewalDay = input.nextRenewalDate !== existing.nextRenewalDate ? dayOfMonth(input.nextRenewalDate) : existing.renewalDay
           const priceHistory =
             existing.price !== input.price
               ? [...existing.priceHistory, { effectiveOn: today, price: input.price }]
               : existing.priceHistory
           return {
             ...s,
-            subscriptions: s.subscriptions.map((x) => (x.id === subId ? own({ ...existing, ...input, priceHistory }, existing, s.currentUserId) : x)),
+            subscriptions: s.subscriptions.map((x) => (x.id === subId ? own({ ...existing, ...input, priceHistory, renewalDay }, existing, s.currentUserId) : x)),
           }
         }
         // Catching up: renewals before today recorded as paid on their dates; the next renewal moves past today.
@@ -637,6 +640,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           {
             ...input,
             ...(past ? { nextRenewalDate: past.next } : {}),
+            renewalDay: dayOfMonth(input.nextRenewalDate),
             id: subId,
             createdOn: today,
             createdByUserId: s.currentUserId,
@@ -697,7 +701,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           ...s,
           payments: [...s.payments, payment],
           subscriptions: s.subscriptions.map((x) =>
-            x.id === id ? { ...x, nextRenewalDate: nextRenewal(x.nextRenewalDate, x.billingCycle), trialEndsOn: undefined } : x,
+            x.id === id ? renewed(x) : x,
           ),
         }
       })
@@ -1102,7 +1106,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (!sub) return s
         payment = { ...base, itemKind: 'subscription', itemId: sub.id, onBehalfOfUserId: owerFor(sub, tx.paidByUserId) }
         subscriptions = s.subscriptions.map((x) =>
-          x.id === sub.id ? { ...x, nextRenewalDate: nextRenewal(x.nextRenewalDate, x.billingCycle), trialEndsOn: undefined } : x,
+          x.id === sub.id ? renewed(x) : x,
         )
       }
       return {

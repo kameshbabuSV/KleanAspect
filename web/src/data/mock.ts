@@ -485,7 +485,7 @@ function withDemoSpends(upi: ReturnType<typeof demoUpi>, today: ISODate): Return
     ['household', 'household.help', 'Cleaning supplies', 900],
     ['entertainment', 'entertainment.movies', 'Movie night', 1200],
     ['personal', 'personal.salon', 'Salon', 800],
-    ['fuel', 'transport.cab', 'Cabs & autos', 1500],
+    ['transport', 'transport.cab', 'Cabs & autos', 1500],
   ]
   // Each month a little different: some months under plan, some over.
   const swing = [1.18, 0.86, 1.04, 0.78, 0.95]
@@ -517,7 +517,7 @@ function withDemoSpends(upi: ReturnType<typeof demoUpi>, today: ISODate): Return
 /** The demo household's plan, set six months ago, with the salaries each month had. */
 function demoPlans(today: ISODate): Pick<AppData, 'monthPlans' | 'subcategories'> {
   const amounts = [
-    ['housing', 16000], ['utilities', 6000], ['groceries', 9500], ['food', 5500], ['transport', 8000], ['shopping', 4000], ['health', 2500],
+    ['housing', 16000], ['utilities', 6000], ['groceries', 9500], ['food', 5500], ['transport', 6500], ['travel', 1500], ['shopping', 4000], ['health', 2500],
     ['loans', 50000], ['subscriptions', 2500], ['entertainment', 1500], ['household', 7000], ['personal', 1500],
   ].map(([category, amount]): MonthPlan['amounts'][number] => ({ category: category as string, amount: amount as number }))
   // School fees come in bursts, so they're planned for the year.

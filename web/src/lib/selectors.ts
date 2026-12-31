@@ -14,7 +14,7 @@ import type {
   SavingsTransaction,
   Subscription,
 } from '../types'
-import { addDays, addMonths, diffDays, formatDate } from './dates'
+import { addDays, addMonths, dayOfMonth, diffDays, formatDate } from './dates'
 import { billCategoryLabel, documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
 import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
 import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, savingsLeft } from './sip'
@@ -101,10 +101,11 @@ export function pastDueDates(rule: Recurrence, today: ISODate, previousStart?: I
 export function pastRenewals(first: ISODate, cycle: BillingCycle, today: ISODate): { dates: ISODate[]; next: ISODate } {
   const limit = pastLimit(today)
   const dates: ISODate[] = []
+  const day = dayOfMonth(first)
   let d = first
   for (let i = 0; d < today && i < 400; i++) {
     if (d >= limit) dates.push(d)
-    d = nextRenewal(d, cycle)
+    d = nextRenewal(d, cycle, day)
   }
   return { dates, next: d }
 }

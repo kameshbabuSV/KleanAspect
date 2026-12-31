@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { isPhone, openPage, signIn, skipTour } from './helpers'
 
-test('add member explains both ways to join: own phone or this same login', async ({ page }) => {
+test('add member explains both ways to join: own device or this same login', async ({ page }) => {
   await signIn(page)
   await openPage(page, 'Household')
   await page.getByRole('button', { name: 'Add member' }).first().click()
@@ -14,7 +14,7 @@ test('add member explains both ways to join: own phone or this same login', asyn
 
   await dialog.getByRole('button', { name: 'Go to profiles' }).click()
   await expect(page.getByRole('button', { name: /Add member/ })).toBeVisible()
-  await expect(page.getByText(/They sign in with this same email on any phone/)).toBeVisible()
+  await expect(page.getByText(/They sign in with this same email on any device/)).toBeVisible()
   // Invite links need a real account, so the demo shows no invite tile.
   await expect(page.getByRole('button', { name: /Invite a member/ })).toHaveCount(0)
 })

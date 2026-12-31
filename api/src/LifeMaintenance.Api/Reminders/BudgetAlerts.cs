@@ -38,7 +38,7 @@ public static class BudgetAlerts
     static readonly Dictionary<string, string> Labels = new()
     {
         ["housing"] = "Housing", ["utilities"] = "Bills & utilities", ["groceries"] = "Groceries", ["food"] = "Food & dining",
-        ["transport"] = "Fuel & travel", ["shopping"] = "Shopping", ["health"] = "Health", ["loans"] = "Loans & cards",
+        ["transport"] = "Fuel & vehicle", ["travel"] = "Transport", ["shopping"] = "Shopping", ["health"] = "Health", ["loans"] = "Loans & cards",
         ["insurance"] = "Insurance", ["education"] = "Education", ["subscriptions"] = "Subscriptions", ["entertainment"] = "Entertainment",
         ["household"] = "Household", ["personal"] = "Personal care", ["other"] = "Other",
     };
@@ -49,6 +49,7 @@ public static class BudgetAlerts
         UpiCategory.Groceries => "groceries",
         UpiCategory.Pharmacy or UpiCategory.Healthcare => "health",
         UpiCategory.Fuel => "transport",
+        UpiCategory.Transport => "travel",
         UpiCategory.Shopping => "shopping",
         UpiCategory.Bills => "utilities",
         UpiCategory.Entertainment => "entertainment",
@@ -68,11 +69,15 @@ public static class BudgetAlerts
         _ => "other",
     };
 
+    /// <summary>Ready-made subcategories kept under their old id after moving to another category (cabs and metro went from fuel to transport).</summary>
+    static readonly Dictionary<string, string> MovedSubs = new() { ["transport.cab"] = "travel", ["transport.metro"] = "travel" };
+
     /// <summary>The plan category of a subcategory id: "groceries.vegetables", one the household added, or a bare category.</summary>
     static string? CategoryOfSub(BudgetData d, string? id)
     {
         if (string.IsNullOrEmpty(id)) return null;
         if (Labels.ContainsKey(id)) return id;
+        if (MovedSubs.TryGetValue(id, out var moved)) return moved;
         var c = id.Contains('.') ? id.Split('.')[0] : d.Subcategories.FirstOrDefault(s => s.Id == id)?.Category;
         return c is not null && Labels.ContainsKey(c) ? c : null;
     }

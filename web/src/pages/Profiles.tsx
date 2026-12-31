@@ -242,7 +242,7 @@ function Picker({ profiles, remote, onPick, onAdd, onInvite }: { profiles: Profi
       </ul>
       <div className="mx-auto mt-6 max-w-md space-y-1 text-center text-xs leading-relaxed text-slate-500">
         <p>
-          <span className="font-medium text-slate-700">Add member:</span> a new profile with its own PIN on this login. They sign in with this same email on any phone, then pick their profile.
+          <span className="font-medium text-slate-700">Add member:</span> a new profile with its own PIN on this login. They sign in with this same email on any device, then pick their profile.
         </p>
         {admin && !mine && (
           <p>
@@ -498,7 +498,7 @@ function OfferBiometric({ opened, backend, onDone }: { opened: Opened; backend: 
       </span>
       <h1 className="mt-4 text-xl font-semibold text-slate-900">Use {name} next time?</h1>
       <p className="mt-2 max-w-sm text-sm text-slate-600">Open your profile on this device without typing the PIN. Your PIN keeps working.</p>
-      <p className="mt-2 max-w-sm text-xs text-slate-500">Anyone whose fingerprint or face is saved on this device could open your profile. On a shared phone, choose Not now.</p>
+      <p className="mt-2 max-w-sm text-xs text-slate-500">Anyone whose fingerprint or face is saved on this device could open your profile. On a shared device, choose Not now.</p>
       <ErrorText>{error}</ErrorText>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Button variant="secondary" disabled={busy} onClick={onDone}>

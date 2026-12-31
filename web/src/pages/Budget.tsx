@@ -678,8 +678,8 @@ function PlanEditor({ onSaved, forMonth }: { onSaved: (month?: string) => void; 
             )}
             <p>
               {alertPercent(data.settings)
-                ? `Phones get a morning alert once a category reaches ${alertPercent(data.settings)}% of its plan.`
-                : 'Budget alerts on phones are off.'}{' '}
+                ? `Devices get a morning alert once a category reaches ${alertPercent(data.settings)}% of its plan.`
+                : 'Budget alerts on devices are off.'}{' '}
               <Link to="/settings" className="font-medium text-brand-600 hover:text-brand-700">
                 Change
               </Link>

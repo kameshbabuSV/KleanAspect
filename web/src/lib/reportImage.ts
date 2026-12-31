@@ -25,7 +25,7 @@ const C = {
 
 /** Each plan category's colour (the app's Tailwind colours). */
 const colour: Record<PlanCategory, string> = {
-  housing: '#0284c7', utilities: '#06b6d4', groceries: '#10b981', food: '#f97316', transport: '#f59e0b', shopping: '#8b5cf6',
+  housing: '#0284c7', utilities: '#06b6d4', groceries: '#10b981', food: '#f97316', transport: '#f59e0b', travel: '#ca8a04', shopping: '#8b5cf6',
   health: '#f43f5e', loans: '#6366f1', insurance: '#3b82f6', education: '#0d9488', subscriptions: '#d946ef', entertainment: '#ec4899',
   household: '#65a30d', personal: '#a855f7', other: '#94a3b8',
 }

@@ -15,7 +15,7 @@ test('a bill can notify at its own time, or go back to the household time', asyn
   await expect(time).toHaveValue('09:00')
   await expect(dialog.getByText('The household’s reminder time (Settings → Household reminders).')).toBeVisible()
   await time.fill('07:30')
-  await expect(dialog.getByText('Phones hear about this bill at 07:30, within 5 minutes.')).toBeVisible()
+  await expect(dialog.getByText('Devices hear about this bill at 07:30, within 5 minutes.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Notifies at 07:30.')).toBeVisible()
 

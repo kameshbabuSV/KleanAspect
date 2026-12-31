@@ -1691,6 +1691,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("reminder_time");
 
+                    b.Property<int?>("RenewalDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("renewal_day");
+
                     b.Property<string>("ResponsibleUserId")
                         .IsRequired()
                         .HasMaxLength(2000)

@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, Copy, FileSpreadsheet, Lock }
 import { useMemo, useRef, useState } from 'react'
 import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
-import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, type ParsedRow, type ParseResult } from '../lib/upi'
+import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
@@ -52,6 +52,7 @@ const categoryEmoji: Partial<Record<UpiCategory, string>> = {
   groceries: '🛒',
   pharmacy: '💊',
   fuel: '⛽',
+  transport: '🚕',
   shopping: '🛍️',
   bills: '💡',
   healthcare: '🩺',
@@ -171,6 +172,15 @@ function ReviewOneByOne({
           Always use for {current.merchantNormalised}
         </label>
 
+        {/* Before the categories: tapping one moves on to the next payment. */}
+        <Input
+          value={st.note}
+          onChange={(e) => set(current.key, { note: e.target.value })}
+          placeholder="What was it for? (optional) e.g. milk, fever medicine"
+          aria-label="What was this for?"
+          maxLength={120}
+          className="mt-3"
+        />
         <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">Tap a category</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {upiCategories
@@ -193,7 +203,6 @@ function ReviewOneByOne({
             ))}
         </div>
 
-        <Input value={st.note} onChange={(e) => set(current.key, { note: e.target.value })} placeholder="Not sure? Note what it was for" aria-label="What was this for?" className="mt-3" />
         <div className="mt-3 flex gap-2">
           <Button variant="secondary" className="flex-1" onClick={next}>
             Skip for now
@@ -406,7 +415,7 @@ function ReviewCards({
           </Select>
         </div>
 
-        {(chosen || canFor || (category === 'uncategorized' && g.list.length === 1)) && (
+        {(category || canFor) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {chosen && category && category !== 'uncategorized' && (
               <label className="flex items-center gap-2 text-slate-700">
@@ -431,12 +440,13 @@ function ReviewCards({
                 </Select>
               </label>
             )}
-            {category === 'uncategorized' && g.list.length === 1 && (
+            {category && (
               <Input
                 value={sts[0].note}
-                onChange={(e) => set(first.key, { note: e.target.value })}
-                placeholder="Not sure? Note what it was for"
-                aria-label="What was this for?"
+                onChange={(e) => setAll({ note: e.target.value })}
+                placeholder={upiNotePlaceholder(category)}
+                aria-label={g.list.length > 1 ? `What were these ${g.list.length} payments for?` : 'What was this for?'}
+                maxLength={120}
                 className="!py-1.5"
               />
             )}
@@ -932,11 +942,11 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
           <Input value={reference} onChange={(e) => setReference(e.target.value)} inputMode="numeric" placeholder="12-digit UTR" />
         </Field>
         <Field
-          label={chosen === 'uncategorized' ? 'What was this for?' : 'Note (optional)'}
+          label={chosen === 'uncategorized' ? 'What was this for?' : 'What was it for? (optional)'}
           className="sm:col-span-2"
           hint={chosen === 'uncategorized' ? 'No category yet — a short note helps you sort it later.' : undefined}
         >
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={chosen === 'uncategorized' ? 'e.g. Gift for Amma, school project material' : undefined} />
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={chosen === 'uncategorized' ? 'e.g. Gift for Amma, school project material' : upiNoteExample(chosen) || undefined} maxLength={120} />
         </Field>
         <PrivateField checked={isPrivate} onChange={setIsPrivate} what="this payment" className="sm:col-span-2" />
         {category && category !== 'uncategorized' && key && (

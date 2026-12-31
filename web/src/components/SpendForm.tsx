@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { normaliseMerchant } from '../lib/upi'
-import { planCategories, planCategory, planCategoryOfUpi, planToUpi, subcategoriesOf, upiToPlan, type PlanCategory } from '../lib/plan'
+import { planCategories, planCategory, planCategoryOfUpi, planNoteExample, planToUpi, subcategoriesOf, upiToPlan, type PlanCategory } from '../lib/plan'
 import { useStore } from '../store/AppStore'
 import type { Id, UpiTransaction } from '../types'
 import { Button, Field, Input, Modal, MoneyInput, Select, cx } from './ui'
@@ -176,8 +176,8 @@ export function AddSpendModal({ onClose, initialCategory }: { onClose: () => voi
             </Field>
           )}
         </div>
-        <Field label="Note" hint="Optional, e.g. “Weekly vegetables” or “Auto to the station”.">
-          <Input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} />
+        <Field label="What was it for? (optional)">
+          <Input value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder={planNoteExample(category) || 'e.g. weekly vegetables, auto to the station'} />
         </Field>
         {error && <p className="text-sm text-rose-600">{error}</p>}
       </div>

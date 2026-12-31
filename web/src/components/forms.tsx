@@ -167,10 +167,10 @@ export function NotificationTimeField({
       className={className}
       hint={
         isPrivate
-          ? 'Private items aren’t sent to phones, so this time isn’t used while it’s private.'
+          ? 'Private items aren’t sent to devices, so this time isn’t used while it’s private.'
           : time === household
             ? 'The household’s reminder time (Settings → Household reminders).'
-            : `Phones hear about this ${what} at ${time}, within 5 minutes.`
+            : `Devices hear about this ${what} at ${time}, within 5 minutes.`
       }
     >
       <div className="flex items-center gap-2">
@@ -1082,7 +1082,7 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
       open={open}
       onClose={onClose}
       title="Add a member"
-      description="Choose which email they will sign in with. Either way they join this household, on any phone, with their own profile and PIN."
+      description="Choose which email they will sign in with. Either way they join this household, on any device, with their own profile and PIN."
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -1110,7 +1110,7 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
             <Users className="size-4 text-slate-500" /> With this household's email
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            They sign in with the same email and password as you, on this phone or their own, then tap <span className="font-medium text-slate-800">Add member</span> on the profiles screen and choose a PIN. Good for someone without an email of their own.
+            They sign in with the same email and password as you, on this device or their own, then tap <span className="font-medium text-slate-800">Add member</span> on the profiles screen and choose a PIN. Good for someone without an email of their own.
           </p>
           <Button className="mt-3" size="sm" variant="secondary" icon={UserPlus} onClick={switchProfile}>
             Go to profiles

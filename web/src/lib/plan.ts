@@ -16,6 +16,7 @@ export type PlanCategory =
   | 'groceries'
   | 'food'
   | 'transport'
+  | 'travel'
   | 'shopping'
   | 'health'
   | 'loans'
@@ -37,7 +38,7 @@ export interface PlanCategoryInfo {
   color: string
   /** Soft background and text for chips and icons. */
   soft: string
-  /** Ready-made subcategories: [key, name]. Their ids are "category.key". */
+  /** Ready-made subcategories: [key, name]. Their ids are "category.key", or the key itself when it has a dot (one moved from another category). */
   subs: [string, string][]
   /** A nudge for a month over plan. */
   tip: string
@@ -48,7 +49,10 @@ export const planCategories: PlanCategoryInfo[] = [
   { value: 'utilities', label: 'Bills & utilities', noun: 'bills', emoji: '💡', color: 'bg-cyan-500', soft: 'bg-cyan-50 text-cyan-700', subs: [['electricity', 'Electricity'], ['water', 'Water'], ['gas', 'Gas'], ['mobile', 'Mobile'], ['internet', 'Internet & DTH']], tip: 'Check for a plan change or an unusually high meter reading.' },
   { value: 'groceries', label: 'Groceries', noun: 'groceries', emoji: '🛒', color: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-700', subs: [['vegetables', 'Vegetables'], ['fruits', 'Fruits'], ['dairy', 'Milk & dairy'], ['kirana', 'Kirana & staples'], ['meat', 'Meat & fish']], tip: 'A weekly list helps cut the small extra trips.' },
   { value: 'food', label: 'Food & dining', noun: 'food', emoji: '🍽️', color: 'bg-orange-500', soft: 'bg-orange-50 text-orange-700', subs: [['delivery', 'Swiggy / Zomato'], ['dining', 'Dining out'], ['snacks', 'Snacks & tea']], tip: 'Fewer delivery nights next month?' },
-  { value: 'transport', label: 'Fuel & travel', noun: 'fuel and travel', emoji: '⛽', color: 'bg-amber-500', soft: 'bg-amber-50 text-amber-800', subs: [['fuel', 'Fuel'], ['servicing', 'Servicing & repairs'], ['cab', 'Cab & auto'], ['metro', 'Bus, metro & train'], ['parking', 'Parking & tolls']], tip: 'Combining trips and car-pooling add up.' },
+  // "transport" is the id the fuel category always had ("Fuel & travel" until travel got its own category).
+  { value: 'transport', label: 'Fuel & vehicle', noun: 'fuel and vehicle costs', emoji: '⛽', color: 'bg-amber-500', soft: 'bg-amber-50 text-amber-800', subs: [['fuel', 'Fuel'], ['servicing', 'Servicing & repairs'], ['parking', 'Parking & tolls']], tip: 'Combining trips and car-pooling add up.' },
+  // Cab and metro keep their old ids (transport.cab, transport.metro), so spends sorted before the split move here with them.
+  { value: 'travel', label: 'Transport', noun: 'transport', emoji: '🚕', color: 'bg-yellow-600', soft: 'bg-yellow-50 text-yellow-800', subs: [['transport.cab', 'Cab & auto'], ['transport.metro', 'Bus, metro & train'], ['flights', 'Flights']], tip: 'A monthly pass is often cheaper than paying for each trip.' },
   { value: 'shopping', label: 'Shopping', noun: 'shopping', emoji: '🛍️', color: 'bg-violet-500', soft: 'bg-violet-50 text-violet-700', subs: [['clothes', 'Clothes & shoes'], ['online', 'Online orders'], ['electronics', 'Electronics'], ['gifts', 'Gifts']], tip: 'Try a 48-hour wait before buying anything that isn’t needed.' },
   { value: 'health', label: 'Health', noun: 'health', emoji: '💊', color: 'bg-rose-500', soft: 'bg-rose-50 text-rose-700', subs: [['medicines', 'Medicines'], ['doctor', 'Doctor visits'], ['tests', 'Tests & scans'], ['fitness', 'Gym & fitness']], tip: 'Health comes first. Plan a buffer for it next month.' },
   { value: 'loans', label: 'Loans & cards', noun: 'loans and cards', emoji: '🏦', color: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-700', subs: [['emi', 'Loan EMIs'], ['card', 'Credit card bills']], tip: 'Check whether the card bill had spends that belong in other categories.' },
@@ -69,6 +73,7 @@ export const upiToPlan: Record<UpiCategory, PlanCategory | null> = {
   groceries: 'groceries',
   pharmacy: 'health',
   fuel: 'transport',
+  transport: 'travel',
   shopping: 'shopping',
   bills: 'utilities',
   healthcare: 'health',
@@ -87,6 +92,7 @@ export const planToUpi: Record<PlanCategory, UpiCategory> = {
   groceries: 'groceries',
   food: 'food',
   transport: 'fuel',
+  travel: 'transport',
   shopping: 'shopping',
   health: 'healthcare',
   loans: 'bills',
@@ -139,7 +145,7 @@ export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: 
     ? (Object.entries(subscriptionLabel) as [string, string][])
     : planCategory[category].subs
   ).map(([key, name]): SubcategoryView => {
-    const id = `${category}.${key}`
+    const id = key.includes('.') ? key : `${category}.${key}`
     const s = saved.get(id)
     return { id, category, name: s?.name || name, builtIn: true, hidden: !!s?.hidden }
   })
@@ -153,17 +159,20 @@ export function subcategoriesOf(data: Pick<AppData, 'subcategories'>, category: 
 /** A subcategory's name, hidden or not ("" when it no longer exists). */
 export function subcategoryName(data: Pick<AppData, 'subcategories'>, id: string | undefined): string {
   if (!id) return ''
-  const category = (id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category) as PlanCategory | undefined
+  const category = categoryOfSub(data, id)
   if (!category || !planCategory[category]) return ''
   return subcategoriesOf(data, category, true).find((s) => s.id === id)?.name ?? ''
 }
+
+/** Ready-made subcategories listed under another category than their id says (see "travel"). */
+const movedSubs = new Map<string, PlanCategory>(planCategories.flatMap((c) => c.subs.filter(([key]) => key.includes('.')).map(([key]): [string, PlanCategory] => [key, c.value])))
 
 /** The plan category of a subcategory id, if it's known. */
 export function categoryOfSub(data: Pick<AppData, 'subcategories'>, id: string | undefined): PlanCategory | undefined {
   if (!id) return undefined
   // A spend added by hand without a subcategory carries just its category.
   if (id in planCategory) return id as PlanCategory
-  const c = id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category
+  const c = movedSubs.get(id) ?? (id.includes('.') ? id.split('.')[0] : data.subcategories.find((s) => s.id === id)?.category)
   return c && c in planCategory ? (c as PlanCategory) : undefined
 }
 
@@ -528,7 +537,7 @@ export function savedTrend(data: AppData, month: string, today: ISODate, count: 
   })
 }
 
-/** The % of a plan at which a category counts as close to it (and phones get a morning alert). 0: alerts off. */
+/** The % of a plan at which a category counts as close to it (and devices get a morning alert). 0: alerts off. */
 export const alertPercent = (s: Pick<AppData['settings'], 'budgetAlertPercent'>) => s.budgetAlertPercent ?? 80
 
 /** How full a category is: this month against its plan, or for a line every few months, its last period against one period's plan. */
@@ -614,3 +623,21 @@ export function headline(r: MonthReport, fmt: (n: number) => string, hasIncome: 
   if (r.saved < 0) return { tone: 'over', text: `😬 ${fmt(-r.saved)} more went out than came in this month.` }
   return { tone: 'even', text: 'Every rupee was spent this month: nothing saved, nothing short.' }
 }
+
+const planNoteExamples: Partial<Record<PlanCategory, string>> = {
+  groceries: 'milk, vegetables',
+  health: 'fever medicine, ear check-up',
+  food: 'lunch with the team',
+  transport: 'petrol, puncture',
+  travel: 'auto to the station',
+  shopping: 'school shoes',
+  education: 'term fees, notebooks',
+  entertainment: 'movie tickets',
+  household: 'plumber',
+  personal: 'haircut',
+  utilities: 'electricity',
+  housing: 'society maintenance',
+}
+
+/** An example note for a spend in a budget category ("e.g. milk, vegetables"), or "" when there's none. */
+export const planNoteExample = (c: PlanCategory | '' | undefined) => (c && planNoteExamples[c] ? `e.g. ${planNoteExamples[c]}` : '')

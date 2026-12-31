@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   HandCoins,
   IndianRupee,
+  NotebookPen,
   Plus,
   RotateCcw,
   Search,
@@ -14,7 +15,7 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ExportMenu } from "../components/ExportMenu";
 import { RowMenu } from "../components/RowMenu";
@@ -57,6 +58,7 @@ import {
   upiCategories,
   upiCategoryColor,
   upiCategoryLabel,
+  upiNotePlaceholder,
 } from "../lib/upi";
 import { useStore } from "../store/AppStore";
 import type { Id, SettleEntry, UpiCategory, UpiTransaction } from "../types";
@@ -699,6 +701,8 @@ function UpiRow({
   const forUser =
     settleEntry?.kind === "expense" ? settleEntry.forUserId : t.paidByUserId;
   const forOther = forUser !== t.paidByUserId;
+  // A sorted payment's note is shown as text; "Add a note" in ⋯ (or tapping the note) opens the box.
+  const [editingNote, setEditingNote] = useState(false);
   return (
     <li className={cx("flex gap-3 px-5 py-3", selected && "bg-brand-50/40")}>
       <input
@@ -747,6 +751,12 @@ function UpiRow({
                     label: "Confirm",
                     icon: Check,
                     onClick: () => onStatus("confirmed"),
+                  },
+                t.category !== "uncategorized" &&
+                  !editingNote && {
+                    label: t.note ? "Edit note" : "Add a note",
+                    icon: NotebookPen,
+                    onClick: () => setEditingNote(true),
                   },
                 t.reviewStatus !== "excluded" && {
                   label: "Exclude from totals",
@@ -857,32 +867,67 @@ function UpiRow({
             </button>
           </p>
         )}
-        {t.category === "uncategorized" ? (
-          <NoteInput value={t.note ?? ""} onSave={onNote} />
+        {t.category === "uncategorized" || editingNote ? (
+          <NoteInput
+            value={t.note ?? ""}
+            placeholder={upiNotePlaceholder(t.category)}
+            autoFocus={editingNote}
+            onSave={(note) => {
+              setEditingNote(false);
+              onNote(note);
+            }}
+            onDone={() => setEditingNote(false)}
+          />
         ) : (
-          t.note && <p className="mt-1 text-xs text-slate-500">{t.note}</p>
+          t.note &&
+          t.note !== t.merchantRaw && (
+            <button
+              type="button"
+              onClick={() => setEditingNote(true)}
+              className="mt-1 block text-left text-xs text-slate-500 hover:text-slate-700"
+              title="Edit note"
+            >
+              {t.note}
+            </button>
+          )
         )}
       </div>
     </li>
   );
 }
 
-/** "What was this for?" — a note for payments without a category. Saves when you leave the box. */
+/** "What was this for?" — a payment's note. Saves when you leave the box; Escape leaves it unchanged. */
 function NoteInput({
   value,
+  placeholder,
+  autoFocus,
   onSave,
+  onDone,
 }: {
   value: string;
+  placeholder: string;
+  autoFocus?: boolean;
   onSave: (note: string) => void;
+  onDone?: () => void;
 }) {
   const [text, setText] = useState(value);
+  const cancelled = useRef(false);
   return (
     <Input
       value={text}
+      autoFocus={autoFocus}
+      maxLength={120}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => text.trim() !== value && onSave(text.trim())}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      placeholder="What was this for? (add a note)"
+      onBlur={() => (!cancelled.current && text.trim() !== value ? onSave(text.trim()) : onDone?.())}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          cancelled.current = true;
+          setText(value);
+          e.currentTarget.blur();
+        }
+      }}
+      placeholder={placeholder}
       aria-label="What was this for?"
       className="mt-2 !py-1 !text-xs"
     />

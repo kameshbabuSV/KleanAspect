@@ -1,6 +1,6 @@
 import { ApiError, apiFetch } from './api'
 
-// Phone notifications (Web Push). The browser gives this device a push address; the API keeps it for the
+// Device notifications (Web Push). The browser gives this device a push address; the API keeps it for the
 // household (not one profile) and sends the household's reminders to it. public/push-sw.js shows them.
 
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -10,11 +10,11 @@ export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
 export const isInstalled = () =>
   window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
-// The push address this device registered with the API (once per phone, for the whole household).
+// The push address this device registered with the API (once per device, for the whole household).
 const deviceKey = 'life-maintenance:push-device'
 // Set when the person turns notifications off themselves, so the app never turns them back on by itself.
 const offKey = 'life-maintenance:push-off'
-// This phone leaves amounts out of its notifications (they show on the lock screen).
+// This device leaves amounts out of its notifications (they show on the lock screen).
 const hideKey = 'life-maintenance:push-hide-amounts'
 // Older versions kept one key per profile.
 const oldKeyPrefix = 'life-maintenance:push:'
@@ -70,7 +70,7 @@ export async function registerDevice(): Promise<void> {
   localStorage.removeItem(offKey)
 }
 
-/** After sign-in: if notifications are allowed and the person hasn't turned them off, make sure this phone is registered. */
+/** After sign-in: if notifications are allowed and the person hasn't turned them off, make sure this device is registered. */
 export async function registerIfAllowed(): Promise<void> {
   if (!pushSupported() || Notification.permission !== 'granted' || pushTurnedOff()) return
   if (await pushEnabled()) return
@@ -80,7 +80,7 @@ export async function registerIfAllowed(): Promise<void> {
 /** The "Turn on" button: asks for permission if needed, then registers. */
 export async function enablePush(): Promise<void> {
   const permission = await askPermission()
-  if (permission === 'denied') throw new ApiError('Notifications are blocked for this app. Allow them in your phone or browser settings, then try again.', 0)
+  if (permission === 'denied') throw new ApiError('Notifications are blocked for this app. Allow them in your device or browser settings, then try again.', 0)
   if (permission !== 'granted') throw new ApiError('Notifications were not allowed.', 0)
   await registerDevice()
 }
@@ -95,7 +95,7 @@ export async function disablePush(): Promise<void> {
   localStorage.setItem(offKey, '1')
 }
 
-/** Show or hide amounts in this phone's notifications. */
+/** Show or hide amounts in this device's notifications. */
 export async function setHideAmounts(hide: boolean): Promise<void> {
   const sub = await subscription()
   if (sub && localStorage.getItem(deviceKey) === sub.endpoint)
