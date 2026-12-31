@@ -133,3 +133,41 @@ for (const withRefs of [true, false])
     const again = await upload()
     await expect(again.getByRole('region', { name: 'Already in the app' })).toContainText('Already in the app (3)')
   })
+
+test('an amount can be corrected before saving, on a card and on one payment of a group', async ({ page }) => {
+  const dialog = await importStatement(page)
+  const cards = dialog.getByTestId('review-cards')
+  // One payment: its amount is on the card.
+  const rajesh = cards.getByTestId('review-card').filter({ hasText: 'RAJESH KUMAR' })
+  await rajesh.getByRole('button', { name: 'Change amount: RAJESH KUMAR' }).click()
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').fill('1250')
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').press('Enter')
+  await expect(rajesh.getByRole('button', { name: 'Change amount: RAJESH KUMAR' })).toHaveText('₹1,250')
+  await expect(rajesh).toContainText('was ₹1,200')
+
+  // A group: each payment's amount, and the card's total follows.
+  const amazon = cards.getByTestId('review-card').filter({ hasText: 'AMAZON' })
+  await amazon.getByRole('button', { name: 'See the 2 payments' }).click()
+  await amazon.getByRole('button', { name: /^Change amount: AMAZON.* on / }).last().click()
+  await amazon.getByLabel(/^Amount: AMAZON.* on /).fill('1499')
+  await amazon.getByLabel(/^Amount: AMAZON.* on /).blur()
+  await expect(amazon).toContainText('₹3,898')
+  await expect(amazon).toContainText('was ₹1,500')
+
+  // Emptied: back to the statement's amount.
+  await rajesh.getByRole('button', { name: 'Change amount: RAJESH KUMAR' }).click()
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').fill('')
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').press('Enter')
+  await expect(rajesh.getByRole('button', { name: 'Change amount: RAJESH KUMAR' })).toHaveText('₹1,200')
+  await expect(rajesh).not.toContainText('was ')
+  await rajesh.getByRole('button', { name: 'Change amount: RAJESH KUMAR' }).click()
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').fill('1250')
+  await rajesh.getByLabel('Amount: RAJESH KUMAR').press('Enter')
+
+  await dialog.getByRole('button', { name: 'Save 10 payments' }).click()
+  await expect(dialog).toBeHidden()
+  const main = page.getByRole('main')
+  await main.getByPlaceholder('Merchant or reference').fill('RAJESH')
+  await main.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(main.getByRole('listitem').filter({ hasText: 'RAJESH KUMAR' }).first()).toContainText('₹1,250')
+})

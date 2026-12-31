@@ -52,6 +52,58 @@ interface RowState {
   linkPaymentId?: Id
   /** Finer than the category: "Milk & dairy" under Groceries, or one the household added. */
   subcategoryId?: string
+  /** The amount typed in place of the statement's (a misread PDF, a part refund…). */
+  amount?: number
+}
+
+/** The amount a row is saved with: the one typed in, else the statement's. */
+const amountOf = (r: ParsedRow, st: RowState | undefined) => st?.amount ?? r.amount
+
+/** A statement amount that can be corrected: tap it and type the right one. Empty or zero goes back to the statement's. */
+function AmountEdit({ row, st, set, label, sign = '', className }: { row: ParsedRow; st: RowState; set: (key: string, patch: Partial<RowState>) => void; label: string; sign?: string; className?: string }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<number | ''>('')
+  const value = amountOf(row, st)
+  const done = () => {
+    const n = draft === '' ? 0 : Math.round(draft * 100) / 100
+    set(row.key, { amount: n > 0 && n !== row.amount ? n : undefined })
+    setEditing(false)
+  }
+  if (editing)
+    return (
+      <span className="inline-block w-32 shrink-0">
+        <MoneyInput
+          autoFocus
+          value={draft}
+          onChange={setDraft}
+          onBlur={done}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              done()
+            }
+            if (e.key === 'Escape') setEditing(false)
+          }}
+          aria-label={`Amount: ${label}`}
+          className="!py-1 text-right"
+        />
+      </span>
+    )
+  return (
+    <span className="inline-flex shrink-0 flex-col items-end">
+      <button
+        type="button"
+        onClick={() => (setDraft(value), setEditing(true))}
+        aria-label={`Change amount: ${label}`}
+        title="Change the amount"
+        className={cx('tabular rounded decoration-slate-300 decoration-dashed underline-offset-4 hover:underline', className)}
+      >
+        {sign}
+        {money(value)}
+      </button>
+      {value !== row.amount && <span className="text-[11px] text-slate-400">was {money(row.amount)}</span>}
+    </span>
+  )
 }
 
 const categoryEmoji: Partial<Record<UpiCategory, string>> = {
@@ -143,7 +195,9 @@ function ReviewOneByOne({
 
         <div className="mt-3 rounded-xl border border-slate-200 p-3 text-center">
           <p className="text-base font-semibold break-words text-slate-900">{current.merchantNormalised}</p>
-          <p className="tabular mt-0.5 text-2xl font-semibold text-slate-900">{money(current.amount)}</p>
+          <p className="mt-0.5">
+            <AmountEdit row={current} st={state[current.key]} set={set} label={current.merchantNormalised} className="text-2xl font-semibold text-slate-900" />
+          </p>
           <p className="mt-1 text-xs text-slate-500">
             {formatDate(current.date)}
             {current.time ? ` · ${current.time}` : ''}
@@ -291,7 +345,7 @@ function ReviewOneByOne({
               </button>
               <span className={cx('tabular shrink-0 text-sm font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
                 {r.direction === 'credit' ? '+' : ''}
-                {money(r.amount)}
+                {money(amountOf(r, st))}
               </span>
             </li>
           )
@@ -361,7 +415,7 @@ function ReviewCards({
     const first = g.list[0]
     const sts = g.list.map((r) => state[r.key])
     const included = sts.filter((x) => x.include).length
-    const total = g.list.reduce((n, r) => n + r.amount, 0)
+    const total = g.list.reduce((n, r) => n + amountOf(r, state[r.key]), 0)
     const cats = new Set(sts.map((x) => x.category))
     const category = cats.size === 1 ? sts[0].category : undefined
     // The card's subcategory is only shown as picked when every payment has the same one.
@@ -391,7 +445,11 @@ function ReviewCards({
                 {g.merchant}
                 {g.list.length > 1 && <span className="font-normal text-slate-500"> · {g.list.length} payments</span>}
               </p>
-              <span className="tabular shrink-0 font-semibold text-slate-900">{money(total)}</span>
+              {g.list.length === 1 ? (
+                <AmountEdit row={first} st={sts[0]} set={set} label={g.merchant} className="font-semibold text-slate-900" />
+              ) : (
+                <span className="tabular shrink-0 font-semibold text-slate-900">{money(total)}</span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               {g.list.length > 1 ? `${formatDate(dates[0])} – ${formatDate(dates.at(-1)!)}` : formatDate(first.date)}
@@ -497,7 +555,7 @@ function ReviewCards({
                         onChange={(e) => set(r.key, { include: e.target.checked })}
                       />
                       <span className="flex-1 text-slate-600">{formatDate(r.date)}</span>
-                      <span className="tabular font-medium text-slate-900">{money(r.amount)}</span>
+                      <AmountEdit row={r} st={state[r.key]} set={set} label={`${g.merchant} on ${formatDate(r.date)}`} className="font-medium text-slate-900" />
                       <CategorySelect
                         value={state[r.key].category}
                         onChange={(c) => set(r.key, { category: c, changed: true, ...(c !== state[r.key].category ? { subcategoryId: undefined } : {}) })}
@@ -554,7 +612,7 @@ function ReviewCards({
                       {shared && forOf(g.list[0].key) !== paidBy ? ` · for ${name(forOf(g.list[0].key))}` : ''}
                     </p>
                   </div>
-                  <span className="tabular shrink-0 text-sm font-semibold text-slate-900">{money(g.list.reduce((n, r) => n + r.amount, 0))}</span>
+                  <span className="tabular shrink-0 text-sm font-semibold text-slate-900">{money(g.list.reduce((n, r) => n + amountOf(r, state[r.key]), 0))}</span>
                   <Button size="sm" variant="ghost" onClick={() => setOpen((x) => toggle(x, g.merchant))} aria-label={`Change ${g.merchant}`}>
                     Change
                   </Button>
@@ -589,10 +647,14 @@ function ReviewCards({
                   <span className="block truncate font-medium text-slate-900">{r.merchantNormalised}</span>
                   <span className="block text-xs text-slate-500">{formatDate(r.date)}</span>
                 </span>
-                <span className={cx('tabular font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
-                  {r.direction === 'credit' ? '+' : ''}
-                  {money(r.amount)}
-                </span>
+                {r.duplicate ? (
+                  <span className={cx('tabular font-semibold', r.direction === 'credit' ? 'text-emerald-700' : 'text-slate-900')}>
+                    {r.direction === 'credit' ? '+' : ''}
+                    {money(r.amount)}
+                  </span>
+                ) : (
+                  <AmountEdit row={r} st={state[r.key]} set={set} label={`${r.merchantNormalised} on ${formatDate(r.date)}`} sign="+" className="font-semibold text-emerald-700" />
+                )}
               </li>
             ))}
           </ul>
@@ -720,7 +782,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         merchantNormalised: r.merchantNormalised,
         upiReference: r.upiReference,
         accountLabel: r.accountLabel,
-        amount: r.amount,
+        amount: amountOf(r, st),
         direction: r.direction,
         category: st.category,
         categorySource: st.changed || (st.linkPaymentId && r.suggestion.category === 'uncategorized') ? 'manual' : r.suggestion.source,
