@@ -15,6 +15,8 @@ public class BudgetData
     public List<Subcategory> Subcategories { get; init; } = [];
     public List<Payment> Payments { get; init; } = [];
     public List<Bill> Bills { get; init; } = [];
+    /// <summary>Bill periods: a bill payment counts in the month its period was due, whenever it was paid.</summary>
+    public List<BillOccurrence> Occurrences { get; init; } = [];
     public List<FuelLog> FuelLogs { get; init; } = [];
     public List<MaintenanceRecord> Maintenance { get; init; } = [];
     public List<UpiTransaction> UpiTransactions { get; init; } = [];
@@ -95,7 +97,11 @@ public static class BudgetAlerts
         void Add(string category, decimal amount) => spent[category] = spent.GetValueOrDefault(category) + amount;
 
         var bills = d.Bills.ToDictionary(b => b.Id);
-        foreach (var p in d.Payments.Where(p => In(p.PaidOn)))
+        var dueOf = d.Occurrences.ToDictionary(o => o.Id, o => o.DueDate);
+        // A bill counts in the month it was due (November's rent paid on 1 December is November's); a subscription when paid.
+        DateOnly CountsOn(Payment p) =>
+            p.ItemKind == PaymentItemKind.Bill && p.OccurrenceId is { } occ && dueOf.TryGetValue(occ, out var due) ? due : p.PaidOn;
+        foreach (var p in d.Payments.Where(p => In(CountsOn(p))))
         {
             if (p.ItemKind == PaymentItemKind.Subscription) Add("subscriptions", p.Amount);
             else Add(bills.TryGetValue(p.ItemId, out var b) ? BillToPlan(b.Category) : "other", p.Amount);

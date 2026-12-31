@@ -42,6 +42,8 @@ export interface MoneyFlow {
   /** income − paid − due − spending: what can still be spent this month. Negative when short. */
   left: number
   monthEnd: ISODate
+  /** Bills due in earlier months and still unpaid: they count in their own month, so they aren't in "due". */
+  overdueEarlier: { total: number; count: number }
   /** People whose salary is missing (so income is understated). */
   missingSalary: Id[]
 }
@@ -66,6 +68,7 @@ export function moneyFlow(data: AppData, today: ISODate, onlyUserId?: Id): Money
     spending: everyday,
     left: r.left,
     monthEnd: due.monthEnd,
+    overdueEarlier: due.earlier,
     missingSalary: r.earners.filter((e) => e.amount === undefined).map((e) => e.userId),
   }
 }

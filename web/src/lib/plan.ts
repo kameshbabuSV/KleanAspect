@@ -216,6 +216,8 @@ export interface Spend {
   userId: Id
   title: string
   source: SpendSource
+  /** A bill payment: the due date of the period it paid. The spend counts in that month, whenever it was paid. */
+  dueDate?: ISODate
 }
 
 /** Where a UPI payment (imported or added by hand) lands in the plan. Null: not spending (SIP, transfer). */
@@ -229,12 +231,16 @@ export function spendsIn(data: AppData, month: string): Spend[] {
   const inMonth = (d: ISODate) => d.startsWith(month)
   const bills = new Map(data.bills.map((b) => [b.id, b]))
   const subs = new Map(data.subscriptions.map((s) => [s.id, s]))
+  const dueOf = new Map(data.occurrences.map((o) => [o.id, o.dueDate]))
   for (const p of data.payments) {
-    if (!inMonth(p.paidOn)) continue
+    // A bill counts in the month it was due: November's rent paid on 1 December is November's, and
+    // December's paid early on 30 November is December's. A subscription counts when it was paid.
+    const due = p.itemKind === 'bill' && p.occurrenceId ? dueOf.get(p.occurrenceId) : undefined
+    if (!inMonth(due ?? p.paidOn)) continue
     if (p.itemKind === 'bill') {
       const b = bills.get(p.itemId)
       const [category, subId] = b ? billToPlan[b.category] : (['other'] as [PlanCategory])
-      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill' })
+      out.push({ key: `p:${p.id}`, date: p.paidOn, amount: p.amount, category, subId, subLabel: subId ? subcategoryName(data, subId) : (b?.name ?? 'Bill'), userId: p.paidByUserId, title: b?.name ?? 'Bill', source: 'bill', dueDate: due })
     } else {
       const s = subs.get(p.itemId)
       const subId = s ? `subscriptions.${s.category}` : undefined
@@ -423,8 +429,12 @@ export interface MonthReport {
   spent: number
   /** Into savings goals and SIPs (part of what's saved). */
   putAside: number
-  /** income − spent. */
+  /** income − spent − unpaid. */
   saved: number
+  /** A past month: its bills still not paid (they belong to it, not to the month they're paid in). */
+  unpaid: number
+  /** The running month: bills due in earlier months and still unpaid, counted in their own month. */
+  overdueEarlier: { total: number; count: number }
   planned: number
   categories: CategoryResult[]
   /** This month is still running. */
@@ -502,7 +512,9 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
   const spent = spends.reduce((s, x) => s + x.amount, 0)
   const income = salaries + otherIncome
   const putAside = savedInto(data, month, userId)
-  const due = current ? stillDue(data, today, userId).total : 0
+  const owing = current ? stillDue(data, today, userId) : undefined
+  const due = owing?.total ?? 0
+  const unpaid = current ? 0 : unpaidIn(data, month, today, userId)
   const [y, m] = month.split('-').map(Number)
   const days = new Date(y, m, 0).getDate()
   return {
@@ -514,18 +526,27 @@ export function monthReport(data: AppData, month: string, today: ISODate, userId
     earners,
     spent,
     putAside,
-    saved: income - spent,
+    saved: income - spent - unpaid,
+    unpaid,
+    overdueEarlier: owing?.earlier ?? { total: 0, count: 0 },
     planned: Object.values(plans).reduce((s, l) => s + (l ? monthlyShare(l) : 0), 0),
     categories,
     current,
     progress: current ? Number(today.slice(8, 10)) / days : 1,
     due,
-    left: current ? income - spent - putAside - due : income - spent - putAside,
+    left: current ? income - spent - putAside - due : income - spent - putAside - unpaid,
   }
 }
 
+/** A past month's bills still unpaid: what is left of each one due that month (a bill belongs to its due month). */
+export function unpaidIn(data: AppData, month: string, today: ISODate, userId?: Id): number {
+  return allOccurrenceViews(data, today)
+    .filter((v) => v.bill.status === 'active' && v.remaining > 0 && v.occurrence.dueDate.startsWith(month) && v.occurrence.dueDate < today && (!userId || v.bill.responsibleUserId === userId))
+    .reduce((s, v) => s + v.remaining, 0)
+}
+
 /**
- * What still has to go out by the end of the month of `today`: unpaid bills (overdue included), renewals and
+ * What still has to go out by the end of the month of `today`: this month's unpaid bills, renewals and
  * savings instalments. A yearly bill due this month counts in full; one due next month doesn't count at all.
  * With `userId`: what that person is responsible for.
  */
@@ -535,10 +556,11 @@ export function stillDue(data: AppData, today: ISODate, userId?: Id) {
   const monthEnd = endOfMonth(today)
   const by = (id: Id | undefined) => !userId || id === userId
   const sum = <T,>(list: T[], f: (x: T) => number) => list.reduce((s, x) => s + f(x), 0)
-  const bills = sum(
-    allOccurrenceViews(data, today).filter((v) => v.bill.status === 'active' && v.remaining > 0 && v.occurrence.dueDate <= monthEnd && by(v.bill.responsibleUserId)),
-    (v) => v.remaining,
-  )
+  const open = allOccurrenceViews(data, today).filter((v) => v.bill.status === 'active' && v.remaining > 0 && by(v.bill.responsibleUserId))
+  // This month's bills only: one due in an earlier month belongs to that month, and is listed apart.
+  const bills = sum(open.filter((v) => v.occurrence.dueDate >= monthStart && v.occurrence.dueDate <= monthEnd), (v) => v.remaining)
+  const late = open.filter((v) => v.occurrence.dueDate < monthStart)
+  const earlier = { total: sum(late, (v) => v.remaining), count: late.length }
   const renewals = sum(data.subscriptions.filter((x) => x.status === 'active' && x.nextRenewalDate <= monthEnd && by(x.responsibleUserId)), (x) => x.price)
   const instalments = sum(
     data.savingsGoals.filter((g) => g.status === 'active' && by(g.responsibleUserId)),
@@ -548,7 +570,7 @@ export function stillDue(data: AppData, today: ISODate, userId?: Id) {
       return Math.max(0, planned - done)
     },
   )
-  return { bills, renewals, instalments, total: bills + renewals + instalments, monthEnd }
+  return { bills, renewals, instalments, total: bills + renewals + instalments, monthEnd, earlier }
 }
 
 /** Saved (income − spent) for the months up to and including `month`, oldest first. */
