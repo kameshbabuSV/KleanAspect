@@ -40,8 +40,8 @@ test('paying a bill whose UPI payment is already imported links the two', async 
   await page.getByRole('link', { name: 'Electricity' }).first().click()
   await page.getByRole('button', { name: /^(Mark as paid|Pay|Pay rest|Mark rest paid)$/ }).first().click()
   const pay = page.getByRole('dialog')
-  const link = pay.getByRole('checkbox', { name: /Paid with the UPI payment of ₹2,140 to ELECTRICITY/ })
-  await expect(link).toBeChecked()
+  const link = pay.getByLabel('Paid with an imported UPI payment?')
+  await expect(link.locator('option:checked')).toHaveText(/₹2,140 to ELECTRICITY/)
   await pay.getByRole('button', { name: 'Mark as paid' }).click()
   await expect(pay).toHaveCount(0)
 

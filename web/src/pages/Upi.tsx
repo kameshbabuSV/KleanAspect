@@ -6,6 +6,7 @@ import {
   CircleSlash,
   FileSpreadsheet,
   HandCoins,
+  Link2,
   IndianRupee,
   NotebookPen,
   Plus,
@@ -26,7 +27,7 @@ import {
   UpiEntryModal,
 } from "../components/upiForms";
 import { UpiReport } from "../components/UpiReport";
-import { UpiMatches } from "../components/UpiMatches";
+import { LinkToBillModal, UpiMatches } from "../components/UpiMatches";
 import { UpiSubcategorySelect } from "../components/SpendForm";
 import { SetForModal, useHouseholdMembers } from "../components/settleForms";
 import { canSetUpiFor, creditFromMember, usualFor } from "../lib/settle";
@@ -694,7 +695,7 @@ function UpiRow({
   onRepayment: (fromUserId: Id) => void;
   onNote: (note: string) => void;
 }) {
-  const { raw } = useStore();
+  const { raw, data } = useStore();
   const members = useHouseholdMembers();
   const me = raw.currentUserId;
   const credit = t.direction === "credit";
@@ -703,6 +704,14 @@ function UpiRow({
   const forOther = forUser !== t.paidByUserId;
   // A sorted payment's note is shown as text; "Add a note" in ⋯ (or tapping the note) opens the box.
   const [editingNote, setEditingNote] = useState(false);
+  const [linking, setLinking] = useState(false);
+  // The bill or subscription payment this UPI payment paid, if it's linked to one.
+  const linkedPayment = t.linkedPaymentId ? data.payments.find((p) => p.id === t.linkedPaymentId) : undefined;
+  const paidItem = linkedPayment
+    ? linkedPayment.itemKind === "bill"
+      ? { name: data.bills.find((b) => b.id === linkedPayment.itemId)?.name, to: `/bills/${linkedPayment.itemId}` }
+      : { name: data.subscriptions.find((s) => s.id === linkedPayment.itemId)?.name, to: `/subscriptions/${linkedPayment.itemId}` }
+    : undefined;
   return (
     <li className={cx("flex gap-3 px-5 py-3", selected && "bg-brand-50/40")}>
       <input
@@ -751,6 +760,13 @@ function UpiRow({
                     label: "Confirm",
                     icon: Check,
                     onClick: () => onStatus("confirmed"),
+                  },
+                !credit &&
+                  !t.linkedPaymentId &&
+                  t.reviewStatus !== "excluded" && {
+                    label: "This paid a bill…",
+                    icon: Link2,
+                    onClick: () => setLinking(true),
                   },
                 t.category !== "uncategorized" &&
                   !editingNote && {
@@ -825,6 +841,13 @@ function UpiRow({
               </Select>
             </label>
           )}
+          {paidItem && (
+            <Link to={paidItem.to}>
+              <Badge tone="emerald" icon={Link2}>
+                Paid · {paidItem.name ?? "deleted item"}
+              </Badge>
+            </Link>
+          )}
           {settleEntry && (
             <Link to="/settle-up">
               <Badge
@@ -892,6 +915,7 @@ function UpiRow({
           )
         )}
       </div>
+      {linking && <LinkToBillModal tx={t} onClose={() => setLinking(false)} />}
     </li>
   );
 }

@@ -8,6 +8,7 @@ import { timezoneForCurrency } from '../lib/locale'
 import { previousRenewal, renewalDayOf, renewed } from '../lib/recurrence'
 import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
+import { upiIdIn } from '../lib/matching'
 import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
@@ -95,6 +96,21 @@ export type UpiTransactionInput = Omit<UpiTransaction, 'id' | 'createdAt' | 'imp
 export type UpiImportRow = UpiTransactionInput & { forUserId?: Id }
 
 /** Sets who UPI payments were for: adds, re-points or removes their Settle up entries. */
+/**
+ * After a UPI payment is linked to a bill payment, the bill learns the payee's UPI ID (when it has none), so next
+ * month's payment is recognised by it whatever the statement calls it ("PAYMENTMonth", a nickname…).
+ */
+function learnPayees(s: AppData, links: { paymentId: Id; tx: Pick<UpiTransaction, 'merchantRaw'> }[]): Bill[] {
+  let bills = s.bills
+  for (const { paymentId, tx } of links) {
+    const p = s.payments.find((x) => x.id === paymentId)
+    const upiId = upiIdIn(tx.merchantRaw)
+    if (!p || p.itemKind !== 'bill' || !upiId) continue
+    bills = bills.map((b) => (b.id === p.itemId && !b.payeeUpiId ? { ...b, payeeUpiId: upiId } : b))
+  }
+  return bills
+}
+
 function applyUpiFor(s: AppData, ids: Id[], forUserId: Id, now: string) {
   const set = new Set(ids)
   const removed: SettleEntry[] = []
@@ -583,7 +599,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
               : t,
           )
         : s.upiTransactions
-      return { ...s, occurrences, payments: [...s.payments, payment], upiTransactions }
+      const tx = input.upiTransactionId ? s.upiTransactions.find((t) => t.id === input.upiTransactionId) : undefined
+      const next = { ...s, occurrences, payments: [...s.payments, payment], upiTransactions }
+      return tx ? { ...next, bills: learnPayees(next, [{ paymentId: payment.id, tx }]) } : next
     })
   }, [setRaw])
 
@@ -1020,6 +1038,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         upiImports: [...s.upiImports, { id: batchId, fileName, importedAt: now, importedByUserId: s.currentUserId, rowCount: rows.length }],
         upiTransactions: [...s.upiTransactions, ...txs],
         settleEntries: entries.length ? [...s.settleEntries, ...entries] : s.settleEntries,
+        bills: learnPayees(s, txs.flatMap((tx) => (tx.linkedPaymentId ? [{ paymentId: tx.linkedPaymentId, tx }] : []))),
       }
     })
     return rows.length
@@ -1119,10 +1138,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           x.id === sub.id ? renewed(x) : x,
         )
       }
+      const payments = [...s.payments, payment]
       return {
         ...s,
         subscriptions,
-        payments: [...s.payments, payment],
+        payments,
+        bills: learnPayees({ ...s, payments }, [{ paymentId: payment.id, tx }]),
         // The money already counts as a bill/subscription payment, so it's sorted under Bills and confirmed.
         upiTransactions: s.upiTransactions.map((t) =>
           t.id === txId
@@ -1135,9 +1156,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const linkUpiToPayment = useCallback((txId: Id, paymentId: Id) => {
     setRaw((s) => {
-      if (!s.payments.some((p) => p.id === paymentId) || s.upiTransactions.some((t) => t.linkedPaymentId === paymentId)) return s
+      const tx = s.upiTransactions.find((t) => t.id === txId)
+      if (!tx || !s.payments.some((p) => p.id === paymentId) || s.upiTransactions.some((t) => t.linkedPaymentId === paymentId)) return s
       return {
         ...s,
+        bills: learnPayees(s, [{ paymentId, tx }]),
         upiTransactions: s.upiTransactions.map((t) =>
           t.id === txId && !t.linkedPaymentId
             ? { ...t, linkedPaymentId: paymentId, category: t.category === 'uncategorized' ? 'bills' : t.category, categorySource: t.category === 'uncategorized' ? 'manual' : t.categorySource }
