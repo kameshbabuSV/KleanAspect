@@ -9,7 +9,7 @@ import { previousRenewal, renewalDayOf, renewed } from '../lib/recurrence'
 import { pastDueDates, pastRenewals, syncOccurrences } from '../lib/selectors'
 import { canSetUpiFor, owerFor } from '../lib/settle'
 import { upiIdIn } from '../lib/matching'
-import { everyOf, monthOf, planFor, type PlanCategory } from '../lib/plan'
+import { everyOf, monthOf, planFor, planToUpi, type PlanCategory, type SubGroup } from '../lib/plan'
 import { useAuth } from './Auth'
 import { apiAvailable, ApiError } from '../lib/api'
 import { deleteReceipt } from '../lib/receipts'
@@ -246,7 +246,9 @@ interface Store {
   /** A UPI payment is the same money as a payment already recorded on a bill or subscription: count it once. */
   linkUpiToPayment(txId: Id, paymentId: Id): void
   /** Adds a subcategory, or renames / hides / shows one (built-in ones too). */
-  saveSubcategory(input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }): string
+  saveSubcategory(input: { id?: string; category: SubGroup; name: string; hidden?: boolean }): string
+  /** Deletes a subcategory the household added; payments sorted under it keep just their category. */
+  deleteSubcategory(id: string): void
   /** A person's monthly take-home (0: no income of their own; undefined: not set). Your own, or anyone's for the admin. */
   setSalary(userId: Id, amount: number | undefined): void
   saveDocument(input: DocumentInput, id?: Id): Id
@@ -1212,7 +1214,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     })
   }, [setRaw, today])
 
-  const saveSubcategory = useCallback((input: { id?: string; category: PlanCategory; name: string; hidden?: boolean }) => {
+  const saveSubcategory = useCallback((input: { id?: string; category: SubGroup; name: string; hidden?: boolean }) => {
     const id = input.id ?? newId('sc')
     setRaw((s) => {
       const saved = s.subcategories.find((x) => x.id === id)
@@ -1220,6 +1222,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       return { ...s, subcategories: [...s.subcategories.filter((x) => x.id !== id), next] }
     })
     return id
+  }, [setRaw])
+
+  const deleteSubcategory = useCallback((id: string) => {
+    setRaw((s) => {
+      const sub = s.subcategories.find((x) => x.id === id)
+      if (!sub) return s
+      // A spend added by hand carries its plan category as the id when it has no subcategory: keep it where it was.
+      const keep = sub.category in planToUpi ? sub.category : undefined
+      return {
+        ...s,
+        subcategories: s.subcategories.filter((x) => x.id !== id),
+        upiTransactions: s.upiTransactions.map((t) => (t.subcategoryId === id ? { ...t, subcategoryId: keep } : t)),
+      }
+    })
   }, [setRaw])
 
   const setSalary = useCallback((userId: Id, amount: number | undefined) => {
@@ -1411,6 +1427,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     saveBudgets,
     savePlan,
     saveSubcategory,
+    deleteSubcategory,
     setSalary,
     saveDocument,
     deleteDocument,
