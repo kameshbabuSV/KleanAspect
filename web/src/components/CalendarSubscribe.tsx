@@ -66,7 +66,7 @@ export function CalendarSubscribe() {
       <CardHeader title="A calendar that updates itself" icon={CalendarPlus} />
       <div className="space-y-3 px-5 pb-4 text-sm text-slate-600">
         {!online ? (
-          <p>Sign in with your account to get a link your phone’s calendar keeps up to date by itself.</p>
+          <p>Sign in with your account to get a link your device’s calendar keeps up to date by itself.</p>
         ) : link ? (
           <>
             <p>Add this link once. New bills, renewals and expiries show up by themselves; your calendar checks for changes a few times a day.</p>
@@ -117,7 +117,7 @@ export function CalendarSubscribe() {
             </Button>
           </>
         ) : (
-          <p>The admin can make a link that keeps your phone’s calendar up to date by itself.</p>
+          <p>The admin can make a link that keeps your device’s calendar up to date by itself.</p>
         )}
         {error && <p className="text-xs text-rose-600">{error}</p>}
       </div>

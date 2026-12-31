@@ -9,7 +9,8 @@ export const upiCategories: { value: UpiCategory; label: string; color: string }
   { value: 'food', label: 'Food & Dining', color: 'bg-orange-500' },
   { value: 'groceries', label: 'Groceries', color: 'bg-emerald-500' },
   { value: 'pharmacy', label: 'Medical / Pharmacy', color: 'bg-rose-500' },
-  { value: 'fuel', label: 'Fuel / Transport', color: 'bg-amber-500' },
+  { value: 'fuel', label: 'Fuel', color: 'bg-amber-500' },
+  { value: 'transport', label: 'Transport', color: 'bg-yellow-600' },
   { value: 'shopping', label: 'Shopping', color: 'bg-violet-500' },
   { value: 'bills', label: 'Bills & Utilities', color: 'bg-sky-500' },
   { value: 'healthcare', label: 'Healthcare', color: 'bg-pink-500' },
@@ -44,7 +45,8 @@ export const reviewStatusLabel: Record<ReviewStatus, string> = {
 const defaultRules: { category: UpiCategory; keywords: string[] }[] = [
   { category: 'pharmacy', keywords: ['APOLLO PHARMACY', 'MEDPLUS', 'NETMEDS', 'PHARMEASY', 'TATA 1MG', '1MG', 'WELLNESS FOREVER', 'PHARMACY', 'MEDICALS', 'CHEMIST'] },
   { category: 'groceries', keywords: ['RELIANCE SMART', 'DMART', 'AVENUE SUPERMARTS', 'MORE RETAIL', 'SPENCERS', 'NATURES BASKET', 'BIGBASKET', 'BLINKIT', 'ZEPTO', 'INSTAMART', 'SUPERMARKET', 'SUPERMARKETS', 'SUPER MARKET', 'SUPER MARKETS', 'PROVISION', 'PROVISIONS', 'FRUITS', 'VEGETABLES', 'CHICKEN', 'MUTTON', 'MEAT', 'FISH', 'DAIRY', 'MILK'] },
-  { category: 'fuel', keywords: ['INDIAN OIL', 'IOCL', 'HPCL', 'HINDUSTAN PETROLEUM', 'BPCL', 'BHARAT PETROLEUM', 'SHELL', 'NAYARA', 'PETROL', 'FUELS', 'UBER', 'OLA', 'RAPIDO', 'IRCTC', 'INDIAN RAILWAYS', 'METRO', 'FASTAG', 'REDBUS', 'MMT BUS', 'SERVICE STATION'] },
+  { category: 'fuel', keywords: ['INDIAN OIL', 'IOCL', 'HPCL', 'HINDUSTAN PETROLEUM', 'BPCL', 'BHARAT PETROLEUM', 'SHELL', 'NAYARA', 'PETROL', 'FUELS', 'FASTAG', 'SERVICE STATION'] },
+  { category: 'transport', keywords: ['UBER', 'OLA', 'RAPIDO', 'NAMMA YATRI', 'IRCTC', 'INDIAN RAILWAYS', 'METRO', 'REDBUS', 'MMT BUS', 'ABHIBUS', 'INDIGO', 'AIR INDIA', 'AKASA'] },
   { category: 'food', keywords: ['SWIGGY', 'ZOMATO', 'DOMINOS', 'MCDONALDS', 'KFC', 'PIZZA HUT', 'STARBUCKS', 'BURGER KING', 'HALDIRAM', 'RESTAURANT', 'CAFE', 'BAKERY', 'HOTEL', 'BUNDL TECHNOLOGIES', 'SWEETS', 'CAKE', 'BIRYANI', 'CHAAT', 'WAFFLES', 'JUICE', 'TEA', 'COFFEE', 'MESS', 'BHAVAN'] },
   { category: 'bills', keywords: ['ELECTRICITY', 'BESCOM', 'TNEB', 'TANGEDCO', 'MSEDCL', 'BSES', 'TATA POWER', 'ADANI ELECTRICITY', 'WATER BOARD', 'AIRTEL', 'JIO', 'VODAFONE', 'BSNL', 'ACT FIBERNET', 'ATRIA CONVERGENCE', 'BROADBAND', 'LIC', 'INSURANCE', 'POLICYBAZAAR', 'GAS', 'INDANE', 'BHARATGAS', 'HP GAS', 'DTH', 'TATA PLAY'] },
   { category: 'entertainment', keywords: ['BOOKMYSHOW', 'PVR', 'INOX', 'NETFLIX', 'SPOTIFY', 'HOTSTAR', 'DISNEY', 'THEATRE', 'CINEMAS'] },
@@ -598,4 +600,27 @@ export function spendingPeriods(list: UpiTransaction[], from: ISODate, to: ISODa
     p.byCategory[t.category] = (p.byCategory[t.category] ?? 0) + t.amount
   }
   return periods
+}
+
+const upiNoteExamples: Partial<Record<UpiCategory, string>> = {
+  groceries: 'milk, vegetables',
+  pharmacy: 'fever medicine, cough syrup',
+  healthcare: 'ear check-up, blood test',
+  food: 'lunch with the team',
+  fuel: 'petrol, puncture',
+  transport: 'cab to the airport',
+  shopping: 'school shoes',
+  bills: 'electricity',
+  entertainment: 'movie tickets',
+  household: 'plumber',
+  personal: 'haircut',
+}
+
+/** An example note that fits a UPI category ("e.g. milk, vegetables"), or "" when there's none. */
+export const upiNoteExample = (c: UpiCategory | undefined) => (c && upiNoteExamples[c] ? `e.g. ${upiNoteExamples[c]}` : '')
+
+/** The hint in a payment's optional "What was it for?" box: an example that fits its category. */
+export function upiNotePlaceholder(c: UpiCategory | undefined): string {
+  if (!c || c === 'uncategorized') return 'Not sure? Note what it was for'
+  return `What was it for? (optional) ${upiNoteExample(c)}`.trim()
 }

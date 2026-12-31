@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { openPage, signIn } from './helpers'
 
@@ -49,6 +50,10 @@ test('the monthly report downloads as an Excel workbook named for the month', as
   await page.getByRole('button', { name: 'Previous month' }).click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export to Excel' }).click()])
   expect(download.suggestedFilename()).toMatch(/^KleanAspect - Monthly report - Household - \w+ \d{4}\.xlsx$/)
+  // Everything that went out that month, in one file: the zip is stored uncompressed, so its XML reads as text.
+  const text = readFileSync(await download.path()).toString('utf8')
+  for (const sheet of ['Summary', 'All spends', 'Savings &amp; SIPs', 'Not spending']) expect(text).toContain(`name="${sheet}"`)
+  expect(text).toContain('Money out this month')
   if (process.env.EXPORT_DIR) await download.saveAs(`${process.env.EXPORT_DIR}/${download.suggestedFilename()}`)
 })
 

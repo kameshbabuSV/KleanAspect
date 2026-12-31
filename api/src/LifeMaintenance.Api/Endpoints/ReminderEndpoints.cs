@@ -28,7 +28,7 @@ public static class ReminderEndpoints
         api.MapGet("/key", (IPushSender push, ReminderOptions options) =>
             push.Configured
                 ? Results.Ok(new { publicKey = options.PushPublicKey })
-                : Error(503, "push-unavailable", "Phone notifications aren't set up on the server yet."));
+                : Error(503, "push-unavailable", "Notifications aren't set up on the server yet."));
 
         // This phone now gets the reminders of every household its login is in: its own and any it joined.
         api.MapPost("/devices", async (PushDeviceRequest body, AppDbContext db, CurrentAccount current, CancellationToken ct) =>
@@ -65,7 +65,7 @@ public static class ReminderEndpoints
         api.MapPost("/devices/settings", async (PushDeviceSettings body, AppDbContext db, CurrentAccount current, CancellationToken ct) =>
         {
             current.RequireAccount();
-            if (!await db.PushDevices.AnyAsync(d => d.Endpoint == body.Endpoint, ct)) return Error(404, "not-found", "Turn notifications on for this phone first.");
+            if (!await db.PushDevices.AnyAsync(d => d.Endpoint == body.Endpoint, ct)) return Error(404, "not-found", "Turn notifications on for this device first.");
             // It's this phone's choice, so it holds in every household the phone gets reminders from.
             await ForEachHousehold(current, await LoginHouseholds(db, current, ct), async _ =>
             {
@@ -91,7 +91,7 @@ public static class ReminderEndpoints
         api.MapPost("/test", async (PushTestRequest? body, AppDbContext db, CurrentAccount current, IPushSender push, CancellationToken ct) =>
         {
             current.RequireAccount();
-            if (!push.Configured) return Error(503, "push-unavailable", "Phone notifications aren't set up on the server yet.");
+            if (!push.Configured) return Error(503, "push-unavailable", "Notifications aren't set up on the server yet.");
             var endpoint = body?.Endpoint;
             var devices = await db.PushDevices.Where(d => endpoint == null || d.Endpoint == endpoint).ToListAsync(ct);
             var sent = 0;

@@ -138,5 +138,5 @@ test('uncategorized payments ask what they were for, and SIPs get their own cate
   await expect(dialog.getByText('What was this for?')).toBeVisible()
   await dialog.getByPlaceholder(/Sri Lakshmi Stores/).fill('Groww SIP')
   await expect(dialog.getByText(/Suggested: SIP \/ Investments/)).toBeVisible()
-  await expect(dialog.getByText('Note (optional)')).toBeVisible()
+  await expect(dialog.getByText('What was it for? (optional)')).toBeVisible()
 })

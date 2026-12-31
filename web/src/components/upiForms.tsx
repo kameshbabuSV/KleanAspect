@@ -2,8 +2,11 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, Copy, FileSpreadsheet, Lock }
 import { useMemo, useRef, useState } from 'react'
 import { formatDate } from '../lib/dates'
 import { money } from '../lib/format'
-import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, type ParsedRow, type ParseResult } from '../lib/upi'
+import { categorise, normaliseMerchant, parseStatementCsv, parseStatementPdf, upiCategories, upiCategoryLabel, upiNoteExample, upiNotePlaceholder, type ParsedRow, type ParseResult } from '../lib/upi'
 import { canSetUpiFor, usualFor } from '../lib/settle'
+import { recordedPaymentsFor, type RecordedMatch } from '../lib/matching'
+import { upiToPlan } from '../lib/plan'
+import { SubcategoryChips } from './SpendForm'
 import { useStore, type UpiImportRow } from '../store/AppStore'
 import type { Id, ISODate, ReviewStatus, UpiCategory } from '../types'
 import { ErrorText, PrivateField, useMembers } from './forms'
@@ -45,6 +48,10 @@ interface RowState {
   forUserId?: Id
   /** "What was this for?" — asked when there's no category. */
   note: string
+  /** A bill or subscription payment already recorded for this same money: saved linked to it, so it counts once. */
+  linkPaymentId?: Id
+  /** Finer than the category: "Milk & dairy" under Groceries, or one the household added. */
+  subcategoryId?: string
 }
 
 const categoryEmoji: Partial<Record<UpiCategory, string>> = {
@@ -52,6 +59,7 @@ const categoryEmoji: Partial<Record<UpiCategory, string>> = {
   groceries: '🛒',
   pharmacy: '💊',
   fuel: '⛽',
+  transport: '🚕',
   shopping: '🛍️',
   bills: '💡',
   healthcare: '🩺',
@@ -102,7 +110,7 @@ function ReviewOneByOne({
     const forUser = forOf(current.key)
     const usual = canFor && forUser === paidBy ? usualFor(raw, current.merchantNormalised, paidBy) : undefined
     const choose = (category: UpiCategory) => {
-      set(current.key, { category, changed: true, include: true })
+      set(current.key, { category, changed: true, include: true, subcategoryId: category === st.category ? st.subcategoryId : undefined })
       // "Always use": the same merchant's other payments in the queue get it too, and are skipped.
       if (st.remember) {
         const same = queue.filter((k, i) => i > step && byKey.get(k)?.merchantNormalised === current.merchantNormalised)
@@ -171,6 +179,22 @@ function ReviewOneByOne({
           Always use for {current.merchantNormalised}
         </label>
 
+        {/* A payment that already has a category (recognised, or come back to): its subcategory, before moving on. */}
+        {st.category !== 'uncategorized' && upiToPlan[st.category] && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">{upiCategoryLabel[st.category]}: which kind? (optional)</p>
+            <SubcategoryChips category={upiToPlan[st.category]!} value={st.subcategoryId ?? ''} onChange={(id) => set(current.key, { subcategoryId: id || undefined })} />
+          </div>
+        )}
+        {/* Before the categories: tapping one moves on to the next payment. */}
+        <Input
+          value={st.note}
+          onChange={(e) => set(current.key, { note: e.target.value })}
+          placeholder="What was it for? (optional) e.g. milk, fever medicine"
+          aria-label="What was this for?"
+          maxLength={120}
+          className="mt-3"
+        />
         <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">Tap a category</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {upiCategories
@@ -193,7 +217,6 @@ function ReviewOneByOne({
             ))}
         </div>
 
-        <Input value={st.note} onChange={(e) => set(current.key, { note: e.target.value })} placeholder="Not sure? Note what it was for" aria-label="What was this for?" className="mt-3" />
         <div className="mt-3 flex gap-2">
           <Button variant="secondary" className="flex-1" onClick={next}>
             Skip for now
@@ -378,7 +401,7 @@ function ReviewCards({
             <button
               key={c}
               type="button"
-              onClick={() => setAll({ category: c, changed: true })}
+              onClick={() => setAll({ category: c, changed: true, ...(c !== category ? { subcategoryId: undefined } : {}) })}
               aria-pressed={category === c}
               className={cx(
                 'inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] transition active:scale-95',
@@ -391,7 +414,7 @@ function ReviewCards({
           ))}
           <Select
             value=""
-            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true })}
+            onChange={(e) => e.target.value && setAll({ category: e.target.value as UpiCategory, changed: true, subcategoryId: undefined })}
             aria-label={`More categories for ${g.merchant}`}
             className="!w-auto !rounded-full !py-1 !text-[13px]"
           >
@@ -406,7 +429,7 @@ function ReviewCards({
           </Select>
         </div>
 
-        {(chosen || canFor || (category === 'uncategorized' && g.list.length === 1)) && (
+        {(category || canFor) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {chosen && category && category !== 'uncategorized' && (
               <label className="flex items-center gap-2 text-slate-700">
@@ -431,12 +454,18 @@ function ReviewCards({
                 </Select>
               </label>
             )}
-            {category === 'uncategorized' && g.list.length === 1 && (
+            {category && category !== 'uncategorized' && upiToPlan[category] && (
+              <div className="basis-full" role="group" aria-label={`Subcategory for ${g.merchant}`}>
+                <SubcategoryChips category={upiToPlan[category]!} value={sts[0].subcategoryId ?? ''} onChange={(id) => setAll({ subcategoryId: id || undefined })} />
+              </div>
+            )}
+            {category && (
               <Input
                 value={sts[0].note}
-                onChange={(e) => set(first.key, { note: e.target.value })}
-                placeholder="Not sure? Note what it was for"
-                aria-label="What was this for?"
+                onChange={(e) => setAll({ note: e.target.value })}
+                placeholder={upiNotePlaceholder(category)}
+                aria-label={g.list.length > 1 ? `What were these ${g.list.length} payments for?` : 'What was this for?'}
+                maxLength={120}
                 className="!py-1.5"
               />
             )}
@@ -558,6 +587,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
   const [result, setResult] = useState<ParseResult | null>(null)
+  const [recorded, setRecorded] = useState<Map<string, RecordedMatch>>(new Map())
   const [state, setState] = useState<Record<string, RowState>>({})
   const [paidBy, setPaidBy] = useState(raw.currentUserId)
   const [isPrivate, setIsPrivate] = useState(false)
@@ -575,21 +605,28 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const show = (name: string, parsed: ParseResult, type: 'csv' | 'pdf') => {
     if (parsed.error) return setError(parsed.error)
     if (!parsed.rows.length) return setError('No transactions found in that file.')
+    // Bills and subscriptions already marked paid: the same money on the statement is linked, not counted again.
+    const found = recordedPaymentsFor(raw, parsed.rows.filter((r) => r.direction === 'debit' && !r.duplicate))
     setFileName(name)
     setSourceType(type)
     setResult(parsed)
+    setRecorded(found)
     setState(
       Object.fromEntries(
-        parsed.rows.map((r) => [
-          r.key,
-          {
-            include: !r.duplicate,
-            category: r.suggestion.category,
-            changed: false,
-            remember: false,
-            note: '',
-          },
-        ]),
+        parsed.rows.map((r) => {
+          const paid = found.get(r.key)
+          return [
+            r.key,
+            {
+              include: !r.duplicate,
+              category: paid && r.suggestion.category === 'uncategorized' ? 'bills' : r.suggestion.category,
+              changed: false,
+              remember: false,
+              note: '',
+              linkPaymentId: paid?.payment.id,
+            },
+          ]
+        }),
       ),
     )
   }
@@ -632,7 +669,7 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
   const set = (key: string, patch: Partial<RowState>) => setState((s) => ({ ...s, [key]: { ...s[key], ...patch } }))
   const needsReview = (r: ParsedRow) => {
     const st = state[r.key]
-    return st.include && r.direction === 'debit' && (st.category === 'uncategorized' || (!st.changed && r.suggestion.reviewStatus === 'needs-review' && r.suggestion.source === 'unresolved'))
+    return st.include && r.direction === 'debit' && !st.linkPaymentId && (st.category === 'uncategorized' || (!st.changed && r.suggestion.reviewStatus === 'needs-review' && r.suggestion.source === 'unresolved'))
   }
   const included = rows.filter((r) => state[r.key]?.include)
   const counts = useMemo(
@@ -662,15 +699,18 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         amount: r.amount,
         direction: r.direction,
         category: st.category,
-        categorySource: st.changed ? 'manual' : r.suggestion.source,
+        categorySource: st.changed || (st.linkPaymentId && r.suggestion.category === 'uncategorized') ? 'manual' : r.suggestion.source,
         categoryReason: st.changed ? undefined : r.suggestion.reason,
-        reviewStatus: savedStatus(r.direction, st.category),
+        reviewStatus: st.linkPaymentId ? 'confirmed' : savedStatus(r.direction, st.category),
+        linkedPaymentId: st.linkPaymentId,
+        subcategoryId: st.subcategoryId && st.category !== 'uncategorized' ? st.subcategoryId : undefined,
         sourceType,
         // Private payments are always the importer's own.
         paidByUserId: isPrivate ? raw.currentUserId : paidBy,
         isPrivate: isPrivate || undefined,
         note: st.note.trim() || undefined,
-        forUserId: shared && st.forUserId && st.forUserId !== payer ? st.forUserId : undefined,
+        // Settle up for a bill payment goes with the bill's own payment, not the UPI one.
+        forUserId: shared && !st.linkPaymentId && st.forUserId && st.forUserId !== payer ? st.forUserId : undefined,
       }
     })
     importUpiTransactions(fileName, toSave)
@@ -797,6 +837,44 @@ export function ImportStatementModal({ onClose }: { onClose: () => void }) {
         )}
         <PrivateField checked={isPrivate} onChange={setIsPrivate} what="these payments" className="w-full sm:w-auto" />
       </div>
+
+      {recorded.size > 0 && (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3" role="region" aria-label="Already marked paid">
+          <p className="text-sm font-medium text-slate-900">Already marked paid, so counted once</p>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {recorded.size === 1 ? 'This payment is a bill' : `These ${recorded.size} payments are bills`} you already marked paid. Each is saved linked to that payment, so the money isn't counted twice. Untick one that isn't the same payment.
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {rows
+              .filter((r) => recorded.has(r.key))
+              .map((r) => {
+                const m = recorded.get(r.key)!
+                const st = state[r.key]
+                return (
+                  <li key={r.key}>
+                    <label className="flex items-start gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 rounded border-slate-300"
+                        checked={!!st?.linkPaymentId}
+                        onChange={(e) =>
+                          set(r.key, e.target.checked
+                            ? { linkPaymentId: m.payment.id, category: st.category === 'uncategorized' ? 'bills' : st.category }
+                            : { linkPaymentId: undefined, category: st.changed ? st.category : r.suggestion.category })
+                        }
+                        aria-label={`${r.merchantNormalised} is the ${m.name} payment`}
+                      />
+                      <span>
+                        <span className="tabular font-medium">{money(r.amount)}</span> to {r.merchantNormalised} on {formatDate(r.date)} is the <span className="font-medium">{m.name}</span> payment of {formatDate(m.payment.paidOn)}
+                        <span className="block text-xs text-slate-500">{m.reasons.join(' · ')}</span>
+                      </span>
+                    </label>
+                  </li>
+                )
+              })}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 sm:max-w-sm" role="group" aria-label="How to review">
         {([['cards', 'All as cards'], ['steps', 'One at a time']] as const).map(([mode, label]) => (
@@ -932,11 +1010,11 @@ export function UpiEntryModal({ onClose }: { onClose: () => void }) {
           <Input value={reference} onChange={(e) => setReference(e.target.value)} inputMode="numeric" placeholder="12-digit UTR" />
         </Field>
         <Field
-          label={chosen === 'uncategorized' ? 'What was this for?' : 'Note (optional)'}
+          label={chosen === 'uncategorized' ? 'What was this for?' : 'What was it for? (optional)'}
           className="sm:col-span-2"
           hint={chosen === 'uncategorized' ? 'No category yet — a short note helps you sort it later.' : undefined}
         >
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={chosen === 'uncategorized' ? 'e.g. Gift for Amma, school project material' : undefined} />
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={chosen === 'uncategorized' ? 'e.g. Gift for Amma, school project material' : upiNoteExample(chosen) || undefined} maxLength={120} />
         </Field>
         <PrivateField checked={isPrivate} onChange={setIsPrivate} what="this payment" className="sm:col-span-2" />
         {category && category !== 'uncategorized' && key && (

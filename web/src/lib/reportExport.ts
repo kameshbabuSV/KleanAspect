@@ -1,10 +1,12 @@
 import type { AppData, Id, ISODate } from '../types'
 import { formatDateLong, formatMonth } from './dates'
-import { incomeKindLabel, money } from './format'
+import { incomeKindLabel, money, savingsKindLabel } from './format'
 import { countsIn } from './income'
 import { findDoubleCounts } from './matching'
 import { categoryMessage, everyLabel, headline, monthReport, planCategory, savedTrend, spendsIn, type SpendSource } from './plan'
 import { downloadXlsx, excelFileName, type Cell, type SheetSpec } from './xlsx'
+import { isOpening } from './sip'
+import { upiCategoryLabel } from './upi'
 
 const sourceLabel: Record<SpendSource, string> = {
   bill: 'Bill payment',
@@ -37,6 +39,27 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
   ]
   const hasIncome = r.earners.some((e) => e.amount !== undefined) || r.otherIncome > 0
   const sheets: SheetSpec[] = []
+  const inMonth = (d: ISODate) => d.startsWith(month)
+  const mine = (id: Id) => !userId || id === userId
+
+  // Savings & SIPs, line by line. The same money as "Put into savings & SIPs" (plan.savedInto): goal contributions
+  // less withdrawals, and SIPs seen on a UPI statement only in a month with no instalment recorded.
+  const goals = new Map(data.savingsGoals.map((g) => [g.id, g]))
+  const saved = data.savingsTransactions.filter((t) => inMonth(t.date) && !isOpening(t) && mine(t.byUserId)).sort((a, b) => a.date.localeCompare(b.date))
+  const sipUpi = data.upiTransactions
+    .filter((t) => inMonth(t.date) && t.reviewStatus === 'confirmed' && t.direction === 'debit' && !t.linkedPaymentId && t.category === 'sip' && mine(t.paidByUserId))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const sipCounted = saved.length === 0
+
+  // Money out that isn't spending or saving: transfers to your own account, payments left out of the totals, and
+  // ones not sorted yet (they count once they get a category). Bill payments made by UPI are in "All spends".
+  const notSpending = data.upiTransactions
+    .filter((t) => inMonth(t.date) && t.direction === 'debit' && !t.linkedPaymentId && mine(t.paidByUserId))
+    .filter((t) => t.category === 'transfers' || t.reviewStatus !== 'confirmed')
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const why = (t: (typeof notSpending)[number]) =>
+    t.reviewStatus === 'excluded' ? 'Left out of the totals' : t.category === 'transfers' ? 'Transfer, not spending' : 'Not sorted yet: counts once it has a category'
+  const notSpendingTotal = notSpending.reduce((s, t) => s + t.amount, 0)
 
   // Summary
   const summary: Cell[][] = [
@@ -47,7 +70,9 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     [{ v: 'Total spent', tone: 'bold' }, { v: r.spent, tone: 'bold' }, `${r.categories.filter((c) => c.spent).length} categories`],
     [{ v: hasIncome ? (r.saved >= 0 ? 'Saved' : 'Overspent') : 'Saved', tone: 'bold' }, hasIncome ? signed(r.saved) : '', hasIncome ? 'Income − spent' : 'No income set'],
     ['Saved % of income', hasIncome && r.income ? `${Math.round((r.saved / r.income) * 100)}%` : '', ''],
-    ['Put into savings & SIPs', r.putAside, 'Part of what was saved'],
+    ['Put into savings & SIPs', r.putAside, 'Part of what was saved: line by line in "Savings & SIPs"'],
+    ['Not spending', notSpendingTotal, 'Transfers, payments left out and ones not sorted yet: see "Not spending"'],
+    [{ v: 'Money out this month', tone: 'bold' }, { v: r.spent + r.putAside + notSpendingTotal, tone: 'bold' }, 'Spent + into savings & SIPs + not spending: everything that went out'],
   ]
   if (r.current && hasIncome)
     summary.push(
@@ -199,6 +224,57 @@ export function exportMonthlyReport(data: AppData, month: string, today: ISODate
     ],
     totalLabel: `${spends.length} spends`,
     rows: spends.map((s) => [s.date, planCategory[s.category].label, s.subLabel, s.title, s.amount, name(s.userId), sourceLabel[s.source]]),
+  })
+
+  // Savings & SIPs
+  sheets.push({
+    name: 'Savings & SIPs',
+    title: `Savings & SIPs · ${monthName} · ${scope}`,
+    notes,
+    columns: [
+      { header: 'Date', type: 'date' },
+      { header: 'Goal or fund', width: 28 },
+      { header: 'Kind', width: 16 },
+      { header: 'What', width: 22 },
+      { header: 'Amount', type: 'money', total: true },
+      { header: 'By', width: 16 },
+      { header: 'Note', width: 44 },
+    ],
+    totalLabel: 'Put into savings & SIPs',
+    rows: [
+      ...saved.map((t): Cell[] => {
+        const g = goals.get(t.goalId)
+        const what = t.type === 'withdrawal' ? 'Withdrawal' : t.source === 'auto' ? 'Auto-debit instalment' : t.source === 'top-up' ? 'Top-up' : 'Instalment'
+        return [t.date, g?.name ?? 'Deleted goal', g ? savingsKindLabel[g.kind] : '', what, t.type === 'withdrawal' ? bad(-t.amount) : t.amount, name(t.byUserId), t.note ?? '']
+      }),
+      ...sipUpi.map((t): Cell[] => [
+        t.date,
+        t.merchantNormalised || t.merchantRaw,
+        'SIP',
+        'UPI payment',
+        sipCounted ? t.amount : '',
+        name(t.paidByUserId),
+        sipCounted ? (t.note ?? '') : 'Also on the UPI statement: not counted again, as instalments were recorded this month',
+      ]),
+    ],
+  })
+
+  // Not spending
+  sheets.push({
+    name: 'Not spending',
+    title: `Money out, not spending · ${monthName} · ${scope}`,
+    notes,
+    columns: [
+      { header: 'Date', type: 'date' },
+      { header: 'Paid to', width: 32 },
+      { header: 'Category', width: 20 },
+      { header: 'Amount', type: 'money', total: true },
+      { header: 'Why it isn’t spending', width: 40 },
+      { header: 'Paid by', width: 16 },
+      { header: 'Note', width: 30 },
+    ],
+    totalLabel: `${notSpending.length} payments`,
+    rows: notSpending.map((t): Cell[] => [t.date, t.merchantNormalised || t.merchantRaw, upiCategoryLabel[t.category], t.amount, why(t), name(t.paidByUserId), t.note ?? '']),
   })
 
   // Income

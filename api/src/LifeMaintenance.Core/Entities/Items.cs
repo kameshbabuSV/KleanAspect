@@ -92,6 +92,9 @@ public class Subscription : OwnedItem
     public decimal Price { get; set; }
     public BillingCycle BillingCycle { get; set; }
     public DateOnly NextRenewalDate { get; set; }
+    int? _renewalDay;
+    /// <summary>The day of the month it renews on (1–31), so the 31st isn't lost after a short month. Null (older ones): NextRenewalDate's day.</summary>
+    public int? RenewalDay { get => _renewalDay; set => _renewalDay = value is { } d ? Math.Clamp(d, 1, 31) : null; }
     public PaymentMethod? PaymentMethod { get; set; }
     public AutoRenew AutoRenew { get; set; } = AutoRenew.Unknown;
     public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Active;

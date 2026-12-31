@@ -394,7 +394,7 @@ function DeleteAccountModal({ onClose, onBackup }: { onClose: () => void; onBack
   )
 }
 
-/** How this person hears about what's due: phone notifications on this device (for the household), and email. */
+/** How this person hears about what's due: notifications on this device (for the household), and email. */
 function RemindersCard() {
   const { raw, updateReminderPrefs } = useStore()
   const { mode, session } = useAuth()
@@ -431,9 +431,9 @@ function RemindersCard() {
       <CardHeader title="Your reminders" icon={BellRing} subtitle="How you hear about what's due" />
       <div className="space-y-4 px-5 py-4">
         <div className="rounded-lg border border-slate-200 px-4 py-3">
-          <p className="text-sm font-medium text-slate-800">Phone notifications on this device</p>
+          <p className="text-sm font-medium text-slate-800">Notifications on this device</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            Everything due for the household, each item once, at {s.reminderTime ?? '09:00'} (or a bill's own time). Private items aren't sent to phones.
+            Everything due for the household, each item once, at {s.reminderTime ?? '09:00'} (or a bill's own time). Private items aren't sent to devices.
           </p>
           {!live ? (
             <p className="mt-1 text-sm text-slate-500">Available when you sign in with your KleanAspect account (not in demo mode).</p>
@@ -467,7 +467,7 @@ function RemindersCard() {
               <Button size="sm" icon={BellRing} disabled={busy || on === null} onClick={() => void run(async () => {
                 await enablePush()
                 setOn(true)
-                return "Done. This phone gets the household's reminders."
+                return "Done. This device gets the household's reminders."
               })}>
                 Turn on for this device
               </Button>
@@ -485,9 +485,9 @@ function RemindersCard() {
             onChange={(v) => void run(async () => {
               await setHideAmounts(!v)
               setHide(!v)
-              return v ? 'Amounts will show on this phone.' : 'Amounts are hidden on this phone.'
+              return v ? 'Amounts will show on this device.' : 'Amounts are hidden on this device.'
             })}
-            label="Show amounts on this phone"
+            label="Show amounts on this device"
             description="Notifications appear on the lock screen. Turn off to show only what's due, not how much."
           />
         )}
@@ -508,7 +508,7 @@ function RemindersCard() {
           </Select>
         </Field>
         <p className="text-xs text-slate-500">
-          Phones get the household's shared items. Your email summary also includes your private items.
+          Devices get the household's shared items. Your email summary also includes your private items.
         </p>
       </div>
     </Card>
@@ -802,7 +802,7 @@ export function Settings() {
         <Card>
           <CardHeader title="Household reminders" icon={Bell} subtitle={isAdmin ? undefined : 'Set by the admin for the household.'} />
           <fieldset disabled={!isAdmin} className="space-y-4 px-5 py-4 disabled:opacity-60">
-            <Field label="Reminder time" hint={`When phones get the day's reminders, in the household's time zone (${s.timezone}). Bills with their own time keep it.`}>
+            <Field label="Reminder time" hint={`When devices get the day's reminders, in the household's time zone (${s.timezone}). Bills with their own time keep it.`}>
               <Input
                 type="time"
                 value={s.reminderTime ?? '09:00'}
@@ -810,7 +810,7 @@ export function Settings() {
                 className="w-36"
               />
             </Field>
-            <Field label="Budget alerts" hint="Each morning, phones hear about any category of the monthly plan at or past this share of it, until the month ends.">
+            <Field label="Budget alerts" hint="Each morning, devices hear about any category of the monthly plan at or past this share of it, until the month ends.">
               <Select value={String(s.budgetAlertPercent ?? 80)} onChange={(e) => updateSettings({ budgetAlertPercent: Number(e.target.value) })} className="w-56" aria-label="Budget alerts">
                 <option value="0">Off</option>
                 {[50, 60, 70, 75, 80, 90, 100].map((n) => (

@@ -168,7 +168,7 @@ public static class ProfileEndpoints
             db.Activity.Add(new ActivityEntry { At = DateTimeOffset.UtcNow, ProfileId = current.ProfileId, Action = "invited", Collection = "users", RecordId = profile.Id, Label = profile.Name });
             await db.SaveChangesAsync();
             return Results.Ok(Card(profile, current));
-        }).WithSummary("Add a profile for someone who will join from their own phone (admin)");
+        }).WithSummary("Add a profile for someone who will join from their own device (admin)");
 
         // The person invited claims the profile made for them: it becomes theirs, with their PIN, and opens.
         api.MapPost("/{id}/claim", async (string id, ClaimRequest body, AppDbContext db, CurrentAccount current, ProfileTokens tokens) =>
@@ -193,7 +193,7 @@ public static class ProfileEndpoints
             var accountId = current.RequireAccount();
             var profile = await db.Profiles.SingleOrDefaultAsync(p => p.Id == id);
             if (profile is null) return Error(404, "not-found", "That profile no longer exists.");
-            if (profile.AwaitingInvite) return Error(409, "awaiting-invite", $"{profile.Name} hasn't joined yet. They open it from their own phone with the invite link.");
+            if (profile.AwaitingInvite) return Error(409, "awaiting-invite", $"{profile.Name} hasn't joined yet. They open it from their own device with the invite link.");
             if (profile.PinHash is null) return Error(409, "no-pin", $"{profile.Name} has no PIN yet. Set one to continue.");
 
             var now = DateTimeOffset.UtcNow;

@@ -27,6 +27,7 @@ import { useAuth } from '../store/Auth'
 import { InviteModal } from './InviteModal'
 import { emiFor } from '../lib/loans'
 import { isPhone, isUpiId, upiPayLink } from '../lib/upiPay'
+import { findMatches, upiChoicesFor } from '../lib/matching'
 
 /** Active profiles in the household (or just the current user). */
 export function useMembers() {
@@ -167,10 +168,10 @@ export function NotificationTimeField({
       className={className}
       hint={
         isPrivate
-          ? 'Private items aren’t sent to phones, so this time isn’t used while it’s private.'
+          ? 'Private items aren’t sent to devices, so this time isn’t used while it’s private.'
           : time === household
             ? 'The household’s reminder time (Settings → Household reminders).'
-            : `Phones hear about this ${what} at ${time}, within 5 minutes.`
+            : `Devices hear about this ${what} at ${time}, within 5 minutes.`
       }
     >
       <div className="flex items-center gap-2">
@@ -435,6 +436,16 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const { raw, today, recordPayment } = useStore()
   const members = useMembers()
   const { bill, occurrence } = view
+  // An imported UPI payment this was paid with: recording the payment links it, so the money counts once.
+  // The one that matches by itself is picked; any other around the due date can be (the statement may call it anything).
+  // (This form is for one month, so a payment that could be for this month or another one is picked for this one.)
+  const [auto] = useState(() => findMatches(raw, today).find((m) => m.options.some((o) => o.kind === 'bill' && o.occurrenceId === occurrence.id))?.tx)
+  const [upiChoices] = useState(() => {
+    const near = upiChoicesFor(raw, occurrence.dueDate, view.remaining || occurrence.amountDue)
+    return auto ? [auto, ...near.filter((t) => t.id !== auto.id)] : near
+  })
+  const [upiPick, setUpiPick] = useState<Id | ''>(auto?.id ?? '')
+  const upiTx = upiChoices.find((t) => t.id === upiPick)
   const needsActual = occurrence.estimated && view.paid === 0
   const [actual, setActual] = useState<number | ''>(needsActual ? '' : occurrence.amountDue)
   const due = needsActual ? (actual === '' ? 0 : actual) : occurrence.amountDue
@@ -442,8 +453,9 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
   const [amount, setAmount] = useState<number | ''>(needsActual ? '' : view.remaining)
   // A due date from before the bill was added (catching up on last month) was most likely paid on that day.
   // Anything else defaults to today, so a late payment shows as late. Either can be changed.
-  const [paidOn, setPaidOn] = useState<ISODate>(occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
-  const [method, setMethod] = useState<PaymentMethod | ''>(bill.paymentMethod ?? '')
+  // The UPI payment's own date, when there is one.
+  const [paidOn, setPaidOn] = useState<ISODate>(auto ? auto.date : occurrence.dueDate < bill.createdOn ? occurrence.dueDate : today)
+  const [method, setMethod] = useState<PaymentMethod | ''>(auto ? 'upi' : (bill.paymentMethod ?? ''))
   const [paidBy, setPaidBy] = useState<Id>(raw.currentUserId)
   // Settle up: someone paying a bill another member is responsible for is owed by them (changeable).
   const [onBehalf, setOnBehalf] = useState<Id | ''>(defaultOnBehalf(raw.currentUserId, bill.responsibleUserId))
@@ -482,6 +494,7 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
       note: note.trim() || undefined,
       actualAmount: needsActual ? Number(actual) : undefined,
       onBehalfOfUserId: !bill.isPrivate && onBehalf ? onBehalf : undefined,
+      upiTransactionId: upiTx?.id,
     })
     onClose()
   }
@@ -501,7 +514,31 @@ function PaymentForm({ view, onClose }: { view: OccurrenceView; onClose: () => v
         </>
       }
     >
-      {bill.payeeUpiId && (
+      {upiChoices.length > 0 && (
+        <div className={cx('mb-4 rounded-xl border p-3', upiTx ? 'border-sky-200 bg-sky-50/70' : 'border-slate-200')}>
+          <Field label="Paid with an imported UPI payment?" hint={upiTx ? 'Linked, it counts once instead of twice.' : 'Pick it if this was paid by UPI and the statement is already imported, whatever it calls the payment.'}>
+            <Select
+              value={upiPick}
+              onChange={(e) => {
+                setUpiPick(e.target.value)
+                const t = upiChoices.find((x) => x.id === e.target.value)
+                if (!t) return
+                setPaidOn(t.date)
+                setMethod('upi')
+                if (!needsActual) setAmount(t.amount)
+              }}
+            >
+              <option value="">No</option>
+              {upiChoices.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {money(t.amount)} to {t.merchantNormalised || t.merchantRaw} on {formatDate(t.date)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
+      {bill.payeeUpiId && !upiTx && (
         <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-sm">
@@ -1082,7 +1119,7 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
       open={open}
       onClose={onClose}
       title="Add a member"
-      description="Choose which email they will sign in with. Either way they join this household, on any phone, with their own profile and PIN."
+      description="Choose which email they will sign in with. Either way they join this household, on any device, with their own profile and PIN."
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -1110,7 +1147,7 @@ export function AddMemberModal({ open, onClose }: { open: boolean; onClose: () =
             <Users className="size-4 text-slate-500" /> With this household's email
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            They sign in with the same email and password as you, on this phone or their own, then tap <span className="font-medium text-slate-800">Add member</span> on the profiles screen and choose a PIN. Good for someone without an email of their own.
+            They sign in with the same email and password as you, on this device or their own, then tap <span className="font-medium text-slate-800">Add member</span> on the profiles screen and choose a PIN. Good for someone without an email of their own.
           </p>
           <Button className="mt-3" size="sm" variant="secondary" icon={UserPlus} onClick={switchProfile}>
             Go to profiles

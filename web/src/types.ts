@@ -36,7 +36,7 @@ export interface User {
   upiId?: string
   /** When this person's daily reminders go out, "HH:mm" in the household's time zone (absent: 09:00). */
   reminderTime?: string
-  /** Leave amounts out of phone notifications (they show on the lock screen). */
+  /** Leave amounts out of device notifications (they show on the lock screen). */
   hideNotificationAmounts?: boolean
   /** This person's reminder email (absent: the household default). */
   emailDigest?: 'off' | 'daily' | 'weekly'
@@ -207,6 +207,8 @@ export interface Subscription extends Ownership {
   price: number
   billingCycle: BillingCycle
   nextRenewalDate: ISODate
+  /** The day of the month it renews on (1–31), so the 31st isn't lost after a short month. Absent (older ones): its renewal date's day. */
+  renewalDay?: number
   paymentMethod?: PaymentMethod
   autoRenew: 'yes' | 'no' | 'unknown'
   status: SubscriptionStatus
@@ -432,11 +434,11 @@ export interface Settings {
   channels: { inApp: boolean; email: boolean }
   emailDigest: 'off' | 'daily' | 'weekly'
   timezone: string
-  /** When phones get the household's daily reminders, "HH:mm" in `timezone` (absent: 09:00). */
+  /** When devices get the household's daily reminders, "HH:mm" in `timezone` (absent: 09:00). */
   reminderTime?: string
   currency: CurrencyCode
   dashboardScope?: DashboardScope
-  /** Budget alerts: each morning, phones hear about categories at or past this % of their plan (0: off; absent: 80). */
+  /** Budget alerts: each morning, devices hear about categories at or past this % of their plan (0: off; absent: 80). */
   budgetAlertPercent?: number
 }
 
@@ -447,6 +449,7 @@ export type UpiCategory =
   | 'groceries'
   | 'pharmacy'
   | 'fuel'
+  | 'transport'
   | 'shopping'
   | 'bills'
   | 'healthcare'

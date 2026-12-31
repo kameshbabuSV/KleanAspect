@@ -142,7 +142,7 @@ export function Reminders() {
               <Toggle checked={data.settings.channels.inApp} onChange={(v) => updateSettings({ channels: { ...data.settings.channels, inApp: v } })} label="In-app" description="Badge and reminder centre." />
               <Toggle checked={data.settings.channels.email} onChange={(v) => updateSettings({ channels: { ...data.settings.channels, email: v } })} label="Email" description={`Sent to ${data.users.find((u) => u.id === data.currentUserId)?.email}`} />
               <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-                Phone notifications are turned on for each device in{' '}
+                Notifications are turned on for each device in{' '}
                 <Link to="/settings" className="font-medium text-brand-600 hover:text-brand-700">
                   Settings
                 </Link>

@@ -58,7 +58,7 @@ test('the budget alert percentage is set in Settings and shown with the plan', a
   await page.getByLabel('Budget alerts').selectOption('90')
   await openPage(page, 'Monthly budget')
   await page.getByRole('button', { name: 'Plan & income' }).click()
-  await expect(page.getByText('Phones get a morning alert once a category reaches 90% of its plan.')).toBeVisible()
+  await expect(page.getByText('Devices get a morning alert once a category reaches 90% of its plan.')).toBeVisible()
 })
 
 test('the calendar page offers a self-updating calendar link once signed in to a real account', async ({ page }) => {

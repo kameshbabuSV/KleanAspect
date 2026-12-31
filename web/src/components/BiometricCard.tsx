@@ -100,7 +100,7 @@ export function BiometricCard() {
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-800">{here ? `On for this device (${name})` : `Use ${name} on this device`}</p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Anyone whose fingerprint or face is saved on this device could open your profile. On a shared phone, leave it off.
+                Anyone whose fingerprint or face is saved on this device could open your profile. On a shared device, leave it off.
               </p>
             </div>
             {here ? (
@@ -138,7 +138,7 @@ export function BiometricCard() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-slate-500">Lost a phone? Remove it here.</p>
+            <p className="mt-2 text-xs text-slate-500">Lost a device? Remove it here.</p>
           </div>
         )}
       </div>

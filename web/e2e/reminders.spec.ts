@@ -9,8 +9,8 @@ test('the admin sets the household reminder time and each person their email sum
   await expect(page.getByRole('heading', { name: 'Your reminders' })).toBeVisible()
   const card = page.getByRole('main')
   await expect(card.getByText('Available when you sign in with your KleanAspect account')).toBeVisible()
-  // Showing amounts is a choice for each phone, so it only appears once this phone gets reminders.
-  await expect(card.getByRole('switch', { name: 'Show amounts on this phone' })).toHaveCount(0)
+  // Showing amounts is a choice for each device, so it only appears once this device gets reminders.
+  await expect(card.getByRole('switch', { name: 'Show amounts on this device' })).toHaveCount(0)
 
   const time = card.getByLabel('Reminder time')
   await expect(time).toHaveValue('09:00')
@@ -26,9 +26,9 @@ test('the admin sets the household reminder time and each person their email sum
   await expect(again.getByLabel(/^Email summary/)).toHaveValue('daily')
 })
 
-test('the dashboard doesn’t offer phone reminders in demo mode, which can’t send them', async ({ page }) => {
+test('the dashboard doesn’t offer device reminders in demo mode, which can’t send them', async ({ page }) => {
   await signIn(page)
   await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Kamesh/ })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Phone reminders' })).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: 'Get reminders on this phone?' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Device reminders' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Get reminders on this device?' })).toHaveCount(0)
 })

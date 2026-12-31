@@ -52,11 +52,12 @@ public static class Recurrence
     public static List<DateOnly> DatesBetween(Bill bill, DateOnly from, DateOnly to) =>
         DatesBetween(bill.Recurrence.Frequency, bill.Recurrence.StartDate, bill.Recurrence.IntervalDays, bill.Recurrence.EndDate, from, to);
 
-    public static DateOnly NextRenewal(DateOnly date, BillingCycle cycle) => AddMonths(date, cycle switch
+    /// <summary>The renewal after <paramref name="date"/>, on <paramref name="anchorDay"/> (the day it renews on) where the month has it.</summary>
+    public static DateOnly NextRenewal(DateOnly date, BillingCycle cycle, int? anchorDay = null) => AddMonths(date, cycle switch
     {
         BillingCycle.Monthly => 1,
         BillingCycle.Quarterly => 3,
         BillingCycle.HalfYearly => 6,
         _ => 12,
-    });
+    }, anchorDay);
 }

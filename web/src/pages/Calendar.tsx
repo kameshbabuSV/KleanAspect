@@ -151,7 +151,7 @@ export function Calendar() {
             )}
           </Card>
           <Card>
-            <CardHeader title="In your phone’s calendar" icon={Download} />
+            <CardHeader title="In your device’s calendar" icon={Download} />
             <div className="space-y-2 px-5 pb-4 text-sm text-slate-600">
               <p>“Add to my calendar” downloads the next few months of due dates with reminders at 9 AM. Open the file to add them to Google Calendar, Apple Calendar or Outlook.</p>
               <p className="text-xs text-slate-500">It’s a snapshot: download it again after adding bills. Downloading again updates the same events.</p>

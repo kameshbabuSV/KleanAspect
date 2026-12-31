@@ -7,7 +7,7 @@ import { useStore } from '../store/AppStore'
 import { Button, Field, Input, Modal } from './ui'
 
 /**
- * Invite someone to join from their own phone. Makes a profile for them (no PIN until they claim it) and a
+ * Invite someone to join from their own device. Makes a profile for them (no PIN until they claim it) and a
  * single-use link that lasts 48 hours, then offers WhatsApp, the phone's share sheet, copy and a QR code.
  * With `profile`, sends a fresh link for someone already invited (the old link stops working).
  */
@@ -52,7 +52,7 @@ export function InviteModal({ open, onClose, profile }: { open: boolean; onClose
     <Modal
       open={open}
       onClose={close}
-      title={invite ? `Send the link${invite.profileName ? ` to ${invite.profileName}` : ''}` : profile ? `New link for ${profile.name}` : 'Invite from their own phone'}
+      title={invite ? `Send the link${invite.profileName ? ` to ${invite.profileName}` : ''}` : profile ? `New link for ${profile.name}` : 'Invite from their own device'}
       description={
         invite
           ? `It works once, until ${new Date(invite.expiresAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. Send it only to them.`

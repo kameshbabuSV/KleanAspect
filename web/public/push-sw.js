@@ -1,4 +1,4 @@
-// Phone notifications (reminders). Loaded into the app's service worker (see workbox.importScripts in
+// Device notifications (reminders). Loaded into the app's service worker (see workbox.importScripts in
 // vite.config.ts), so it works while the app is closed. The server sends { title, body, url, tag }.
 self.addEventListener('push', (event) => {
   let data = {}
