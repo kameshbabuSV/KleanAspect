@@ -24,10 +24,11 @@ function NewAmountInput({ base, value, onChange }: { base: number; value: number
   const [percent, setPercent] = useState<number | ''>('')
   return (
     <div className="flex gap-2">
-      <Select aria-label="Change by" value={mode} onChange={(e) => setMode(e.target.value as 'amount' | 'percent')} className="w-32 shrink-0">
-        <option value="amount">New amount</option>
+      <Select aria-label="Change by" value={mode} onChange={(e) => setMode(e.target.value as 'amount' | 'percent')} className="!w-28 shrink-0">
+        <option value="amount">Set to</option>
         <option value="percent">% more</option>
       </Select>
+      <div className="min-w-0 flex-1">
       {mode === 'amount' ? (
         <MoneyInput aria-label="New instalment" value={value} onChange={onChange} />
       ) : (
@@ -41,6 +42,7 @@ function NewAmountInput({ base, value, onChange }: { base: number; value: number
           }}
         />
       )}
+      </div>
     </div>
   )
 }
@@ -106,13 +108,15 @@ function AmountChangesField({
         </ul>
       )}
       {adding ? (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
           <Field label="From">
             <Input type="date" value={from} min={addDays(start, 1)} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field label="Amount">
             <NewAmountInput base={from ? amountOn(preview, addDays(from, -1)) : base} value={amount} onChange={setAmount} />
           </Field>
+          </div>
           <div className="flex gap-1.5">
             <Button size="sm" onClick={add}>
               Add change
