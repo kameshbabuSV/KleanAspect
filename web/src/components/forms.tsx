@@ -73,6 +73,7 @@ export function PastDuesField({
   noun = 'due date',
   unpaid,
   done = 'paid',
+  capped = true,
   className,
 }: {
   dates: string[]
@@ -85,6 +86,8 @@ export function PastDuesField({
   unpaid?: string
   /** "paid", or "saved" for savings. */
   done?: string
+  /** Bills go back at most PAST_MONTHS; savings go back to their first instalment. */
+  capped?: boolean
   className?: string
 }) {
   if (!dates.length) return null
@@ -98,7 +101,7 @@ export function PastDuesField({
         <span className="block text-xs text-slate-500">
           {what} {n === 1 ? `a past ${noun}` : `${n} past ${noun}s`} ({list}). Tick to record {n === 1 ? 'it' : 'them'} as {done} on {n === 1 ? 'that date' : 'each date'}
           {'; '}
-          {unpaid ?? `leave it to see ${n === 1 ? 'it' : 'them'} as overdue`}. Past dates go back at most {PAST_MONTHS} months.
+          {unpaid ?? `leave it to see ${n === 1 ? 'it' : 'them'} as overdue`}.{capped ? ` Past dates go back at most ${PAST_MONTHS} months.` : ''}
         </span>
       </span>
     </label>
