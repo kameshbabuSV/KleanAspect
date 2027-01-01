@@ -16,6 +16,31 @@ public static class SipSchedule
     public static bool IsOpening(SavingsTransaction t) =>
         t.Source == SavingsEntrySource.Opening || (t.Source is null && t.Type == SavingsTransactionType.Contribution && t.Note == OpeningNote);
 
+    /// <summary>
+    /// Port of amountOn (sip.ts): the instalment due on d. The latest amount change on or before d (else PlannedMonthly),
+    /// raised by the yearly step-up on each anniversary of the first instalment since then.
+    /// </summary>
+    public static decimal AmountOn(SavingsGoal g, DateOnly d)
+    {
+        var change = (g.AmountChanges ?? []).Where(c => c.From <= d).OrderBy(c => c.From).LastOrDefault();
+        var amount = change?.Amount ?? g.PlannedMonthly;
+        if (g.StepUp is { Value: > 0 } up)
+        {
+            var s = Start(g);
+            for (var y = 1; y < 100; y++)
+            {
+                var a = Recurrence.AddMonths(s, 12 * y, s.Day);
+                if (a > d) break;
+                if (change is null || a > change.From)
+                    amount = Math.Round(up.By == StepUpBy.Percent ? amount * (1 + up.Value / 100) : amount + up.Value, MidpointRounding.AwayFromZero);
+            }
+        }
+        return amount;
+    }
+
+    /// <summary>Reminder days for a goal's instalments: its own, else 2 days before (on the day for daily SIPs).</summary>
+    public static int[] ReminderDays(SavingsGoal g) => g.ReminderDaysBefore ?? (FrequencyOf(g) == SipFrequency.Daily ? [0] : [2]);
+
     static bool IsWeekday(DateOnly d) => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
     static DateOnly MondayOf(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
     static int Days(DateOnly a, DateOnly b) => b.DayNumber - a.DayNumber;
@@ -49,7 +74,7 @@ public static class SipSchedule
         InstalmentSlot Finish(DateOnly key, DateOnly due, DateOnly from, DateOnly to, int count)
         {
             var inside = contributions.Where(t => t.Date >= from && t.Date <= to).ToList();
-            var amount = g.PlannedMonthly * count;
+            var amount = AmountOn(g, due) * count;
             var done = count > 1 ? inside.Count >= count || inside.Sum(t => t.Amount) >= amount : inside.Count > 0;
             return new(key, due, amount, count, from, to, done);
         }
@@ -142,7 +167,7 @@ public static class SipSchedule
     /// </summary>
     public static List<DateOnly> AutoInstalments(SavingsGoal g, IEnumerable<SavingsTransaction> txs, DateOnly today)
     {
-        if (g.Kind != SavingsGoalKind.Sip || g.AutoDebit != true || g.Status != SavingsGoalStatus.Active || g.PlannedMonthly <= 0) return [];
+        if (g.Kind != SavingsGoalKind.Sip || g.AutoDebit != true || g.Status != SavingsGoalStatus.Active || AmountOn(g, today) <= 0) return [];
         var from = g.RecordedThrough is { } r ? r.AddDays(1) : today;
         if (from > today) return [];
         var all = txs.ToList();

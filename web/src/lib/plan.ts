@@ -2,7 +2,7 @@ import type { AppData, BillCategory, Id, ISODate, MonthPlan, SubscriptionCategor
 import { endOfMonth, formatDate, formatMonth, startOfMonth } from './dates'
 import { otherIncomeIn } from './income'
 import { allOccurrenceViews } from './selectors'
-import { instalmentDates, isInstalment, isOpening } from './sip'
+import { amountOn, instalmentDates, isInstalment, isOpening } from './sip'
 import { everydaySpending } from './upi'
 import { sipPayments } from './savingsMatch'
 
@@ -565,7 +565,7 @@ export function stillDue(data: AppData, today: ISODate, userId?: Id) {
   const instalments = sum(
     data.savingsGoals.filter((g) => g.status === 'active' && by(g.responsibleUserId)),
     (g) => {
-      const planned = instalmentDates(g, monthStart, monthEnd).length * g.plannedMonthly
+      const planned = sum(instalmentDates(g, monthStart, monthEnd), (d) => amountOn(g, d))
       const done = sum(data.savingsTransactions.filter((t) => isInstalment(t, g) && t.date.startsWith(month)), (t) => t.amount)
       return Math.max(0, planned - done)
     },

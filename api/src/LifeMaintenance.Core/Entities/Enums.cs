@@ -27,6 +27,7 @@ public enum SavingsGoalKind { Sip, Emergency, Vehicle, House, Vacation, Educatio
 public enum SipFrequency { Daily, Weekly, Fortnightly, Monthly, Quarterly }
 public enum SavingsTransactionType { Contribution, Withdrawal }
 public enum SavingsEntrySource { Auto, TopUp, Opening }
+public enum StepUpBy { Percent, Amount }
 
 /// <summary>Money coming in besides each person's salary (salaries are set on the profile).</summary>
 public enum IncomeKind { Bonus, Business, Freelance, Rental, Interest, Dividend, Refund, Gift, Other }

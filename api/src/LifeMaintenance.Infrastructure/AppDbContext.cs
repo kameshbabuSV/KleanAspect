@@ -187,6 +187,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IAccountContex
         });
         b.Entity<BillOccurrence>().HasIndex(x => new { x.AccountId, x.BillId });
         b.Entity<Subscription>().Property(x => x.PriceHistory).AsJson();
+        b.Entity<SavingsGoal>(e =>
+        {
+            e.Property(x => x.AmountChanges).AsJson();
+            e.Property(x => x.StepUp).AsJson();
+        });
         b.Entity<Payment>(e =>
         {
             e.HasIndex(x => new { x.AccountId, x.ItemId });

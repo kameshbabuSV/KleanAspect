@@ -229,7 +229,7 @@ public class ReminderJob(IServiceScopeFactory scopes, TimeProvider time, IPushSe
                     db.SavingsTransactions.Add(new SavingsTransaction
                     {
                         Id = SipSchedule.AutoInstalmentId(g.Id, d), GoalId = g.Id, Type = SavingsTransactionType.Contribution,
-                        Amount = g.PlannedMonthly, Date = d, ByUserId = g.ResponsibleUserId, Source = SavingsEntrySource.Auto,
+                        Amount = SipSchedule.AmountOn(g, d), Date = d, ByUserId = g.ResponsibleUserId, Source = SavingsEntrySource.Auto,
                     });
                 g.RecordedThrough = today;
                 added += dates.Count;

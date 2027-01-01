@@ -8,7 +8,7 @@ import { money } from '../lib/format'
 import { billChoicesFor, findMatches, needsMonthChoice, targetKey, targetName, type MatchSuggestion, type MatchTarget } from '../lib/matching'
 import { owerFor } from '../lib/settle'
 import { savingsChoicesFor } from '../lib/savingsMatch'
-import { scheduleText } from '../lib/sip'
+import { amountOn, scheduleText } from '../lib/sip'
 import { useStore } from '../store/AppStore'
 import type { UpiTransaction } from '../types'
 import { Badge, Button, Card, CardHeader, Input, Modal, TextLink, cx } from './ui'
@@ -164,7 +164,7 @@ export function LinkToSavingsModal({ tx, onClose }: { tx: UpiTransaction; onClos
               <button type="button" className={row} onClick={() => pick({ goalId: goal.id })}>
                 <span className="min-w-0">
                   <span className="block font-medium text-slate-900">{goal.name}</span>
-                  <span className="block text-xs text-slate-500">{goal.plannedMonthly > 0 ? scheduleText(goal, money(goal.plannedMonthly)) : 'No fixed instalment'}</span>
+                  <span className="block text-xs text-slate-500">{amountOn(goal, tx.date) > 0 ? scheduleText(goal, money(amountOn(goal, tx.date))) : 'No fixed instalment'}</span>
                 </span>
                 <span className={cx('tabular shrink-0', same ? 'font-semibold text-emerald-700' : 'text-slate-700')}>{money(tx.amount)}</span>
               </button>

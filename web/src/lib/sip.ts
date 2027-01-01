@@ -1,5 +1,5 @@
-import type { ISODate, SavingsGoal, SavingsTransaction, SipFrequency } from '../types'
-import { addDays, addMonths, diffDays, formatDate, parseISO, sameMonth, startOfMonth } from './dates'
+import type { ISODate, SavingsGoal, SavingsTransaction, SipFrequency, SipStepUp } from '../types'
+import { addDays, addMonths, diffDays, formatDate, parseISO, sameMonth, startOfMonth, todayISO } from './dates'
 
 // How often a goal's instalment falls due. Goals and older SIPs have no frequency: they're monthly.
 // Ported to api/src/LifeMaintenance.Core/SipSchedule.cs — keep the two in step.
@@ -19,8 +19,48 @@ export const frequencyOf = (g: SavingsGoal): SipFrequency => g.frequency ?? 'mon
 /** The day the schedule counts from: the first instalment. */
 export const scheduleStart = (g: SavingsGoal): ISODate => g.startDate ?? g.createdOn
 
-/** What the goal or SIP costs in an average month. */
-export const monthlyEquivalent = (g: SavingsGoal) => g.plannedMonthly * perMonth[frequencyOf(g)]
+/** The anniversaries of the first instalment, after it, up to `to`: the days a yearly step-up applies. */
+function anniversaries(g: SavingsGoal, to: ISODate): ISODate[] {
+  const s = scheduleStart(g)
+  const out: ISODate[] = []
+  for (let y = 1; y < 100; y++) {
+    const a = addMonths(s, 12 * y, parseISO(s).getUTCDate())
+    if (a > to) break
+    out.push(a)
+  }
+  return out
+}
+
+const stepped = (amount: number, up: SipStepUp) => Math.round(up.by === 'percent' ? amount * (1 + up.value / 100) : amount + up.value)
+
+/**
+ * The instalment due on d: the latest amount change on or before d (else the starting amount), raised by the yearly
+ * step-up on each anniversary since then. A change made on an anniversary replaces that year's step-up.
+ */
+export function amountOn(g: SavingsGoal, d: ISODate): number {
+  const change = (g.amountChanges ?? []).filter((c) => c.from <= d).sort((a, b) => a.from.localeCompare(b.from)).at(-1)
+  let amount = change?.amount ?? g.plannedMonthly
+  const up = g.stepUp
+  if (up && up.value > 0) for (const a of anniversaries(g, d)) if (!change || a > change.from) amount = stepped(amount, up)
+  return amount
+}
+
+/** When the instalment next changes after today, and to what: a planned change or the next step-up. */
+export function nextAmountChange(g: SavingsGoal, today: ISODate): { from: ISODate; amount: number } | undefined {
+  const planned = (g.amountChanges ?? []).filter((c) => c.from > today).sort((a, b) => a.from.localeCompare(b.from))[0]
+  const step = g.stepUp && g.stepUp.value > 0 ? anniversaries(g, addMonths(today, 13)).find((a) => a > today) : undefined
+  const from = [planned?.from, step].filter((x): x is ISODate => !!x).sort()[0]
+  return from ? { from, amount: amountOn(g, from) } : undefined
+}
+
+/** "steps up 10% every year", "steps up ₹500 every year". */
+export const stepUpText = (up: SipStepUp, money: (n: number) => string) => `steps up ${up.by === 'percent' ? `${up.value}%` : money(up.value)} every year`
+
+/** The reminder days for a goal's instalments (0 = on the day). */
+export const reminderDaysOf = (g: SavingsGoal): number[] => g.reminderDaysBefore ?? (frequencyOf(g) === 'daily' ? [0] : [2])
+
+/** What the goal or SIP costs in an average month, at the instalment due on `at` (today by default). */
+export const monthlyEquivalent = (g: SavingsGoal, at: ISODate = todayISO()) => amountOn(g, at) * perMonth[frequencyOf(g)]
 
 const isWeekday = (d: ISODate) => {
   const w = parseISO(d).getUTCDay()
@@ -28,7 +68,7 @@ const isWeekday = (d: ISODate) => {
 }
 /** Monday of the week containing d. */
 const mondayOf = (d: ISODate) => addDays(d, -((parseISO(d).getUTCDay() + 6) % 7))
-const weekdayName = (d: ISODate) => new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'UTC' }).format(parseISO(d))
+export const weekdayName = (d: ISODate) => new Intl.DateTimeFormat('en-IN', { weekday: 'long', timeZone: 'UTC' }).format(parseISO(d))
 
 /** "₹5,000 on day 7", "₹1,000 every Monday", "₹100 every business day"… */
 export function scheduleText(g: SavingsGoal, amount: string): string {
@@ -110,7 +150,7 @@ function slotAt(g: SavingsGoal, txs: SavingsTransaction[], at: ISODate, which: 0
   const contributions = txs.filter((t) => isInstalment(t, g))
   const finish = (key: ISODate, dueDate: ISODate, from: ISODate, to: ISODate, count: number): InstalmentSlot => {
     const inside = contributions.filter((t) => t.date >= from && t.date <= to)
-    const amount = g.plannedMonthly * count
+    const amount = amountOn(g, dueDate) * count
     // A week of daily instalments counts as done once what was recorded covers it.
     const done = count > 1 ? inside.length >= count || inside.reduce((s, t) => s + t.amount, 0) >= amount : inside.length > 0
     return { key, dueDate, amount, count, from, to, done, doneOn: done ? inside.map((t) => t.date).sort().at(-1) : undefined }
@@ -120,7 +160,8 @@ function slotAt(g: SavingsGoal, txs: SavingsTransaction[], at: ISODate, which: 0
     // Calendar months, as before frequencies existed, so existing due items keep their ids.
     const m = addMonths(startOfMonth(at), which)
     const done = contributions.find((t) => sameMonth(t.date, m))
-    return { key: m, dueDate: addMonths(m, 0, g.contributionDay), amount: g.plannedMonthly, count: 1, from: m, to: addDays(addMonths(m, 1), -1), done: !!done, doneOn: done?.date }
+    const due = addMonths(m, 0, g.contributionDay)
+    return { key: m, dueDate: due, amount: amountOn(g, due), count: 1, from: m, to: addDays(addMonths(m, 1), -1), done: !!done, doneOn: done?.date }
   }
 
   if (f === 'daily') {
@@ -193,7 +234,7 @@ export const autoInstalmentId = (goalId: string, date: ISODate) => `t_auto_${goa
  * recording at once write the same entries.
  */
 export function autoInstalments(g: SavingsGoal, txs: SavingsTransaction[], today: ISODate): ISODate[] {
-  if (g.kind !== 'sip' || !g.autoDebit || g.status !== 'active' || !(g.plannedMonthly > 0)) return []
+  if (g.kind !== 'sip' || !g.autoDebit || g.status !== 'active' || !(amountOn(g, today) > 0)) return []
   const from = g.recordedThrough ? addDays(g.recordedThrough, 1) : today
   if (from > today) return []
   const mine = txs.filter((t) => isInstalment(t, g))

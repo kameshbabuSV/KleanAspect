@@ -206,7 +206,7 @@ export function Household() {
         module: 'savings',
         title: g.name,
         href: `/savings?g=${g.id}`,
-        amount: Math.round(goalMonthly(g)),
+        amount: Math.round(goalMonthly(g, today)),
         amountLabel: '/ month',
         responsibleUserId: g.responsibleUserId,
         ownerUserId: g.ownerUserId,

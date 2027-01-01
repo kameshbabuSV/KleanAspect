@@ -244,6 +244,26 @@ public class SavingsGoal : OwnedItem
     public string? ReminderTime { get; set; }
     public decimal? CurrentValue { get; set; }
     public DateOnly? ValueUpdatedOn { get; set; }
+    /// <summary>Instalment changes, oldest first. PlannedMonthly is the amount before the first (see SipSchedule.AmountOn).</summary>
+    public List<SipAmountChange>? AmountChanges { get; set; }
+    /// <summary>Raises the instalment every year, on the anniversary of the first one.</summary>
+    public SipStepUp? StepUp { get; set; }
+    /// <summary>Days before each instalment to remind (0 = on the day). Null: 2 days before (on the day for daily SIPs).</summary>
+    public int[]? ReminderDaysBefore { get; set; }
+}
+
+/// <summary>A SIP's new instalment amount, from this date on.</summary>
+public class SipAmountChange
+{
+    public DateOnly From { get; set; }
+    public decimal Amount { get; set; }
+}
+
+/// <summary>A yearly step-up: Value percent (Percent) or rupees (Amount) more each year.</summary>
+public class SipStepUp
+{
+    public StepUpBy By { get; set; }
+    public decimal Value { get; set; }
 }
 
 public class SavingsTransaction : Record

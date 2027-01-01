@@ -2,7 +2,7 @@ import { reviewerData } from '../lib/reviewer'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createEmptyData, createMockData } from '../data/mock'
 import { addDays, dayOfMonth, todayISO } from '../lib/dates'
-import { autoInstalmentId, autoInstalments } from '../lib/sip'
+import { amountOn, autoInstalmentId, autoInstalments } from '../lib/sip'
 import { newId } from '../lib/format'
 import { timezoneForCurrency } from '../lib/locale'
 import { previousRenewal, renewalDayOf, renewed } from '../lib/recurrence'
@@ -806,7 +806,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           : []
         // Catching up on a SIP that began before today: its past instalments, each on its own date.
         for (const d of paidInstalments ?? [])
-          if (d < today) opening.push({ id: autoInstalmentId(goalId, d), goalId, type: 'contribution', amount: input.plannedMonthly, date: d, byUserId: input.responsibleUserId ?? s.currentUserId })
+          if (d < today) opening.push({ id: autoInstalmentId(goalId, d), goalId, type: 'contribution', amount: amountOn(goal, d), date: d, byUserId: input.responsibleUserId ?? s.currentUserId })
         if (initialSaved && goal.targetAmount > 0 && initialSaved >= goal.targetAmount) goal.status = 'completed'
         return { ...s, savingsGoals: [...s.savingsGoals, goal], savingsTransactions: [...s.savingsTransactions, ...opening] }
       })
@@ -894,7 +894,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     if (!due.length) return
     setRaw((s) => {
       const add: SavingsTransaction[] = due.flatMap(({ g, dates }) =>
-        dates.map((date) => ({ id: autoInstalmentId(g.id, date), goalId: g.id, type: 'contribution' as const, amount: g.plannedMonthly, date, byUserId: g.responsibleUserId, source: 'auto' as const })),
+        dates.map((date) => ({ id: autoInstalmentId(g.id, date), goalId: g.id, type: 'contribution' as const, amount: amountOn(g, date), date, byUserId: g.responsibleUserId, source: 'auto' as const })),
       )
       const ids = new Set(due.map((x) => x.g.id))
       return {
