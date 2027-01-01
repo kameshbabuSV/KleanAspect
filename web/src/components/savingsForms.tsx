@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { addDays, diffDays, formatDate, parseISO } from '../lib/dates'
 import { money, savingsKindLabel } from '../lib/format'
-import { goalSaved, pastLimit } from '../lib/selectors'
+import { goalSaved } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
 import { amountOn, instalmentDates, savingsLeft, scheduleText, sipFrequencyLabel, monthlyEquivalent, stepUpText } from '../lib/sip'
 import type { Id, ISODate, SavingsGoal, SavingsGoalKind, SavingsTransaction, SipAmountChange, SipFrequency, SipStepUp } from '../types'
@@ -196,13 +196,15 @@ export function GoalFormModal({
     !goal && firstDate && firstDate < today && monthly !== '' && monthly > 0
       ? instalmentDates(
           { startDate: firstDate, contributionDay: dated ? Number(firstDate.slice(8, 10)) : day, frequency: freq === 'monthly' ? undefined : freq, createdOn: today } as SavingsGoal,
-          pastLimit(today) > firstDate ? pastLimit(today) : firstDate,
+          // From the first instalment, however long ago: unlike a bill, a SIP's history has no cut-off.
+          firstDate,
           addDays(today, -1),
+          5000,
         )
       : []
 
   // A new goal's past savings (when ticked), as entries: they count as saved and can fill this month.
-  const pastTxs: SavingsTransaction[] = paidPast && monthly !== '' ? pastDates.map((d) => ({ id: d, goalId: '', type: 'contribution', amount: monthly, date: d, byUserId: '' })) : []
+  const pastTxs: SavingsTransaction[] = paidPast && monthly !== '' ? pastDates.map((d) => ({ id: d, goalId: '', type: 'contribution', amount: amountOn({ plannedMonthly: monthly, startDate: firstDate, createdOn: firstDate, amountChanges: changes, stepUp } as SavingsGoal, d), date: d, byUserId: '' })) : []
   const saved = goal ? goalSaved(goal.id, raw.savingsTransactions) : (Number(initial) || 0) + pastTxs.reduce((s, t) => s + t.amount, 0)
 
   const save = () => {
@@ -353,7 +355,7 @@ export function GoalFormModal({
             <Input type="date" value={startedOn} max={today} onChange={(e) => setStartedOn(e.target.value || today)} />
           </Field>
         )}
-        <PastDuesField className="sm:col-span-2" dates={pastDates} paid={paidPast} onPaid={setPaidPast} what={sip ? 'This SIP has' : 'This goal has'} noun={sip ? 'instalment' : 'monthly saving'} done={sip ? 'paid' : 'saved'} unpaid="leave it to record them yourself later" />
+        <PastDuesField className="sm:col-span-2" dates={pastDates} paid={paidPast} onPaid={setPaidPast} capped={false} what={sip ? 'This SIP has' : 'This goal has'} noun={sip ? 'instalment' : 'monthly saving'} done={sip ? 'paid' : 'saved'} unpaid="leave it to record them yourself later" />
         {!goal && (
           <Field label={sip ? 'Already invested (optional)' : 'Already saved (optional)'} hint={`Money put aside before ${sip ? 'adding this SIP' : 'adding this goal'}, not counted as any month’s saving. Saved it month by month? Use “Started on” instead.`}>
             <MoneyInput value={initial} onChange={setInitial} placeholder="0" />
