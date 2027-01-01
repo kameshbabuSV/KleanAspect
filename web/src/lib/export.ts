@@ -1,4 +1,4 @@
-import { frequencyOf, monthlyEquivalent, scheduleText, sipFrequencyLabel } from "./sip";
+import { amountOn, frequencyOf, monthlyEquivalent, scheduleText, sipFrequencyLabel } from "./sip";
 import type { AppData, Id } from "../types";
 import { formatDateLong, formatMonth } from "./dates";
 import { downloadXlsx, excelFileName, type SheetSpec } from "./xlsx";
@@ -497,10 +497,10 @@ export function exportSavingsGoals(data: AppData, today: string) {
         g.name,
         savingsKindLabel[g.kind],
         g.targetAmount || "",
-        g.plannedMonthly,
+        amountOn(g, today),
         sipFrequencyLabel[frequencyOf(g)],
         scheduleText(g, "").trim(),
-        Math.round(monthlyEquivalent(g)),
+        Math.round(monthlyEquivalent(g, today)),
         g.targetDate,
         nice(g.status),
         saved,

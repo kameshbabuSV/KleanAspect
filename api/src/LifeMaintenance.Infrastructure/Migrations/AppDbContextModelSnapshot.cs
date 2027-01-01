@@ -1328,6 +1328,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("id");
 
+                    b.Property<string>("AmountChanges")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("amount_changes");
+
                     b.Property<bool?>("AutoDebit")
                         .HasColumnType("boolean")
                         .HasColumnName("auto_debit");
@@ -1390,6 +1394,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("recorded_through");
 
+                    b.PrimitiveCollection<int[]>("ReminderDaysBefore")
+                        .HasColumnType("integer[]")
+                        .HasColumnName("reminder_days_before");
+
                     b.Property<string>("ReminderTime")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -1409,6 +1417,10 @@ namespace LifeMaintenance.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
+
+                    b.Property<string>("StepUp")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("step_up");
 
                     b.Property<decimal>("TargetAmount")
                         .HasPrecision(14, 2)

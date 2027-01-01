@@ -365,8 +365,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
   )
 }
 
-export function ReminderDaysPicker({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
-  const presets = [0, 1, 3, 7, 14, 30]
+export function ReminderDaysPicker({ value, onChange, presets = [0, 1, 3, 7, 14, 30] }: { value: number[]; onChange: (v: number[]) => void; presets?: number[] }) {
   const toggle = (n: number) => onChange(value.includes(n) ? value.filter((x) => x !== n) : [...value, n].sort((a, b) => b - a))
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -375,6 +374,7 @@ export function ReminderDaysPicker({ value, onChange }: { value: number[]; onCha
           key={n}
           type="button"
           onClick={() => toggle(n)}
+          aria-pressed={value.includes(n)}
           className={cx(
             'rounded-md px-2.5 py-1 text-xs font-medium ring-1 ring-inset',
             value.includes(n) ? 'bg-brand-50 text-brand-700 ring-brand-300' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50',

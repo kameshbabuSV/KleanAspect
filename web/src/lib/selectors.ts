@@ -17,7 +17,7 @@ import type {
 import { addDays, addMonths, dayOfMonth, diffDays, formatDate } from './dates'
 import { billCategoryLabel, documentTypeLabel, householdDocumentKindLabel, money, subscriptionCategoryLabel } from './format'
 import { datesBetween, monthlyEquivalent, nextRenewal } from './recurrence'
-import { frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, savingsLeft } from './sip'
+import { amountOn, frequencyOf, instalmentSlots, isInstalment, monthlyEquivalent as goalMonthly, reminderDaysOf, savingsLeft } from './sip'
 
 // ---------------------------------------------------------------------------
 // Bills & occurrences
@@ -166,7 +166,7 @@ export function monthlyCommitments(data: AppData, today: ISODate, responsibleUse
   const vehicleIds = new Set(data.vehicles.filter(mine).map((v) => v.id))
   const bills = data.bills.filter((b) => b.status === 'active' && mine(b)).reduce((s, b) => s + billMonthlyEquivalent(b), 0)
   const subscriptions = data.subscriptions.filter((x) => x.status === 'active' && mine(x)).reduce((s, x) => s + subscriptionMonthly(x), 0)
-  const savings = data.savingsGoals.filter((g) => g.status === 'active' && mine(g)).reduce((s, g) => s + goalMonthly(g), 0)
+  const savings = data.savingsGoals.filter((g) => g.status === 'active' && mine(g)).reduce((s, g) => s + goalMonthly(g, today), 0)
   const vehicleSpend =
     data.fuelLogs.filter((f) => vehicleIds.has(f.vehicleId) && f.date > since && f.date <= today).reduce((s, f) => s + f.totalCost, 0) +
     data.maintenance.filter((m) => vehicleIds.has(m.vehicleId) && m.date > since && m.date <= today).reduce((s, m) => s + m.cost, 0)
@@ -291,7 +291,7 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
     if (g.status !== 'active') continue
     const daily = frequencyOf(g) === 'daily'
     for (const slot of instalmentSlots(g, data.savingsTransactions, today)) {
-      const each = daily ? `${slot.count} × ${money(g.plannedMonthly)}` : money(slot.amount)
+      const each = daily ? `${slot.count} × ${money(amountOn(g, slot.dueDate))}` : money(slot.amount)
       const when = daily ? 'this week' : frequencyOf(g) === 'monthly' ? 'this month' : formatDate(slot.dueDate)
       items.push({
         id: `save:${g.id}:${slot.key}`,
@@ -308,7 +308,7 @@ export function dueItems(data: AppData, today: ISODate): DueItem[] {
         doneOn: slot.doneOn,
         href: `/savings?g=${g.id}`,
         responsibleUserId: g.responsibleUserId,
-        reminderDays: daily ? [0] : [2],
+        reminderDays: reminderDaysOf(g),
       })
     }
   }
@@ -438,7 +438,7 @@ export function goalProgress(goal: SavingsGoal, txs: SavingsTransaction[], today
   // Count the savings actually left (31 Dec, 31 Jan … 30 Apr), not days ÷ an average month.
   const monthsLeft = Math.max(savingsLeft(goal, txs, today) ?? Math.ceil(diffDays(today, goal.targetDate) / 30.44), 1)
   const requiredMonthly = remaining / monthsLeft
-  return { saved, remaining, percent, monthsLeft, requiredMonthly, onTrack: goalMonthly(goal) >= requiredMonthly }
+  return { saved, remaining, percent, monthsLeft, requiredMonthly, onTrack: goalMonthly(goal, today) >= requiredMonthly }
 }
 
 /** Mileage from consecutive full-tank fills (partial fills are added to the next full fill). */

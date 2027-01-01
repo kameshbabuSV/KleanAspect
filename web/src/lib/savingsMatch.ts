@@ -1,6 +1,6 @@
 import type { AppData, Id, ISODate, SavingsGoal, SavingsTransaction, UpiTransaction } from '../types'
 import { diffDays } from './dates'
-import { isOpening } from './sip'
+import { amountOn, isOpening } from './sip'
 import { countsAsSpending } from './upi'
 
 // UPI payments that went into a savings goal or SIP. A savings entry linked to a UPI payment is that payment's money,
@@ -68,7 +68,7 @@ export function savingsChoicesFor(data: Pick<AppData, 'savingsGoals' | 'savingsT
     .sort((a, b) => Number(b.same) - Number(a.same) || daysApart(a.entry.date, tx.date) - daysApart(b.entry.date, tx.date))
   const open = data.savingsGoals
     .filter((g) => g.status === 'active')
-    .map((goal) => ({ goal, same: sameAmount(goal.plannedMonthly, tx.amount) }))
+    .map((goal) => ({ goal, same: sameAmount(amountOn(goal, tx.date), tx.amount) }))
     .sort((a, b) => Number(b.same) - Number(a.same) || a.goal.name.localeCompare(b.goal.name))
   return { recorded, goals: open }
 }

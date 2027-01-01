@@ -1,17 +1,17 @@
 import { canManage } from '../lib/ownership'
 import { ExportMenu } from '../components/ExportMenu'
 import { exportSavingsGoals, exportSavingsTransactions } from '../lib/export'
-import { ArrowDownLeft, ArrowUpRight, CalendarRange, CheckCircle2, LineChart, Pause, Pencil, PiggyBank, Play, Plus, RotateCcw, Square, Target, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarRange, CheckCircle2, IndianRupee, LineChart, Pause, Pencil, PiggyBank, Play, Plus, RotateCcw, Square, Target, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ContributionModal } from '../components/forms'
 import { RowMenu } from '../components/RowMenu'
-import { GoalFormModal } from '../components/savingsForms'
+import { GoalFormModal, SipAmountModal } from '../components/savingsForms'
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, MoneyInput, PageHeader, Person, ProgressBar, StatCard, cx, useConfirm, PrivateMark } from '../components/ui'
 import { addDays, formatDate, formatDateLong, formatMonth, relativeDay, sameMonth } from '../lib/dates'
 import { money, savingsKindLabel } from '../lib/format'
 import { goalProgress, isSip, sipSummary } from '../lib/selectors'
-import { frequencyOf, isInstalment, isOpening, monthlyEquivalent as goalMonthly, nextInstalment, scheduleText, spreadMonthly } from '../lib/sip'
+import { amountOn, frequencyOf, isInstalment, isOpening, monthlyEquivalent as goalMonthly, nextAmountChange, nextInstalment, scheduleText, spreadMonthly, stepUpText } from '../lib/sip'
 import { useStore } from '../store/AppStore'
 import type { SavingsGoal, SavingsGoalKind, SavingsTransaction } from '../types'
 
@@ -43,7 +43,7 @@ export function Savings() {
     },
     { invested: 0, value: 0, gain: 0, valued: 0 },
   )
-  const planned = Math.round(activeAll.reduce((s, g) => s + goalMonthly(g), 0))
+  const planned = Math.round(activeAll.reduce((s, g) => s + goalMonthly(g, today), 0))
   // A starting balance was saved before the goal was added, so it isn't this month's saving.
   const thisMonth = data.savingsTransactions.filter((t) => t.type === 'contribution' && !isOpening(t) && sameMonth(t.date, today)).reduce((s, t) => s + t.amount, 0)
 
@@ -229,7 +229,7 @@ function SipCard({ goal: g, selected, onSelect }: { goal: SavingsGoal; selected:
         </span>
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        {scheduleText(g, money(g.plannedMonthly))} · {x.instalments} instalment{x.instalments === 1 ? '' : 's'}
+        {scheduleText(g, money(amountOn(g, today)))} · {x.instalments} instalment{x.instalments === 1 ? '' : 's'}
       </p>
       {g.targetAmount > 0 && (
         <div className="mt-3">
@@ -267,6 +267,7 @@ function GoalDetail({
   const { data, today, deleteSavingsTransaction, isAdmin } = useStore()
   const [confirm, confirmDialog] = useConfirm()
   const [spreading, setSpreading] = useState<SavingsTransaction | null>(null)
+  const [changingAmount, setChangingAmount] = useState(false)
   const sip = isSip(goal)
   const removeEntry = (t: SavingsTransaction) =>
     confirm({
@@ -285,10 +286,12 @@ function GoalDetail({
   const txs = data.savingsTransactions.filter((t) => t.goalId === goal.id).sort((a, b) => b.date.localeCompare(a.date))
   const canDelete = canManage(goal.ownerUserId, data.currentUserId, isAdmin)
   const nextDate = nextInstalment(goal, data.savingsTransactions, today)
-  const perMonth = frequencyOf(goal) !== 'monthly' ? ` · about ${money(Math.round(goalMonthly(goal)))} a month` : ''
+  const perMonth = frequencyOf(goal) !== 'monthly' ? ` · about ${money(Math.round(goalMonthly(goal, today)))} a month` : ''
+  const now = amountOn(goal, today)
+  const change = goal.status === 'active' ? nextAmountChange(goal, today) : undefined
 
   const subtitle = sip
-    ? [`SIP · ${scheduleText(goal, money(goal.plannedMonthly))}${perMonth}`, goal.autoDebit && 'auto-debit', goal.folio && `folio ${goal.folio}`].filter(Boolean).join(' · ')
+    ? [`SIP · ${scheduleText(goal, money(now))}${perMonth}`, goal.stepUp && goal.stepUp.value > 0 && stepUpText(goal.stepUp, money), goal.autoDebit && 'auto-debit', goal.folio && `folio ${goal.folio}`].filter(Boolean).join(' · ')
     : `${savingsKindLabel[goal.kind]} · ${goal.targetDate ? `target ${formatMonth(goal.targetDate)}` : 'no target date'}`
 
   const stats: [string, string, string?][] = sip
@@ -304,12 +307,12 @@ function GoalDetail({
           ['Invested', money(x.invested)],
           ['Instalments', String(x.instalments)],
           ['Next instalment', goal.status === 'active' ? formatDate(nextDate) : '—'],
-          ['Per month', money(Math.round(goalMonthly(goal)))],
+          ['Per month', money(Math.round(goalMonthly(goal, today)))],
         ]
     : [
         ['Saved', money(p.saved)],
         ['Remaining', money(p.remaining)],
-        ['Planned', `${money(goal.plannedMonthly)}/mo`],
+        ['Planned', `${money(now)}/mo`],
         ['Needed', p.requiredMonthly ? `${money(Math.ceil(p.requiredMonthly))}/mo` : '—'],
       ]
 
@@ -321,6 +324,7 @@ function GoalDetail({
         : goal.status === 'paused'
           ? 'Paused — no instalment reminders until you resume.'
           : `Next instalment ${formatDate(nextDate)} (${relativeDay(nextDate, today)}).${goal.autoDebit ? ' It’s auto-debited and recorded automatically — keep the amount in your account.' : ''}`
+    if (change) summary += ` From ${formatDate(change.from)} each instalment is ${money(change.amount)}.`
     if (goal.targetAmount > 0 && goal.status !== 'completed') summary += ` ${Math.round(p.percent)}% of the ${money(goal.targetAmount)} target invested.`
   } else {
     summary =
@@ -328,8 +332,8 @@ function GoalDetail({
         ? 'Goal reached — well done.'
         : p.monthsLeft !== undefined && p.requiredMonthly !== undefined
           ? p.onTrack
-            ? `At ${money(goal.plannedMonthly)} a month you'll reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} (${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left).`
-            : `To reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} you'd need about ${money(Math.ceil(p.requiredMonthly))} a month for the ${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left — ${money(Math.ceil(p.requiredMonthly - goal.plannedMonthly))} more than planned.`
+            ? `At ${money(now)} a month you'll reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} (${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left).`
+            : `To reach ${money(goal.targetAmount)} by ${formatMonth(goal.targetDate!)} you'd need about ${money(Math.ceil(p.requiredMonthly))} a month for the ${p.monthsLeft} saving${p.monthsLeft === 1 ? '' : 's'} left — ${money(Math.ceil(p.requiredMonthly - now))} more than planned.`
           : `Planned contribution ${goal.contributionDay >= 31 ? 'on the last day' : `on day ${goal.contributionDay}`} of each month${goal.contributionDay > 28 && goal.contributionDay < 31 ? ' (or its last day)' : ''}.`
   }
 
@@ -349,6 +353,7 @@ function GoalDetail({
               label={`More actions for ${goal.name}`}
               items={[
                 { label: sip ? 'Edit SIP' : 'Edit goal', icon: Pencil, onClick: onEdit },
+                sip && goal.status !== 'completed' && { label: 'Change amount', icon: IndianRupee, onClick: () => setChangingAmount(true) },
                 sip && { label: 'Update current value', icon: LineChart, onClick: onValue },
                 goal.status === 'active' && { label: 'Pause', icon: Pause, onClick: () => onStatus('paused') },
                 goal.status === 'paused' && { label: 'Resume', icon: Play, onClick: () => onStatus('active') },
@@ -427,6 +432,7 @@ function GoalDetail({
       ) : (
         <EmptyState icon={PiggyBank} title="No entries yet" />
       )}
+      {changingAmount && <SipAmountModal goal={goal} onClose={() => setChangingAmount(false)} />}
       {spreading && <SpreadOpeningModal goal={goal} entry={spreading} onClose={() => setSpreading(null)} />}
       {confirmDialog}
     </Card>

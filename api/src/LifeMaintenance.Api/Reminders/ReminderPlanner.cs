@@ -97,7 +97,7 @@ public static class ReminderPlanner
             foreach (var slot in SipSchedule.Slots(g, d.SavingsTransactions, today))
                 list.Add(new($"save:{g.Id}:{Iso(slot.Key)}", "savings", daily ? $"{name} (this week)" : name, sip && g.AutoDebit == true ? "auto-debits" : "due",
                     // An auto-debit goes through by itself: once its day has passed it's done, even before the app records it.
-                    slot.Amount, slot.DueDate, $"/savings?g={g.Id}", g.ResponsibleUserId, Private(g), daily ? [0] : [2],
+                    slot.Amount, slot.DueDate, $"/savings?g={g.Id}", g.ResponsibleUserId, Private(g), SipSchedule.ReminderDays(g),
                     slot.Done || (sip && g.AutoDebit == true && slot.DueDate < today), Time(g.ReminderTime)));
         }
 

@@ -343,6 +343,19 @@ export type SavingsGoalKind = 'sip' | 'emergency' | 'vehicle' | 'house' | 'vacat
 /** How often a SIP instalment falls due. Daily means every business day (Mon–Fri). */
 export type SipFrequency = 'daily' | 'weekly' | 'fortnightly' | 'monthly' | 'quarterly'
 
+/** A SIP's new instalment amount, from this date on (a step-up or a cut made at the fund house). */
+export interface SipAmountChange {
+  from: ISODate
+  amount: number
+}
+
+/** A SIP that raises its instalment every year, on the anniversary of its first instalment. */
+export interface SipStepUp {
+  by: 'percent' | 'amount'
+  /** 10 means 10% (percent) or ₹10 (amount) more each year. */
+  value: number
+}
+
 export interface SavingsGoal extends Ownership {
   /** Its own notification time, "HH:mm" (absent: the household's reminder time). */
   reminderTime?: string
@@ -351,6 +364,7 @@ export interface SavingsGoal extends Ownership {
   kind: SavingsGoalKind
   /** 0 means no target (allowed for SIPs). */
   targetAmount: number
+  /** The instalment (goals: the monthly saving) at the start; see amountChanges and stepUp for later ones (lib/sip.ts amountOn). */
   plannedMonthly: number
   /** Day of month the planned contribution is due. */
   contributionDay: number
@@ -370,6 +384,11 @@ export interface SavingsGoal extends Ownership {
   /** Latest market value the user entered; invested amount is the sum of instalments minus redemptions. */
   currentValue?: number
   valueUpdatedOn?: ISODate
+  /** Instalment changes, oldest first. plannedMonthly is the amount before the first of them. */
+  amountChanges?: SipAmountChange[]
+  stepUp?: SipStepUp
+  /** Days before each instalment to remind (0 = on the day). Absent: 2 days before (on the day for daily SIPs). */
+  reminderDaysBefore?: number[]
 }
 
 export interface SavingsTransaction {

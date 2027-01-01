@@ -4,7 +4,7 @@ import { OnBehalfField } from './settleForms'
 import { defaultOnBehalf } from '../lib/settle'
 import { useState, type ReactNode } from 'react'
 import { formatDate, formatDateLong } from '../lib/dates'
-import { dateRange, missedInstalments } from '../lib/sip'
+import { amountOn, dateRange, missedInstalments } from '../lib/sip'
 import { billCategoryLabel, frequencyLabel, money, paymentMethodLabel, subscriptionCategoryLabel } from '../lib/format'
 import { goalSaved, pastDueDates, pastRenewals, PAST_MONTHS, type OccurrenceView } from '../lib/selectors'
 import { useStore } from '../store/AppStore'
@@ -956,14 +956,14 @@ function ContributionForm({ goal, onClose }: { goal: SavingsGoal; onClose: () =>
   // Auto-debit SIPs record their instalments by themselves, so a manual entry there is usually extra money.
   const auto = sip && !!goal.autoDebit && goal.status === 'active'
   const [type, setType] = useState<'contribution' | 'top-up' | 'withdrawal'>(auto ? 'top-up' : 'contribution')
-  const [amount, setAmount] = useState<number | ''>(auto ? '' : goal.plannedMonthly)
+  const [amount, setAmount] = useState<number | ''>(auto ? '' : amountOn(goal, today))
   const [date, setDate] = useState<ISODate>(today)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   // Instalments that fell due since the last one recorded, so a daily or weekly SIP isn't logged one by one.
   const missed = sip && goal.status === 'active' && !goal.autoDebit ? missedInstalments(goal, raw.savingsTransactions, today) : []
   const recordMissed = () => {
-    for (const d of missed) addSavingsTransaction({ goalId: goal.id, type: 'contribution', amount: goal.plannedMonthly, date: d, byUserId: by })
+    for (const d of missed) addSavingsTransaction({ goalId: goal.id, type: 'contribution', amount: amountOn(goal, d), date: d, byUserId: by })
     onClose()
   }
   const submit = () => {
@@ -1002,7 +1002,7 @@ function ContributionForm({ goal, onClose }: { goal: SavingsGoal; onClose: () =>
             <span className="font-medium text-slate-900">{missed.length} instalments</span> not recorded yet ({dateRange(missed)}).
           </p>
           <Button size="sm" onClick={recordMissed}>
-            Record all · {money(goal.plannedMonthly * missed.length)}
+            Record all · {money(missed.reduce((s, d) => s + amountOn(goal, d), 0))}
           </Button>
         </div>
       )}
@@ -1013,7 +1013,7 @@ function ContributionForm({ goal, onClose }: { goal: SavingsGoal; onClose: () =>
             onChange={(e) => {
               const next = e.target.value as 'contribution' | 'top-up' | 'withdrawal'
               setType(next)
-              if (next === 'contribution' && amount === '') setAmount(goal.plannedMonthly)
+              if (next === 'contribution' && amount === '') setAmount(amountOn(goal, date))
             }}
           >
             {sip && <option value="top-up">Extra investment (top-up)</option>}
